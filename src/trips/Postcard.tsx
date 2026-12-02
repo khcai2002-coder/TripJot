@@ -4,9 +4,12 @@ import { useT } from '../i18n/Language'
 export function Postcard({ code }: { code: string }) {
   const { language } = useT()
   const image = countryImage(code)
+  const name = countryName(code, language)
   return <div className="postcard">
-    {image ? <img src={image} alt="" /> : <DefaultPostcard />}
-    <strong className="postcard-country">{countryName(code, language)}</strong>
+    {image ? <img src={image} alt={name} /> : <>
+      <DefaultPostcard />
+      <strong className="postcard-country">{name}</strong>
+    </>}
     <span className="barcode" aria-hidden="true" />
   </div>
 }

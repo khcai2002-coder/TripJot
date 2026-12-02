@@ -80,8 +80,7 @@ def check_language(page, width, language, args):
     route("/join/" + "e" * 32, copy["join"])
 
     route("/demo", copy["demo"])
-    if width == 320 and language == "en":
-        check_long_country_name(page)
+    check_postcard(page, "PT", copy["lang"])
     expect(page.get_by_text(copy["sample"], exact=True)).to_be_visible()
     expect(page.get_by_text(copy["stop"])).to_be_visible()
     page.get_by_role("button", name=copy["day"], exact=False).first.click()
@@ -99,6 +98,68 @@ def check_language(page, width, language, args):
     if args.screenshots:
         page.screenshot(path=args.screenshots / f"itinerary-{width}-{language}.png", full_page=True)
     print(f"{language} {width}px: entry routes, demo filtering, navigation, focus, target sizes, and layout passed")
+
+
+def check_postcard(page, country, language):
+    postcard = page.locator(".postcard")
+    expected_name = page.evaluate(
+        "([language, country]) => new Intl.DisplayNames(language, {type: 'region'}).of(country)",
+        [language, country],
+    )
+    if country == "NZ":
+        expect(postcard.locator("img")).to_have_count(0)
+        expect(postcard.locator(".postcard-art")).to_be_visible()
+        expect(postcard.locator(".postcard-country")).to_have_text(expected_name)
+        return
+
+    image = postcard.get_by_role("img", name=expected_name)
+    expect(image).to_be_visible()
+    expect(postcard.locator(".postcard-country, .postcard-art")).to_have_count(0)
+    expect(image).to_have_css("object-fit", "cover")
+    expect(image).to_have_css("object-position", "0% 0%")
+    assert image.evaluate("""async (img, code) => {
+        await img.decode();
+        return img.naturalWidth === 600 && img.naturalHeight === 800
+            && new URL(img.src).pathname.split('/').at(-1).startsWith(code.toLowerCase() + '-');
+    }""", country)
+
+
+def check_country_postcards(browser, width, height, language, base_url):
+    group_id = "20000000-0000-4000-8000-000000000001"
+    context = browser.new_context(viewport={"width": width, "height": height}, has_touch=width < 400)
+    context.add_init_script(f"localStorage.setItem('tripmate-language', '{language}')")
+    page = context.new_page()
+    for country in ("JP", "NZ"):
+        def respond(route):
+            endpoint = route.request.url.split("?")[0].split("/")[-1]
+            data = {
+                "signup": {"access_token": "local-test", "refresh_token": "local-test-refresh",
+                           "expires_at": int(time.time()) + 3600, "user": {"id": "local-device"}},
+                "groups": [{"id": group_id, "title": "Test trip", "status": "confirmed",
+                            "creator_member_id": "local-member", "invite_code": "e" * 32,
+                            "confirmed_proposal_id": "plan", "confirmed_at": "2028-01-01T12:00:00Z"}],
+                "proposals": [{"id": "plan", "country_code": country,
+                               "start_date": "2028-03-01", "end_date": "2028-03-02"}],
+                "my_member": "local-member",
+                "members": [], "votes": [], "items": [],
+            }
+            route.fulfill(json=data[endpoint], headers={"access-control-allow-origin": "*"})
+
+        patterns = ("**/auth/v1/**", "**/rest/v1/**")
+        for pattern in patterns:
+            context.route(pattern, respond)
+        page.goto(f"{base_url}#/groups/{group_id}")
+        page.reload()
+        expect(page.get_by_role("heading", name="Test trip", level=1)).to_be_visible()
+        expect(page.locator("html")).to_have_attribute("lang", COPY[language]["lang"])
+        check_postcard(page, country, COPY[language]["lang"])
+        check_layout(page, width)
+        if country == "NZ" and language == "en" and width == 320:
+            check_long_country_name(page)
+        for pattern in patterns:
+            context.unroute(pattern, respond)
+        print(f"{language} {width}px: {country} postcard, overlay, and layout passed")
+    context.close()
 
 
 def check_country_picker(browser, width, height, language, base_url):
@@ -196,7 +257,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--base-url", default="http://127.0.0.1:4173/")
     parser.add_argument("--screenshots", type=Path)
-    parser.add_argument("--check-country", action="store_true", help="Also use an env-configured build with intercepted Supabase requests")
+    parser.add_argument("--check-country", action="store_true", help="Also check the picker and country postcards using intercepted Supabase requests")
     args = parser.parse_args()
     with sync_playwright() as runner:
         browser = runner.chromium.launch(executable_path=os.getenv("CHROMIUM_PATH"))
@@ -215,6 +276,7 @@ def main():
             if args.check_country:
                 for language in COPY:
                     check_country_picker(browser, width, height, language, args.base_url)
+                    check_country_postcards(browser, width, height, language, args.base_url)
         browser.close()
 
 

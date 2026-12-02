@@ -15,6 +15,12 @@ npm test
 
 `npm run preview` 可在本地查看 `dist/` 的构建结果。站点采用哈希路由，静态服务器只需提供构建文件。
 
+## 国家明信片
+
+行程卡片从 `src/assets/countries/<code>.webp` 加载国家插画，文件名使用小写 ISO 3166-1 alpha-2 代码（如 `jp.webp`）。插画左上角已绘有中文和英文国名，使用插画时会隐藏卡片上的国名叠层。缺少插画的国家继续使用默认 SVG 明信片，并按当前界面语言叠加国名。
+
+要添加国家插画，只需将带有中英文国名的 600 × 800 WebP 保存为 `src/assets/countries/<code>.webp`，无需修改代码。
+
 ## 浏览器检查
 
 使用 Python 3 和 Playwright 检查中英界面在 320、360 和 1280 像素宽度下的语言切换、导航、键盘焦点、触控目标、标签显示和横向溢出。
@@ -29,6 +35,8 @@ npm run preview -- --host 127.0.0.1 --port 4173 --strictPort
 ```
 
 预览运行后，在另一个终端中激活同一个虚拟环境并运行 `python scripts/browser-check.py`。加上 `--screenshots <目录>` 可保存中英界面在 360 和 1280 像素宽度下的行程截图。可用 `CHROMIUM_PATH` 指定已安装的 Chromium 可执行文件。
+
+使用配置了 Supabase 的构建时，可加上 `--check-country` 来检查国家选择器与日本、新西兰的明信片。浏览器检查会拦截这些测试的 Supabase 请求。
 
 ## 标题字体
 
