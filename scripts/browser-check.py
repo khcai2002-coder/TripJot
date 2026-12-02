@@ -4,6 +4,7 @@ import argparse
 import os
 import time
 from pathlib import Path
+from datetime import datetime, timezone
 
 from playwright.sync_api import expect, sync_playwright
 
@@ -59,6 +60,46 @@ def check_long_country_name(page):
     print("en 320px: long English country name wraps inside the postcard")
 
 
+def check_countdown_bounds(page, percent):
+    expect(page.get_by_role("progressbar")).to_have_attribute("aria-valuenow", str(percent))
+    expect(page.locator(".countdown .percent")).to_have_text(f"{percent}%")
+    assert page.locator(".countdown").evaluate("""card => {
+        const bounds = card.getBoundingClientRect();
+        const label = card.querySelector('.countdown-label').getBoundingClientRect();
+        const row = card.querySelector('.progress-row').getBoundingClientRect();
+        const marker = card.querySelector('.countdown-marker').getBoundingClientRect();
+        const plane = card.querySelector('.countdown-plane').getBoundingClientRect();
+        return row.left >= label.right - 1 && row.top < label.bottom && row.bottom > label.top
+            && [marker, plane].every(box => box.left >= bounds.left && box.right <= bounds.right
+                && box.top >= bounds.top && box.bottom <= bounds.bottom)
+            && marker.right <= plane.left + 1 && marker.left >= label.right - 1;
+    }"""), f"countdown artwork overlaps at {percent}%"
+
+
+def check_compact_controls(page, width, language):
+    controls = page.locator(".itinerary-controls").bounding_box()
+    count = page.locator(".countdown").bounding_box()
+    picker = page.locator(".day-picker")
+    tabs = picker.bounding_box()
+    tab = picker.locator("button").first.bounding_box()
+    ticket = page.locator(".boarding-pass").bounding_box()
+    stub = page.locator(".postcard").bounding_box()
+    assert 82 <= tab["height"] <= 100 and 1.36 <= tab["height"] / tab["width"] <= 1.56, tab
+    if width < 768:
+        assert 78 <= count["height"] <= 88 and 82 <= tabs["height"] <= 96, (count, tabs)
+        assert count["width"] == tabs["width"] == controls["width"]
+        assert count["y"] + count["height"] < tabs["y"]
+        expect(picker).to_have_css("overflow-x", "auto")
+        assert picker.evaluate("el => el.scrollWidth > el.clientWidth")
+        assert ticket["height"] <= 154, ticket
+    else:
+        assert 88 <= controls["height"] <= 100 and count["height"] == controls["height"]
+        assert count["y"] == tabs["y"] and count["x"] + count["width"] < tabs["x"]
+        assert 150 <= ticket["height"] <= 190, ticket
+    print(f"{language} {width}px compact: ticket={ticket['height']:.1f}, stub={stub['width']:.1f}×{stub['height']:.1f}, "
+          f"countdown={count['height']:.1f}, controls={controls['height']:.1f}, tab={tab['width']:.1f}×{tab['height']:.1f}")
+
+
 def check_language(page, width, language, args):
     copy = COPY[language]
 
@@ -85,7 +126,12 @@ def check_language(page, width, language, args):
     route("/demo", copy["demo"])
     check_postcard(page, "PT", copy["lang"])
     expect(page.locator(".trip-footer img")).to_have_attribute("src", page.locator(".postcard img").get_attribute("src"))
-    expect(page.locator(".countdown .percent")).to_have_text("50%")
+    check_countdown_bounds(page, 50)
+    check_compact_controls(page, width, language)
+    empty_values = page.locator(".ticket-fields > div:not(.ticket-duration)")
+    expect(empty_values.locator("dt")).to_have_count(3)
+    assert all(empty_values.locator("dt").all_text_contents())
+    assert empty_values.locator("dd").all_text_contents() == ["", "", ""]
     assert page.locator(".trip-footer").evaluate("""footer => {
         const strip = footer.getBoundingClientRect();
         const notes = document.querySelector('.item-cards').getBoundingClientRect();
@@ -121,11 +167,9 @@ def check_postcard(page, country, language):
     stub = postcard.bounding_box()
     card = page.locator(".boarding-pass").bounding_box()
     assert stub and card
-    assert abs(stub["width"] / stub["height"] - 0.75) <= 0.005, stub
-    assert stub["width"] <= 280, stub
-    assert card["height"] >= stub["height"] + 3, (card, stub)
-    barcode = postcard.locator(".barcode").bounding_box()
-    assert barcode and 0 <= stub["y"] + stub["height"] - barcode["y"] - barcode["height"] <= 8
+    assert abs(stub["width"] / (card["width"] - 4) - .32) < .01, stub
+    assert abs(card["height"] - stub["height"] - 4) < 1, (card, stub)
+    expect(page.locator(".barcode")).to_have_count(0)
     expected_name = page.evaluate(
         "([language, country]) => new Intl.DisplayNames(language, {type: 'region'}).of(country)",
         [language, country],
@@ -138,15 +182,19 @@ def check_postcard(page, country, language):
 
     image = postcard.get_by_role("img", name=expected_name)
     expect(image).to_be_visible()
-    expect(postcard.locator(".postcard-country, .postcard-art")).to_have_count(0)
+    expect(postcard.locator(":scope > *")).to_have_count(1)
     expect(image).to_have_css("object-fit", "cover")
     expect(image).to_have_css("object-position", "50% 0%")
     assert image.evaluate("""async (img, code) => {
         await img.decode();
         const rendered = img.getBoundingClientRect();
-        const naturalRatio = img.naturalWidth / img.naturalHeight;
+        const scale = Math.max(rendered.width / img.naturalWidth, rendered.height / img.naturalHeight);
+        const visibleWidth = rendered.width / scale;
+        const visibleHeight = rendered.height / scale;
         return img.naturalWidth === 600 && img.naturalHeight === 800
-            && Math.abs(rendered.width / rendered.height - naturalRatio) <= 0.005
+            && rendered.width === img.parentElement.getBoundingClientRect().width
+            && rendered.height === img.parentElement.getBoundingClientRect().height
+            && visibleWidth >= 570 && visibleHeight >= 280
             && new URL(img.src).pathname.split('/').at(-1).startsWith(code.toLowerCase() + '-');
     }""", country)
 
@@ -156,6 +204,7 @@ def check_country_postcards(browser, width, height, language, base_url, screensh
     context = browser.new_context(viewport={"width": width, "height": height}, has_touch=width < 400)
     context.add_init_script(f"localStorage.setItem('tripmate-language', '{language}')")
     page = context.new_page()
+    page.clock.set_fixed_time(datetime(2028, 2, 1, 12, tzinfo=timezone.utc))
     for country in ("JP", "NZ"):
         def respond(route):
             endpoint = route.request.url.split("?")[0].split("/")[-1]
@@ -164,9 +213,9 @@ def check_country_postcards(browser, width, height, language, base_url, screensh
                            "expires_at": int(time.time()) + 3600, "user": {"id": "local-device"}},
                 "groups": [{"id": group_id, "title": "Test trip", "status": "confirmed",
                             "creator_member_id": "local-member", "invite_code": "e" * 32,
-                            "confirmed_proposal_id": "plan", "confirmed_at": "2028-01-01T12:00:00Z"}],
+                            "confirmed_proposal_id": "plan", "confirmed_at": "2028-02-01T12:00:00Z" if country == "JP" else "2028-01-01T12:00:00Z"}],
                 "proposals": [{"id": "plan", "country_code": country,
-                               "start_date": "2028-03-01", "end_date": "2028-03-02"}],
+                               "start_date": "2028-03-01" if country == "JP" else "2028-01-31", "end_date": "2028-03-02"}],
                 "my_member": "local-member",
                 "members": [], "votes": [], "items": [{
                     "id": "flight", "type": "transport", "title": "Flight", "body": None,
@@ -190,6 +239,7 @@ def check_country_postcards(browser, width, height, language, base_url, screensh
         expect(footer).to_have_css("pointer-events", "none")
         expect(footer.locator("img")).to_have_count(1 if country == "JP" else 0)
         if width == 320:
+            check_countdown_bounds(page, 0 if country == "JP" else 100)
             expect(page.locator(".ticket-fields dd").nth(1)).to_have_text("TP1234")
             expect(page.locator(".ticket-fields dd").nth(2)).to_have_text("28A")
             expect(page.locator(".ticket-fields dd").nth(3)).to_have_text("B42")

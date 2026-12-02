@@ -1,9 +1,9 @@
-import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { Icon } from '../components/Icon'
 import { PageTitle } from '../components/Shell'
 import { useT } from '../i18n/Language'
 import { itemTypes, type Item } from './api'
-import { countdown, dayTabs, inclusiveDays, localDate, shiftDate, visibleDayLimit } from './dates'
+import { countdown, dayTabs, inclusiveDays, localDate, shiftDate } from './dates'
 import { countryImage } from './countries'
 import { Postcard } from './Postcard'
 import './itinerary.css'
@@ -35,6 +35,13 @@ function useDateLabels() {
   }
 }
 
+function Calendar() {
+  return <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6"
+    strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M3 5h14v12H3zm0 4h14M7 3v4m6-4v4m-6 6h2" />
+  </svg>
+}
+
 function FlightPath() {
   return <svg className="flight-path" viewBox="0 0 120 45" aria-hidden="true">
     <path className="flight-dashes" d="M2 36c18 12 45 3 42-10-3-12-24-4-16 7 12 16 44 7 63-11" />
@@ -53,22 +60,25 @@ export function BoardingPass({ country, start, end, items }: Ticket) {
 
   return <article className="boarding-pass" aria-label={t('boardingPass')}>
     <div className="ticket-main">
-      <h2>{t('boardingPass')}</h2>
+      <h2><Icon name="plane" />{t('boardingPass')}</h2>
       <div className="ticket-dates">
         {([['from', start], ['to', end]] as const).map(([key, iso], index) => {
           const label = labels(iso)
           return <div key={key} className={index ? 'ticket-end' : 'ticket-start'}>
             <span>{t(key)}</span>
-            <time dateTime={iso}>{label.date}<small>{label.weekday} · {iso.slice(0, 4)}</small></time>
+            <time dateTime={iso}>
+              <strong><Calendar />{label.date}</strong>
+              <small>({label.weekday})</small>
+            </time>
           </div>
         })}
         <FlightPath />
       </div>
       <dl className="ticket-fields">
         <div className="ticket-duration"><dt>{t('duration')}</dt>
-          <dd><strong>{t('days').replace('{n}', String(inclusiveDays(start, end)))}</strong></dd>
+          <dd><strong><Calendar />{t('days').replace('{n}', String(inclusiveDays(start, end)))}</strong></dd>
         </div>
-        {fields.map(({ key, value }) => <div key={key}><dt>{t(key)}</dt>{value && <dd>{value}</dd>}</div>)}
+        {fields.map(({ key, value }) => <div key={key}><dt>{t(key)}</dt><dd>{value}</dd></div>)}
       </dl>
     </div>
     <Postcard code={country} />
@@ -85,9 +95,8 @@ function Countdown({ start, end, confirmed }: TripDates & { confirmed: string })
   const { days, percent, phase } = countdown(start, end, localDate(new Date(confirmed)), today)
   return <section className="countdown" aria-label={t('countdown')}>
     <svg className="countdown-sparks" viewBox="0 0 20 20" aria-hidden="true"><path d="M2 9l5 2M8 2l3 5m5-3-1 5" /></svg>
-    <svg className="countdown-sparks" viewBox="0 0 20 20" aria-hidden="true"><path d="m2 9 5 2M8 2l3 5m5-3-1 5" /></svg>
     <div className="countdown-label">
-      {phase === 'before' ? <><strong>{days}</strong> {t('daysToGo')}</> :
+      {phase === 'before' ? <><strong>{days}</strong><span>{t('daysToGo')}</span></> :
         phase === 'during' ? t('tripDay').replace('{n}', String(days)).replace('{total}', String(inclusiveDays(start, end))) : t('ended')}
     </div>
     <div className="progress-row">
@@ -106,8 +115,9 @@ function Countdown({ start, end, confirmed }: TripDates & { confirmed: string })
           </svg>
         </span>
       </div>
-      <svg className="countdown-plane" viewBox="0 0 24 24" aria-hidden="true">
-        <path d="m2 9 20-6-5 18-5-7zm10 5 10-11" />
+      <svg className="countdown-plane" viewBox="0 0 30 25" aria-hidden="true">
+        <path d="M2 21l5-2m-4-3 3-1" />
+        <path className="flight-plane" d="m8 9 20-6-5 18-5-7zm10 5L28 3" />
       </svg>
     </div>
   </section>
@@ -118,8 +128,7 @@ function DayPicker({ start, end, selected, onSelect }: TripDates & {
 }) {
   const { t } = useT()
   const labels = useDateLabels()
-  return <div className="day-picker" role="group" aria-label={t('tripDays')}
-    style={{ '--visible-days': visibleDayLimit } as CSSProperties}>
+  return <div className="day-picker" role="group" aria-label={t('tripDays')}>
     <button type="button" aria-pressed={selected === ''} onClick={() => onSelect('')}>{t('all')}</button>
     {dayTabs(start, end).map(({ date, day }) => {
       const label = labels(date)
@@ -178,12 +187,17 @@ export function Itinerary({ title, start, end, country, confirmed, items, sample
   const image = countryImage(country)
   return <div className="itinerary">
     <header className="itinerary-heading">
-      <div><Icon name="people" />{sample && <span className="sample-label">{t('sampleLabel')}</span>}</div>
       <div className="itinerary-title-row">
         <svg className="title-rays" viewBox="0 0 24 32" aria-hidden="true"><path d="m20 10-8-7m5 14L3 14m14 10L6 29" /></svg>
         <PageTitle>{title}</PageTitle>
-        <FlightPath />
+        <div className="heading-flight" aria-hidden="true">
+          <svg className="heading-clover" viewBox="0 0 26 27" aria-hidden="true">
+            <path d="M12 16C1 17 2 7 9 10 5 1 16 1 15 9c7-7 14 3 5 6 7 6-2 12-7 4-1 3-3 5-6 6z" />
+          </svg>
+          <FlightPath />
+        </div>
       </div>
+      {sample && <span className="sample-label">{t('sampleLabel')}</span>}
       <svg className="heading-cloud" viewBox="0 0 72 33" aria-hidden="true">
         <path d="M13 29C0 30 1 15 13 15c0-9 13-13 19-5 7-14 24-9 26 3 15-1 16 15 4 16z" />
       </svg>

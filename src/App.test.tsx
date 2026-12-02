@@ -54,7 +54,7 @@ test('demo renders the Portuguese sample offline and filters adopted items by da
   expect(fetch).not.toHaveBeenCalled()
 })
 
-test('keeps all ticket labels and omits blank values', () => {
+test('keeps all ticket labels and renders empty definitions for blank values', () => {
   render(<LanguageProvider><BoardingPass country="PT" start="2028-03-01" end="2028-03-03" items={[{
     id: 'transport', type: 'transport', title: 'Flight', body: null, day_date: null,
     cost_estimate: null, currency: null, meta: { flight: 'TP123', seat: ' ', gate: '' },
@@ -64,7 +64,7 @@ test('keeps all ticket labels and omits blank values', () => {
   expect(within(ticket).getByText('TP123')).toBeVisible()
   expect(within(ticket).getByText(zh.seat)).toBeVisible()
   expect(within(ticket).getByText(zh.gate)).toBeVisible()
-  expect(within(ticket).getAllByRole('definition').map(node => node.textContent)).toEqual(['3 天', 'TP123'])
+  expect(within(ticket).getAllByRole('definition').map(node => node.textContent)).toEqual(['3 天', 'TP123', '', ''])
 })
 
 test('defaults to Chinese and remembers a language change on the demo route', () => {

@@ -10,7 +10,6 @@ export function Postcard({ code }: { code: string }) {
       <DefaultPostcard />
       <strong className="postcard-country">{name}</strong>
     </>}
-    <span className="barcode" aria-hidden="true" />
   </div>
 }
 

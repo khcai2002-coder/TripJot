@@ -17,4 +17,8 @@ test.each([
   expect(Boolean(container.querySelector('.postcard img'))).toBe(hasImage)
   expect(Boolean(container.querySelector('.postcard-art'))).toBe(!hasImage)
   expect(Boolean(container.querySelector('.postcard-country'))).toBe(!hasImage)
+  expect(container.querySelector('.barcode')).toBeNull()
+  if (hasImage) {
+    expect(container.querySelector('.postcard')?.children).toHaveLength(1)
+  }
 })
