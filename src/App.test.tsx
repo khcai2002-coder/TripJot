@@ -1,11 +1,15 @@
 /** @vitest-environment jsdom */
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import '@testing-library/jest-dom/vitest'
-import { afterEach, expect, test } from 'vitest'
+import { afterEach, expect, test, vi } from 'vitest'
 import App from './App'
+import { en } from './i18n/en'
+import { zh } from './i18n/zh'
 
 afterEach(() => {
   cleanup()
+  localStorage.clear()
+  vi.restoreAllMocks()
   window.history.replaceState(null, '', '/')
 })
 
@@ -59,4 +63,40 @@ test('an unknown hash shows a recovery page with a link home', async () => {
   expect(screen.getByRole('heading', { name: '页面未找到', level: 1 })).toBeVisible()
   fireEvent.click(screen.getByRole('link', { name: '返回旅行提议' }))
   expect(await screen.findByRole('heading', { name: '旅行提议', level: 1 })).toBeVisible()
+})
+
+test('defaults to Simplified Chinese with a browser set to English', () => {
+  vi.spyOn(navigator, 'language', 'get').mockReturnValue('en-US')
+  vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['en-US'])
+  render(<App />)
+  expect(screen.getByRole('heading', { name: '旅行提议', level: 1 })).toBeVisible()
+  expect(screen.getByRole('button', { name: '英文界面', pressed: false })).toBeVisible()
+  expect(screen.queryByText('Travel Buddies')).not.toBeInTheDocument()
+  expect(document.documentElement).toHaveAttribute('lang', 'zh-CN')
+  expect(document.title).toBe('旅伴')
+})
+
+test('switches languages on the current route and restores the choice after remount', () => {
+  window.location.hash = '/plan'
+  const { unmount } = render(<App />)
+  fireEvent.click(screen.getByRole('button', { name: '英文界面' }))
+
+  expect(screen.getByRole('heading', { name: 'Plan', level: 1 })).toBeVisible()
+  expect(screen.getByRole('article', { name: 'Sample stop' })).toBeVisible()
+  expect(screen.getByText('Travel Buddies')).toBeVisible()
+  expect(screen.getByRole('button', { name: 'English interface', pressed: true })).toBeVisible()
+  expect(document.documentElement).toHaveAttribute('lang', 'en')
+  expect(document.title).toBe('旅伴 | Travel Buddies')
+
+  unmount()
+  render(<App />)
+  expect(screen.getByRole('heading', { name: 'Plan', level: 1 })).toBeVisible()
+  expect(document.documentElement).toHaveAttribute('lang', 'en')
+  fireEvent.click(screen.getByRole('button', { name: 'English interface' }))
+  expect(screen.getByRole('heading', { name: '行程', level: 1 })).toBeVisible()
+  expect(document.documentElement).toHaveAttribute('lang', 'zh-CN')
+})
+
+test('every dictionary has the same message keys', () => {
+  expect(Object.keys(en).sort()).toEqual(Object.keys(zh).sort())
 })

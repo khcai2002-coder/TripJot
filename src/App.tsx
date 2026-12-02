@@ -1,14 +1,15 @@
 import { HashRouter, Link, Route, Routes, useNavigate } from 'react-router'
 import { Icon, type IconName } from './components/Icon'
 import { Card, DayChip, PageTitle, PillButton, StopCard, TabBar } from './components/Shell'
+import { LanguageProvider, useT } from './i18n/Language'
 
 const tabs = [
-  { path: '/plan', title: '行程', icon: 'plan', empty: '暂无行程' },
-  { path: '/budget', title: '预算', icon: 'budget', empty: '暂无预算预估' },
-  { path: '/pack', title: '清单', icon: 'pack', empty: '暂无清单' },
-  { path: '/scraps', title: '相册', icon: 'scraps', empty: '暂无照片' },
-  { path: '/notes', title: '讨论', icon: 'notes', empty: '暂无讨论' },
-  { path: '/timeline', title: '时间线', icon: 'timeline', empty: '暂无时间线记录' },
+  { path: '/plan', title: 'plan', icon: 'plan', empty: 'planEmpty' },
+  { path: '/budget', title: 'budget', icon: 'budget', empty: 'budgetEmpty' },
+  { path: '/pack', title: 'pack', icon: 'pack', empty: 'packEmpty' },
+  { path: '/scraps', title: 'scraps', icon: 'scraps', empty: 'scrapsEmpty' },
+  { path: '/notes', title: 'notes', icon: 'notes', empty: 'notesEmpty' },
+  { path: '/timeline', title: 'timeline', icon: 'timeline', empty: 'timelineEmpty' },
 ] as const
 
 function EmptyCard({ icon, text }: { icon: IconName; text: string }) {
@@ -24,29 +25,32 @@ function EmptyCard({ icon, text }: { icon: IconName; text: string }) {
 
 function Home() {
   const navigate = useNavigate()
+  const { t } = useT()
 
   return (
     <>
-      <PageTitle>旅行提议</PageTitle>
-      <EmptyCard icon="compass" text="暂无旅行提议" />
-      <PillButton onClick={() => navigate('/plan')}>查看行程示例 <Icon name="arrow" /></PillButton>
+      <PageTitle>{t('home')}</PageTitle>
+      <EmptyCard icon="compass" text={t('homeEmpty')} />
+      <PillButton onClick={() => navigate('/plan')}>{t('viewSamplePlan')} <Icon name="arrow" /></PillButton>
     </>
   )
 }
 
 function TabPage({ tab }: { tab: (typeof tabs)[number] }) {
+  const { t } = useT()
+
   return (
     <>
-      <PageTitle>{tab.title}</PageTitle>
-      {tab.icon === 'budget' && <p className="estimate">预估</p>}
-      <EmptyCard icon={tab.icon} text={tab.empty} />
+      <PageTitle>{t(tab.title)}</PageTitle>
+      {tab.icon === 'budget' && <p className="estimate">{t('estimate')}</p>}
+      <EmptyCard icon={tab.icon} text={t(tab.empty)} />
       {tab.icon === 'plan' && (
         <section className="sample-section" aria-labelledby="sample-heading">
           <div className="sample-heading">
-            <h2 id="sample-heading">行程示例</h2>
-            <DayChip>周一 23</DayChip>
+            <h2 id="sample-heading">{t('samplePlan')}</h2>
+            <DayChip>{t('sampleDay')}</DayChip>
           </div>
-          <StopCard time="09:30" title="示例站点">在海边灯塔集合，沿步道散步。</StopCard>
+          <StopCard time={t('sampleTime')} title={t('sampleStop')}>{t('sampleDescription')}</StopCard>
         </section>
       )}
     </>
@@ -54,32 +58,53 @@ function TabPage({ tab }: { tab: (typeof tabs)[number] }) {
 }
 
 export default function App() {
+  return <LanguageProvider><TripShell /></LanguageProvider>
+}
+
+function TripShell() {
+  const { language, toggleLanguage, t } = useT()
+  const subtitle = t('appSubtitle')
+
   return (
     <HashRouter>
       <div className="app-shell">
         <header className="app-header">
           <Link className="brand" to="/">
             <span className="brand-icon"><Icon name="compass" /></span>
-            <span>旅伴</span>
+            <span>
+              <span lang="zh-CN">{t('appName')}</span>
+              {subtitle && <small className="brand-subtitle">{subtitle}</small>}
+            </span>
           </Link>
-          <Link className="pill profile-link" to="/profile">
-            <Icon name="profile" /> 我的资料
-          </Link>
+          <div className="header-actions">
+            <button
+              className="pill language-toggle"
+              type="button"
+              aria-label={t('englishMode')}
+              aria-pressed={language === 'en'}
+              onClick={toggleLanguage}
+            >
+              {t('languageToggle')}
+            </button>
+            <Link className="pill profile-link" to="/profile">
+              <Icon name="profile" /> {t('profile')}
+            </Link>
+          </div>
         </header>
         <main className="page">
           <Routes>
             <Route path="/" element={<Home />} />
             <Route path="/profile" element={
               <>
-                <PageTitle>我的资料</PageTitle>
-                <EmptyCard icon="profile" text="暂无个人资料" />
+                <PageTitle>{t('profile')}</PageTitle>
+                <EmptyCard icon="profile" text={t('profileEmpty')} />
               </>
             } />
             {tabs.map((tab) => <Route key={tab.path} path={tab.path} element={<TabPage tab={tab} />} />)}
             <Route path="*" element={
               <>
-                <PageTitle>页面未找到</PageTitle>
-                <Link className="pill" to="/">返回旅行提议</Link>
+                <PageTitle>{t('notFound')}</PageTitle>
+                <Link className="pill" to="/">{t('backHome')}</Link>
               </>
             } />
           </Routes>

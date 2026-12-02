@@ -1,5 +1,7 @@
 import type { ComponentPropsWithoutRef, ReactNode } from 'react'
 import { NavLink } from 'react-router'
+import { useT } from '../i18n/Language'
+import type { MessageKey } from '../i18n/zh'
 import { Icon, type IconName } from './Icon'
 
 export function Card({ className = '', ...props }: ComponentPropsWithoutRef<'article'>) {
@@ -19,13 +21,15 @@ export function StopCard({ time, title, children }: {
   title: string
   children: ReactNode
 }) {
+  const { t } = useT()
+
   return (
     <Card className="stop-card" aria-label={title}>
       <span className="stop-icon"><Icon name="pin" /></span>
       <div className="stop-content">
         <div className="stop-meta">
           <time dateTime={time}>{time}</time>
-          <span className="sample-label">示例</span>
+          <span className="sample-label">{t('sampleLabel')}</span>
         </div>
         <h3>{title}</h3>
         <p>{children}</p>
@@ -35,14 +39,16 @@ export function StopCard({ time, title, children }: {
 }
 
 export function TabBar({ tabs }: {
-  tabs: readonly { path: string; title: string; icon: IconName }[]
+  tabs: readonly { path: string; title: MessageKey; icon: IconName }[]
 }) {
+  const { t } = useT()
+
   return (
-    <nav className="tab-bar" aria-label="旅行导航">
+    <nav className="tab-bar" aria-label={t('navigation')}>
       {tabs.map(({ path, title, icon }) => (
         <NavLink key={path} to={path} end>
           <Icon name={icon} />
-          <span>{title}</span>
+          <span>{t(title)}</span>
         </NavLink>
       ))}
     </nav>
