@@ -21,6 +21,7 @@ vi.stubEnv('VITE_SUPABASE_ANON_KEY', 'test-placeholder')
 const { GroupPage, JoinPage, TripHome } = await import('./Trips')
 const { tallyVotes } = await import('./api')
 const code = 'e'.repeat(32)
+const groupId = '20000000-0000-4000-8000-000000000001'
 
 beforeEach(() => {
   getSession.mockResolvedValue({ data: { session: null }, error: null })
@@ -124,12 +125,17 @@ test('rejects a whitespace-only group title before sending a create request', as
   expect(rpc).not.toHaveBeenCalled()
 })
 
+function renderGroup() {
+  render(<LanguageProvider><MemoryRouter initialEntries={['/groups/' + groupId]}>
+    <Routes><Route path="/groups/:id" element={<GroupPage />} /></Routes>
+  </MemoryRouter></LanguageProvider>)
+}
+
 test('locks every vote through the write and refresh and rejects a blank destination', async () => {
-  const id = '20000000-0000-4000-8000-000000000001'
   const votes: { proposal_id: string; member_id: string; choice: string }[] = []
   let finishRefresh: () => void = () => { throw new Error('Refresh has not started') }
   let finishVote: () => void = () => { throw new Error('Vote has not started') }
-  const group = { id, title: 'Trip', dates: null, invite_code: code }
+  const group = { id: groupId, title: 'Trip', dates: null, invite_code: code }
   const groupQuery = vi.fn().mockResolvedValueOnce({ data: group, error: null })
     .mockImplementationOnce(() => new Promise((resolve) => {
       finishRefresh = () => resolve({ data: group, error: null })
@@ -159,9 +165,7 @@ test('locks every vote through the write and refresh and rejects a blank destina
       }
     }))
 
-  render(<LanguageProvider><MemoryRouter initialEntries={['/groups/' + id]}>
-    <Routes><Route path="/groups/:id" element={<GroupPage />} /></Routes>
-  </MemoryRouter></LanguageProvider>)
+  renderGroup()
 
   const [first, second] = await screen.findAllByRole('button', { name: '赞成 · 0' })
   fireEvent.change(screen.getByLabelText('目的地'), { target: { value: '   ' } })
@@ -255,4 +259,65 @@ test('advances from year to month and from month to day when full', async () => 
   expect(month).toHaveFocus()
   fireEvent.change(month, { target: { value: '12' } })
   expect(day).toHaveFocus()
+})
+
+test.each([
+  ['year only', 'start', String(new Date().getFullYear() + 1), '', '', '请完整填写开始日期。'],
+  ['edited then restored year', 'start', String(new Date().getFullYear()), '', '', '请完整填写开始日期。'],
+  ['month only', 'end', undefined, '1', '', '请完整填写结束日期。'],
+  ['month and day with the year cleared', 'start', '', '02', '28', '请完整填写开始日期。'],
+  ['non-leap year', 'start', '2027', '02', '29', '请输入有效的开始日期。'],
+  ['zero month', 'start', undefined, '00', '01', '请输入有效的开始日期。'],
+  ['zero day', 'start', undefined, '01', '00', '请输入有效的开始日期。'],
+] as const)('blocks and describes %s', async (scenario, endpoint, year, month, day, error) => {
+  renderCreateGroup()
+  await screen.findByText('你还没有加入旅行小组。')
+  const row = screen.getByRole('group', { name: endpoint === 'start' ? '开始日期' : '结束日期' })
+  const yearInput = row.querySelector('input[placeholder="YYYY"]')!
+  if (scenario === 'edited then restored year') {
+    fireEvent.change(yearInput, { target: { value: '' } })
+  }
+  if (year !== undefined) fireEvent.change(yearInput, { target: { value: year } })
+  enterDate(endpoint, month, day)
+  createWithDates()
+
+  expect(await screen.findByRole('alert')).toHaveTextContent(error)
+  for (const input of row.querySelectorAll('input')) {
+    expect(input).toHaveAttribute('aria-invalid', 'true')
+    expect(input).toHaveAccessibleDescription(error)
+  }
+  expect(rpc).not.toHaveBeenCalled()
+})
+
+test('saves a proposal with leap-day start and end ISO dates', async () => {
+  const insert = vi.fn().mockResolvedValue({ data: null, error: null })
+  from.mockImplementation(() => {
+    const query = {
+      select: () => query, eq: () => query, order: () => query, range: () => query,
+      returns: () => Promise.resolve({ data: [], error: null }),
+      maybeSingle: async () => ({
+        data: { id: groupId, title: 'Trip', dates: null, invite_code: code }, error: null,
+      }),
+      insert,
+    }
+    return query
+  })
+  rpc.mockResolvedValue({ data: 'ming', error: null })
+  renderGroup()
+
+  fireEvent.change(await screen.findByLabelText('目的地'), { target: { value: 'Beach' } })
+  for (const name of ['开始日期', '结束日期']) {
+    const row = screen.getByRole('group', { name })
+    fireEvent.change(row.querySelector('input[placeholder="YYYY"]')!, { target: { value: '2028' } })
+  }
+  enterDate('start', '02', '29')
+  enterDate('end', '3', '1')
+  await act(async () => fireEvent.click(screen.getByRole('button', { name: '添加提议' })))
+
+  expect(insert).toHaveBeenCalledWith(expect.objectContaining({
+    group_id: groupId, member_id: 'ming', destination: 'Beach', rough_dates: '2028-02-29/2028-03-01',
+  }))
+  fireEvent.change(screen.getByLabelText('目的地'), { target: { value: 'City' } })
+  await act(async () => fireEvent.click(screen.getByRole('button', { name: '添加提议' })))
+  expect(insert).toHaveBeenLastCalledWith(expect.objectContaining({ destination: 'City', rough_dates: '' }))
 })

@@ -62,6 +62,8 @@ export const en = {
   dateYear: 'Y',
   dateMonth: 'M',
   dateDay: 'D',
+  incompleteStartDate: 'Enter the complete start date.',
+  incompleteEndDate: 'Enter the complete end date.',
   invalidStartDate: 'Enter a valid start date.',
   invalidEndDate: 'Enter a valid end date.',
   missingStartDate: 'Enter a start date first.',

@@ -60,6 +60,8 @@ export const zh = {
   dateYear: '年',
   dateMonth: '月',
   dateDay: '日',
+  incompleteStartDate: '请完整填写开始日期。',
+  incompleteEndDate: '请完整填写结束日期。',
   invalidStartDate: '请输入有效的开始日期。',
   invalidEndDate: '请输入有效的结束日期。',
   missingStartDate: '请先输入开始日期。',

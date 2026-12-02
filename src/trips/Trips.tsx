@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router'
 import { Card, PageTitle, PillButton } from '../components/Shell'
 import { useT } from '../i18n/Language'
 import type { MessageKey } from '../i18n/zh'
-import { DateRange, readDateRange } from './DateRange'
+import { DateRange, useDateRange } from './DateRange'
 import { addProposal, castVote, choices, createGroup, isConfigured, joinGroup, listGroups, loadTrip, tallyVotes, type Group } from './api'
 
 function useRemote<T>(load: () => Promise<T>) {
@@ -87,15 +87,16 @@ function GroupSetup() {
   const navigate = useNavigate()
   const { result, refresh } = useRemote(listGroups)
   const action = useAction()
+  const dateRange = useDateRange()
 
   function create(event: FormEvent<HTMLFormElement>) {
     const value = formValues(event)
     void action.run(async () => {
       if (!value('title')) return action.setError('invalidGroupTitle')
       if (!value('name')) return action.setError('invalidName')
-      const dates = readDateRange(value)
-      if ('error' in dates) return action.setError(dates.error)
-      const id = await createGroup(value('title'), dates.dates, value('name'))
+      const dates = dateRange.read(value)
+      if (dates === null) return
+      const id = await createGroup(value('title'), dates, value('name'))
       navigate('/groups/' + id)
     })
   }
@@ -108,7 +109,7 @@ function GroupSetup() {
     </ul> : <p>{t('noGroups')}</p>)}
     <form onSubmit={create} aria-label={t('createGroup')}>
       <Field label="groupTitle" name="title" max={100} required />
-      <DateRange label="groupDates" />
+      <DateRange label="groupDates" errors={dateRange.errors} onEdit={dateRange.onEdit} />
       <Field label="displayName" name="name" max={50} required />
       {action.error && <Status message={action.error} error />}
       <Submit label="createGroup" pending={action.pending} />
@@ -275,6 +276,7 @@ function ProposalForm({ groupId, memberId, refresh, refreshing }: {
 }) {
   const { t } = useT()
   const action = useAction()
+  const dateRange = useDateRange()
   return <Card className="trip-panel">
     <h2>{t('addProposal')}</h2>
     <form onSubmit={(event) => {
@@ -283,18 +285,19 @@ function ProposalForm({ groupId, memberId, refresh, refreshing }: {
       if (refreshing) return
       void action.run(async () => {
         if (!value('destination')) return action.setError('invalidDestination')
-        const dates = readDateRange(value)
-        if ('error' in dates) return action.setError(dates.error)
+        const dates = dateRange.read(value)
+        if (dates === null) return
         await addProposal(groupId, memberId, {
-          destination: value('destination'), rough_dates: dates.dates,
+          destination: value('destination'), rough_dates: dates,
           budget_estimate: value('budget'), note: value('note'),
         })
         form.reset()
+        dateRange.reset()
         refresh()
       })
     }}>
       <Field label="destination" name="destination" max={100} required />
-      <DateRange label="roughDates" />
+      <DateRange label="roughDates" errors={dateRange.errors} onEdit={dateRange.onEdit} />
       <Field label="budgetEstimate" name="budget" max={100} />
       <Field label="proposalNote" name="note" max={1000} multiline />
       {action.error && <Status message={action.error} error />}
