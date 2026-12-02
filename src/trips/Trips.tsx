@@ -1,10 +1,14 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { Card, PageTitle, PillButton } from '../components/Shell'
 import { useT } from '../i18n/Language'
 import type { MessageKey } from '../i18n/zh'
 import { DateRange, useDateRange } from './DateRange'
-import { addProposal, castVote, choices, createGroup, isConfigured, joinGroup, listGroups, loadTrip, tallyVotes, type Group } from './api'
+import { addProposal, castVote, choices, confirmTrip, createGroup, isConfigured, joinGroup, listGroups, loadTrip, reopenTrip, tallyVotes, type Group } from './api'
+
+import { CountryPicker } from './CountryPicker'
+import { countryName } from './countries'
+import { Itinerary } from './Itinerary'
 
 function useRemote<T>(load: () => Promise<T>) {
   const [response, setResponse] = useState<{ revision: number; result: { data: T } | { error: true } }>()
@@ -20,7 +24,7 @@ function useRemote<T>(load: () => Promise<T>) {
   return {
     result: response?.result,
     refreshing: response !== undefined && response.revision !== revision,
-    refresh: () => setRevision((current) => current + 1),
+    refresh: useCallback(() => setRevision((current) => current + 1), []),
   }
 }
 
@@ -63,9 +67,9 @@ function Field({ label, name, max, required, multiline }: {
   return <label>{t(label)}{multiline ? <textarea {...props} rows={3} /> : <input {...props} />}</label>
 }
 
-function Submit({ label, pending = false }: { label: MessageKey; pending?: boolean }) {
+function Submit({ label, pending = false, disabled = false }: { label: MessageKey; pending?: boolean; disabled?: boolean }) {
   const { t } = useT()
-  return <button className="pill pill-button" type="submit" disabled={pending}>{t(pending ? 'loading' : label)}</button>
+  return <button className="pill pill-button" type="submit" disabled={pending || disabled}>{t(pending ? 'loading' : label)}</button>
 }
 
 function formValues(event: FormEvent<HTMLFormElement>) {
@@ -76,50 +80,56 @@ function formValues(event: FormEvent<HTMLFormElement>) {
 
 export function TripHome() {
   const { t } = useT()
-  return <Card className="trip-panel">
-    <h2>{t('groups')}</h2>
-    {isConfigured() ? <GroupSetup /> : <Status message="setupNeeded" />}
-  </Card>
+  return <>
+    <PageTitle>{t('createGroup')}</PageTitle>
+    <Card className="trip-panel">
+      <GroupSetup configured={isConfigured()} />
+      <Link className="text-link" to="/groups">{t('myGroups')}</Link>
+    </Card>
+  </>
 }
 
-function GroupSetup() {
+export function GroupsPage() {
+  const { t } = useT()
+  return <>
+    <PageTitle>{t('myGroups')}</PageTitle>
+    <Card className="trip-panel">{isConfigured() ? <GroupsList /> : <Status message="setupNeeded" />}</Card>
+  </>
+}
+
+function GroupsList() {
+  const { t } = useT()
+  const { result, refresh } = useRemote(listGroups)
+  if (!result) return <Status message="loading" />
+  if ('error' in result) return <LoadError retry={refresh} />
+  return result.data.length ? <ul>{result.data.map(group => <li key={group.id}>
+    <Link className="text-link" to={'/groups/' + group.id}>{group.title}</Link>
+  </li>)}</ul> : <p>{t('noGroups')}</p>
+}
+
+function GroupSetup({ configured }: { configured: boolean }) {
   const { t } = useT()
   const navigate = useNavigate()
-  const { result, refresh } = useRemote(listGroups)
   const action = useAction()
-  const dateRange = useDateRange()
 
   function create(event: FormEvent<HTMLFormElement>) {
     const value = formValues(event)
+    if (!configured) return
     void action.run(async () => {
       if (!value('title')) return action.setError('invalidGroupTitle')
       if (!value('name')) return action.setError('invalidName')
-      const dates = dateRange.read(value)
-      if (dates === null) return
-      const id = await createGroup(value('title'), dates, value('name'))
+      const id = await createGroup(value('title'), value('name'))
       navigate('/groups/' + id)
     })
   }
 
   return <>
-    {!result && <Status message="loading" />}
-    {result && 'error' in result && <LoadError retry={refresh} />}
-    {result && 'data' in result && (result.data.length ? <ul>
-      {result.data.map((group) => <li key={group.id}><Link to={'/groups/' + group.id}>{group.title}</Link></li>)}
-    </ul> : <p>{t('noGroups')}</p>)}
+    {!configured && <Status message="setupNeeded" />}
     <form onSubmit={create} aria-label={t('createGroup')}>
       <Field label="groupTitle" name="title" max={100} required />
-      <DateRange label="groupDates" errors={dateRange.errors} onEdit={dateRange.onEdit} />
       <Field label="displayName" name="name" max={50} required />
       {action.error && <Status message={action.error} error />}
-      <Submit label="createGroup" pending={action.pending} />
-    </form>
-    <form onSubmit={(event) => {
-      const value = formValues(event)
-      if (value('code')) navigate('/join/' + encodeURIComponent(value('code')))
-    }} aria-label={t('joinGroup')}>
-      <Field label="inviteCode" name="code" max={32} required />
-      <Submit label="joinGroup" />
+      <Submit label="createGroup" pending={action.pending} disabled={!configured} />
     </form>
   </>
 }
@@ -207,18 +217,55 @@ export function GroupPage() {
 }
 
 function GroupRoute({ id }: { id: string }) {
-  const { t } = useT()
+  const { t, language } = useT()
   const [load] = useState(() => () => /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(id) ? loadTrip(id) : Promise.resolve(null))
   const { result, refresh, refreshing } = useRemote(load)
   const voteAction = useAction()
-  const voteDisabled = voteAction.pending || refreshing
+  const tripAction = useAction()
+  const [proposalToConfirm, setProposalToConfirm] = useState<string>()
+  const dialog = useRef<HTMLDialogElement>(null)
+  const dialogTitle = useId()
+  const dialogDescription = useId()
+  const voteDisabled = voteAction.pending || refreshing || tripAction.pending
+  useEffect(() => {
+    if (proposalToConfirm) dialog.current?.showModal()
+  }, [proposalToConfirm])
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') refresh()
+    }, 20_000)
+    window.addEventListener('focus', refresh)
+    return () => {
+      window.clearInterval(timer)
+      window.removeEventListener('focus', refresh)
+    }
+  }, [refresh])
   if (!result) return <Card className="trip-panel"><Status message="loading" /></Card>
   if ('error' in result) return <Card className="trip-panel"><LoadError retry={refresh} /></Card>
   if (!result.data) return <Card className="trip-panel"><Status message="unavailableGroup" /></Card>
 
-  const { group, members, memberId, proposals, votes } = result.data
+  const { group, members, memberId, proposals, votes, items } = result.data
+  const creator = group.creator_member_id === memberId
+  if (group.status === 'confirmed') {
+    const plan = proposals.find(proposal => proposal.id === group.confirmed_proposal_id)
+    if (!plan?.country_code || !plan.start_date || !plan.end_date || !group.confirmed_at) {
+      return <Card className="trip-panel"><LoadError retry={refresh} /></Card>
+    }
+    return <Itinerary key={plan.id} title={group.title} country={plan.country_code}
+      start={plan.start_date} end={plan.end_date} confirmed={group.confirmed_at} items={items}
+      actions={creator && <div className="itinerary-actions">
+        <PillButton disabled={voteDisabled} onClick={() => void tripAction.run(async () => {
+          await reopenTrip(id)
+          refresh()
+        })}>{t('reopen')}</PillButton>
+        {tripAction.error && <Status message={tripAction.error} error />}
+      </div>} />
+  }
   return <>
     <PageTitle>{group.title}</PageTitle>
+    {group.creator_member_id === null && <Card className="trip-panel">
+      <Status message="missingCreator" />
+    </Card>}
     <InviteCard group={group} />
     <Card className="trip-panel">
       <h2>{t('members')}</h2>
@@ -228,15 +275,34 @@ function GroupRoute({ id }: { id: string }) {
     </Card>
     <ProposalForm groupId={id} memberId={memberId} refresh={refresh} refreshing={refreshing} />
     <h2>{t('home')}</h2>
+    {tripAction.error && <Status message={tripAction.error} error />}
+    <dialog ref={dialog} aria-labelledby={dialogTitle} aria-describedby={dialogDescription}
+      onClose={() => setProposalToConfirm(undefined)}>
+      <h2 id={dialogTitle}>{t('confirmTrip')}</h2>
+      <p id={dialogDescription}>{t('confirmPrompt')}</p>
+      <div className="trip-actions">
+        <PillButton autoFocus onClick={() => dialog.current?.close()}>{t('cancel')}</PillButton>
+        <PillButton disabled={voteDisabled} onClick={() => {
+          if (!proposalToConfirm) return
+          dialog.current?.close()
+          void tripAction.run(async () => {
+            await confirmTrip(id, proposalToConfirm)
+            refresh()
+          })
+        }}>{t('confirmTrip')}</PillButton>
+      </div>
+    </dialog>
     {voteAction.pending && <Status message="savingVote" />}
     {voteAction.error && <Status message={voteAction.error} error />}
     {!proposals.length && <Card className="trip-panel"><p>{t('homeEmpty')}</p></Card>}
     {proposals.map((proposal) => <Card key={proposal.id} className="trip-panel">
-      <h3>{proposal.destination}</h3>
-      {proposal.rough_dates && <p>{proposal.rough_dates}</p>}
+      <h3>{[proposal.country_code && countryName(proposal.country_code, language), proposal.destination].filter(Boolean).join(' · ')}</h3>
+      {proposal.start_date && proposal.end_date ? <p><time dateTime={proposal.start_date}>{proposal.start_date}</time>
+        {' – '}<time dateTime={proposal.end_date}>{proposal.end_date}</time></p>
+        : proposal.rough_dates && <p>{proposal.rough_dates}</p>}
       {proposal.budget_estimate && <p>{t('estimate')} · {proposal.budget_estimate}</p>}
       {proposal.note && <p className="trip-note">{proposal.note}</p>}
-      <VoteButtons disabled={voteDisabled} onVote={(choice) => {
+      <div className="proposal-actions"><VoteButtons disabled={voteDisabled} onVote={(choice) => {
         if (voteDisabled) return
         void voteAction.run(async () => {
           await castVote(id, proposal.id, choice)
@@ -245,6 +311,10 @@ function GroupRoute({ id }: { id: string }) {
       }}
         tally={tallyVotes(votes, proposal.id)}
         selected={votes.find((vote) => vote.proposal_id === proposal.id && vote.member_id === memberId)?.choice} />
+        {creator && <PillButton disabled={voteDisabled || !proposal.country_code || !proposal.start_date || !proposal.end_date}
+          onClick={() => setProposalToConfirm(proposal.id)}>{t('confirmTrip')}</PillButton>}
+      </div>
+      {creator && (!proposal.country_code || !proposal.start_date || !proposal.end_date) && <p>{t('legacyProposal')}</p>}
     </Card>)}
   </>
 }
@@ -263,7 +333,6 @@ function InviteCard({ group }: { group: Group }) {
     }
   }
   return <Card className="trip-panel">
-    {group.dates && <p>{group.dates}</p>}
     <p>{t('inviteCode')}: <code>{group.invite_code}</code></p>
     <label>{t('inviteLink')}<input value={url.href} readOnly onFocus={(event) => event.target.select()} /></label>
     <PillButton onClick={copy}>{t('copyInvite')}</PillButton>
@@ -277,6 +346,9 @@ function ProposalForm({ groupId, memberId, refresh, refreshing }: {
   const { t } = useT()
   const action = useAction()
   const dateRange = useDateRange()
+  const [country, setCountry] = useState('')
+  const countryInput = useRef<HTMLInputElement>(null)
+  const [formVersion, setFormVersion] = useState(0)
   return <Card className="trip-panel">
     <h2>{t('addProposal')}</h2>
     <form onSubmit={(event) => {
@@ -284,23 +356,34 @@ function ProposalForm({ groupId, memberId, refresh, refreshing }: {
       const value = formValues(event)
       if (refreshing) return
       void action.run(async () => {
-        if (!value('destination')) return action.setError('invalidDestination')
+        if (!country) {
+          action.setError('countryRequired')
+          countryInput.current?.focus()
+          return
+        }
         const dates = dateRange.read(value)
         if (dates === null) return
         await addProposal(groupId, memberId, {
-          destination: value('destination'), rough_dates: dates,
+          destination: value('destination'), country_code: country, ...dates,
           budget_estimate: value('budget'), note: value('note'),
         })
         form.reset()
+        setCountry('')
+        setFormVersion(current => current + 1)
         dateRange.reset()
         refresh()
       })
     }}>
-      <Field label="destination" name="destination" max={100} required />
-      <DateRange label="roughDates" errors={dateRange.errors} onEdit={dateRange.onEdit} />
+      <CountryPicker key={formVersion} value={country} inputRef={countryInput}
+        invalid={action.error === 'countryRequired'} onChange={code => {
+          setCountry(code)
+          if (code && action.error === 'countryRequired') action.setError(undefined)
+        }} />
+      <Field label="destination" name="destination" max={100} />
+      <DateRange label="tripDates" errors={dateRange.errors} onEdit={dateRange.onEdit} />
       <Field label="budgetEstimate" name="budget" max={100} />
       <Field label="proposalNote" name="note" max={1000} multiline />
-      {action.error && <Status message={action.error} error />}
+      {action.error && action.error !== 'countryRequired' && <Status message={action.error} error />}
       <Submit label="addProposal" pending={action.pending || refreshing} />
     </form>
   </Card>

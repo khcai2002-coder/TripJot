@@ -117,7 +117,6 @@ test('rejects a whitespace-only group title before sending a create request', as
     range: async () => ({ data: [], error: null }),
   }) }) }) })
   render(<LanguageProvider><MemoryRouter><TripHome /></MemoryRouter></LanguageProvider>)
-  await screen.findByText('你还没有加入旅行小组。')
   fireEvent.change(screen.getByLabelText('小组名称'), { target: { value: '   ' } })
   fireEvent.change(screen.getByLabelText('你在小组中的名字'), { target: { value: 'Ming' } })
   fireEvent.click(screen.getByRole('button', { name: '创建旅行小组' }))
@@ -131,7 +130,7 @@ function renderGroup() {
   </MemoryRouter></LanguageProvider>)
 }
 
-test('locks every vote through the write and refresh and rejects a blank destination', async () => {
+test('locks every vote through the write and refresh', async () => {
   const votes: { proposal_id: string; member_id: string; choice: string }[] = []
   let finishRefresh: () => void = () => { throw new Error('Refresh has not started') }
   let finishVote: () => void = () => { throw new Error('Vote has not started') }
@@ -168,10 +167,6 @@ test('locks every vote through the write and refresh and rejects a blank destina
   renderGroup()
 
   const [first, second] = await screen.findAllByRole('button', { name: '赞成 · 0' })
-  fireEvent.change(screen.getByLabelText('目的地'), { target: { value: '   ' } })
-  fireEvent.click(screen.getByRole('button', { name: '添加提议' }))
-  expect(await screen.findByRole('alert')).toHaveTextContent('请输入目的地。')
-
   fireEvent.click(first)
   expect(await screen.findByText('正在保存投票…')).toBeVisible()
   expect(first).toBeDisabled()
@@ -189,15 +184,36 @@ test('locks every vote through the write and refresh and rejects a blank destina
   expect(second).toBeEnabled()
 })
 
-function renderCreateGroup() {
-  from.mockReturnValue({ select: () => ({ order: () => ({ order: () => ({
-    range: async () => ({ data: [], error: null }),
-  }) }) }) })
-  rpc.mockResolvedValue({ data: 'group-id', error: null })
-  render(<LanguageProvider><MemoryRouter><Routes>
-    <Route path="/" element={<TripHome />} />
-    <Route path="/groups/:id" element={<h1>Group reached</h1>} />
-  </Routes></MemoryRouter></LanguageProvider>)
+function mockGroup(creator: string | null = 'ming', proposals = [
+  { id: 'first', country_code: 'PT', start_date: '2028-03-01', end_date: '2028-03-02' },
+] as { id: string; country_code?: string; start_date?: string; end_date?: string; destination?: string; rough_dates?: string }[]) {
+  const insert = vi.fn().mockResolvedValue({ data: null, error: null })
+  from.mockImplementation((table: string) => {
+    const query = {
+      select: () => query, eq: () => query, order: () => query, range: () => query,
+      returns: () => query,
+      then: (resolve: (value: { data: unknown[]; error: null }) => void) => resolve({
+        data: table === 'proposals' ? proposals : [],
+        error: null,
+      }),
+      maybeSingle: async () => ({
+        data: { id: groupId, title: 'Trip', invite_code: code, creator_member_id: creator, status: 'planning' }, error: null,
+      }),
+      insert,
+    }
+    return query
+  })
+  rpc.mockResolvedValue({ data: 'ming', error: null })
+  return insert
+}
+
+async function renderProposalForm() {
+  const insert = mockGroup()
+  renderGroup()
+  const picker = await screen.findByRole('combobox')
+  fireEvent.change(picker, { target: { value: 'PT' } })
+  fireEvent.click(screen.getByRole('option', { name: '葡萄牙' }))
+  return insert
 }
 
 function enterDate(which: 'start' | 'end', month: string, day: string) {
@@ -206,46 +222,40 @@ function enterDate(which: 'start' | 'end', month: string, day: string) {
   fireEvent.change(row.querySelector('[placeholder="DD"]')!, { target: { value: day } })
 }
 
-function createWithDates() {
+function submitProposal() {
+  fireEvent.click(screen.getByRole('button', { name: '添加提议' }))
+}
+
+test('creates a group with just the group name and display name', async () => {
+  rpc.mockResolvedValue({ data: 'group-id', error: null })
+  render(<LanguageProvider><MemoryRouter><Routes>
+    <Route path="/" element={<TripHome />} />
+    <Route path="/groups/:id" element={<h1>Group reached</h1>} />
+  </Routes></MemoryRouter></LanguageProvider>)
   fireEvent.change(screen.getByLabelText('小组名称'), { target: { value: 'Trip' } })
   fireEvent.change(screen.getByLabelText('你在小组中的名字'), { target: { value: 'Ming' } })
   fireEvent.click(screen.getByRole('button', { name: '创建旅行小组' }))
-}
-
-test.each([
-  ['range', '03', '09', '03', '12', (year: number) => `${year}-03-09/${year}-03-12`],
-  ['start only', '03', '09', '', '', (year: number) => `${year}-03-09`],
-  ['omitted dates', '', '', '', '', () => ''],
-])('creates a group with %s', async (_, startMonth, startDay, endMonth, endDay, expected) => {
-  renderCreateGroup()
-  await screen.findByText('你还没有加入旅行小组。')
-  enterDate('start', startMonth, startDay)
-  enterDate('end', endMonth, endDay)
-  createWithDates()
   expect(await screen.findByRole('heading', { name: 'Group reached' })).toBeVisible()
-  expect(rpc).toHaveBeenCalledWith('create_group', {
-    title: 'Trip', name: 'Ming', dates: expected(new Date().getFullYear()),
-  })
+  expect(rpc).toHaveBeenCalledWith('create_group', { title: 'Trip', name: 'Ming', dates: null })
 })
 
 test.each([
+  ['01', '01', '04', '01', '旅行最多为 60 天。'],
   ['02', '31', '', '', '请输入有效的开始日期。'],
   ['03', '09', '03', '08', '结束日期不能早于开始日期。'],
   ['03', '09', '04', '31', '请输入有效的结束日期。'],
   ['', '', '03', '08', '请先输入开始日期。'],
 ])('rejects invalid date entry %s-%s / %s-%s', async (startMonth, startDay, endMonth, endDay, error) => {
-  renderCreateGroup()
-  await screen.findByText('你还没有加入旅行小组。')
+  const insert = await renderProposalForm()
   enterDate('start', startMonth, startDay)
   enterDate('end', endMonth, endDay)
-  createWithDates()
+  submitProposal()
   expect(await screen.findByRole('alert')).toHaveTextContent(error)
-  expect(rpc).not.toHaveBeenCalled()
+  expect(insert).not.toHaveBeenCalled()
 })
 
 test('advances from year to month and from month to day when full', async () => {
-  renderCreateGroup()
-  await screen.findByText('你还没有加入旅行小组。')
+  await renderProposalForm()
   const row = screen.getByRole('group', { name: '开始日期' })
   const year = row.querySelector<HTMLInputElement>('input[placeholder="YYYY"]')!
   const month = row.querySelector('input[placeholder="MM"]')!
@@ -270,8 +280,7 @@ test.each([
   ['zero month', 'start', undefined, '00', '01', '请输入有效的开始日期。'],
   ['zero day', 'start', undefined, '01', '00', '请输入有效的开始日期。'],
 ] as const)('blocks and describes %s', async (scenario, endpoint, year, month, day, error) => {
-  renderCreateGroup()
-  await screen.findByText('你还没有加入旅行小组。')
+  const insert = await renderProposalForm()
   const row = screen.getByRole('group', { name: endpoint === 'start' ? '开始日期' : '结束日期' })
   const yearInput = row.querySelector('input[placeholder="YYYY"]')!
   if (scenario === 'edited then restored year') {
@@ -279,33 +288,18 @@ test.each([
   }
   if (year !== undefined) fireEvent.change(yearInput, { target: { value: year } })
   enterDate(endpoint, month, day)
-  createWithDates()
+  submitProposal()
 
   expect(await screen.findByRole('alert')).toHaveTextContent(error)
   for (const input of row.querySelectorAll('input')) {
     expect(input).toHaveAttribute('aria-invalid', 'true')
     expect(input).toHaveAccessibleDescription(error)
   }
-  expect(rpc).not.toHaveBeenCalled()
+  expect(insert).not.toHaveBeenCalled()
 })
 
 test('saves a proposal with leap-day start and end ISO dates', async () => {
-  const insert = vi.fn().mockResolvedValue({ data: null, error: null })
-  from.mockImplementation(() => {
-    const query = {
-      select: () => query, eq: () => query, order: () => query, range: () => query,
-      returns: () => Promise.resolve({ data: [], error: null }),
-      maybeSingle: async () => ({
-        data: { id: groupId, title: 'Trip', dates: null, invite_code: code }, error: null,
-      }),
-      insert,
-    }
-    return query
-  })
-  rpc.mockResolvedValue({ data: 'ming', error: null })
-  renderGroup()
-
-  fireEvent.change(await screen.findByLabelText('目的地'), { target: { value: 'Beach' } })
+  const insert = await renderProposalForm()
   for (const name of ['开始日期', '结束日期']) {
     const row = screen.getByRole('group', { name })
     fireEvent.change(row.querySelector('input[placeholder="YYYY"]')!, { target: { value: '2028' } })
@@ -315,9 +309,116 @@ test('saves a proposal with leap-day start and end ISO dates', async () => {
   await act(async () => fireEvent.click(screen.getByRole('button', { name: '添加提议' })))
 
   expect(insert).toHaveBeenCalledWith(expect.objectContaining({
-    group_id: groupId, member_id: 'ming', destination: 'Beach', rough_dates: '2028-02-29/2028-03-01',
+    group_id: groupId, member_id: 'ming', country_code: 'PT', destination: null,
+    start_date: '2028-02-29', end_date: '2028-03-01',
   }))
-  fireEvent.change(screen.getByLabelText('目的地'), { target: { value: 'City' } })
-  await act(async () => fireEvent.click(screen.getByRole('button', { name: '添加提议' })))
-  expect(insert).toHaveBeenLastCalledWith(expect.objectContaining({ destination: 'City', rough_dates: '' }))
+})
+
+test.each([
+  ['zh', '葡萄牙', '葡萄牙'],
+  ['zh', 'Portugal', '葡萄牙'],
+  ['en', 'Portugal', 'Portugal'],
+  ['en', 'hK', 'Hong Kong SAR China'],
+])('filters the %s picker with %s', async (language, search, name) => {
+  localStorage.setItem('tripmate-language', language)
+  mockGroup()
+  renderGroup()
+  const picker = await screen.findByRole('combobox')
+  fireEvent.change(picker, { target: { value: search } })
+  expect(screen.getByRole('listbox')).toBeVisible()
+  expect(screen.getAllByRole('option')).toHaveLength(1)
+  expect(screen.getByRole('option', { name })).toBeVisible()
+})
+
+test('starts empty and opens all 249 options without selecting any', async () => {
+  mockGroup()
+  renderGroup()
+  const picker = await screen.findByRole('combobox')
+  expect(picker).toHaveValue('')
+  expect(picker).toHaveAttribute('placeholder', '选择国家或地区')
+  expect(picker).toHaveAttribute('aria-expanded', 'false')
+  expect(screen.queryByRole('listbox')).not.toBeInTheDocument()
+  fireEvent.click(picker)
+  expect(screen.getAllByRole('option')).toHaveLength(249)
+  expect(screen.queryByRole('option', { selected: true })).not.toBeInTheDocument()
+})
+
+test.each(['', 'Atlantis', 'Portugal'])('requires picking an option and rejects unselected text %j', async (text) => {
+  const insert = mockGroup()
+  renderGroup()
+  const picker = await screen.findByRole('combobox')
+  if (text) fireEvent.change(picker, { target: { value: text } })
+  enterDate('start', '03', '01')
+  enterDate('end', '03', '02')
+  submitProposal()
+  expect(await screen.findByRole('alert')).toHaveTextContent('请从列表中选择国家或地区。')
+  expect(picker).toHaveAccessibleDescription('请从列表中选择国家或地区。')
+  expect(picker).toHaveAttribute('aria-invalid', 'true')
+  expect(picker).toHaveFocus()
+  expect(insert).not.toHaveBeenCalled()
+})
+
+test('editing a selected country clears its ISO value before submit', async () => {
+  const insert = await renderProposalForm()
+  const picker = screen.getByRole('combobox')
+  expect(picker).toHaveValue('葡萄牙')
+  enterDate('start', '03', '01')
+  enterDate('end', '03', '02')
+  fireEvent.change(picker, { target: { value: 'Atlantis' } })
+  submitProposal()
+  expect(await screen.findByRole('alert')).toHaveTextContent('请从列表中选择国家或地区。')
+  expect(insert).not.toHaveBeenCalled()
+})
+
+test('uses arrow keys, Escape and Enter without submitting a proposal', async () => {
+  const insert = mockGroup()
+  renderGroup()
+  const picker = await screen.findByRole('combobox')
+  picker.focus()
+  fireEvent.change(picker, { target: { value: 'portugal' } })
+  const option = screen.getByRole('option', { name: '葡萄牙' })
+  fireEvent.keyDown(picker, { key: 'ArrowDown' })
+  expect(picker).toHaveAttribute('aria-activedescendant', option.id)
+  fireEvent.keyDown(picker, { key: 'Escape' })
+  expect(picker).toHaveAttribute('aria-expanded', 'false')
+  expect(picker).not.toHaveAttribute('aria-activedescendant')
+  expect(picker).toHaveValue('portugal')
+  fireEvent.keyDown(picker, { key: 'ArrowUp' })
+  expect(picker).toHaveAttribute('aria-activedescendant', option.id)
+  fireEvent.keyDown(picker, { key: 'Enter' })
+  expect(picker).toHaveValue('葡萄牙')
+  expect(picker).toHaveAttribute('aria-expanded', 'false')
+  expect(picker).toHaveFocus()
+  expect(insert).not.toHaveBeenCalled()
+})
+
+test.each([['ming', true], ['someone-else', false]])('shows confirmation to the creator (%s)', async (creator, visible) => {
+  mockGroup(creator)
+  renderGroup()
+  await screen.findByRole('heading', { name: 'Trip' })
+  expect(Boolean(screen.queryByRole('button', { name: '确认旅行' }))).toBe(visible)
+})
+
+
+test.each([
+  ['zh', '此小组尚未记录创建者。请联系站点管理员核实原创建者，恢复行程确认功能。'],
+  ['en', 'This group has no creator on record. Ask the site owner to verify the original creator and restore trip confirmation.'],
+])('explains missing creator ownership in %s', async (language, notice) => {
+  localStorage.setItem('tripmate-language', language)
+  mockGroup(null)
+  renderGroup()
+  expect(await screen.findByText(notice)).toBeVisible()
+  expect(screen.queryByRole('button', { name: /确认旅行|Confirm trip/ })).not.toBeInTheDocument()
+})
+
+test('shows legacy dates only when structured dates are unavailable', async () => {
+  mockGroup('ming', [
+    { id: 'legacy', destination: 'Legacy stop', rough_dates: 'Mid June' },
+    { id: 'new', destination: 'Current stop', rough_dates: 'Old estimate', country_code: 'PT',
+      start_date: '2028-03-01', end_date: '2028-03-02' },
+  ])
+  renderGroup()
+  expect(await screen.findByText('Mid June')).toBeVisible()
+  expect(screen.getByText('2028-03-01')).toBeVisible()
+  expect(screen.queryByText('Old estimate')).not.toBeInTheDocument()
 })

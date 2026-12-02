@@ -1,4 +1,5 @@
 import { useId, useRef, useState } from 'react'
+import { inclusiveDays, isIsoDate, maxTripDays } from './dates'
 import { useT } from '../i18n/Language'
 import type { MessageKey } from '../i18n/zh'
 
@@ -65,13 +66,8 @@ function readDate(value: (key: string) => string, endpoint: Endpoint, edited: bo
     return { error: endpoint === 'start' ? 'incompleteStartDate' : 'incompleteEndDate' } as const
   }
 
-  if (!/^[0-9]{4}$/.test(year) || year === '0000' ||
-      !/^[0-9]{1,2}$/.test(month) || !/^[0-9]{1,2}$/.test(day)) {
-    return { error: endpoint === 'start' ? 'invalidStartDate' : 'invalidEndDate' } as const
-  }
   const iso = `${year}-${month.padStart(2, '0')}-${day.padStart(2, '0')}`
-  const parsed = new Date(iso)
-  if (Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === iso) {
+  if (isIsoDate(iso)) {
     return { iso }
   }
   return { error: endpoint === 'start' ? 'invalidStartDate' : 'invalidEndDate' } as const
@@ -88,16 +84,20 @@ export function useDateRange() {
       setErrors({ start: start.error, end: end.error })
       return null
     }
-    if (end.iso && !start.iso) {
-      setErrors({ start: 'missingStartDate' })
+    if (!start.iso || !end.iso) {
+      setErrors({ start: start.iso ? undefined : 'missingStartDate', end: end.iso ? undefined : 'incompleteEndDate' })
       return null
     }
     if (end.iso && end.iso < start.iso) {
       setErrors({ end: 'endBeforeStart' })
       return null
     }
+    if (inclusiveDays(start.iso, end.iso) > maxTripDays) {
+      setErrors({ end: 'tripTooLong' })
+      return null
+    }
     setErrors({})
-    return end.iso ? `${start.iso}/${end.iso}` : start.iso
+    return { start_date: start.iso, end_date: end.iso }
   }
 
   return {
