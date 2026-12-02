@@ -117,12 +117,13 @@ test.each(['PT', 'NZ'])('renders the decorative footer for %s', country => {
   }
 })
 
-test('shows the computed demo countdown percentage in the hiker bubble', () => {
+test('shows the computed demo countdown percentage above the suitcase', () => {
   window.location.hash = '/demo'
   render(<App />)
   const track = screen.getByRole('progressbar')
   expect(track).toHaveAttribute('aria-valuenow', '50')
   expect(within(track).getByText('50%')).toHaveClass('percent')
+  expect(track.querySelector('.suitcase')).toHaveAttribute('aria-hidden', 'true')
 })
 
 test('moves the selected navigation state between sections', () => {

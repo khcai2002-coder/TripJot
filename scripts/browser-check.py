@@ -60,20 +60,46 @@ def check_long_country_name(page):
     print("en 320px: long English country name wraps inside the postcard")
 
 
-def check_countdown_bounds(page, percent):
+def check_countdown_bounds(page, percent, returning=False):
+    suitcase = page.locator(".countdown-marker svg.suitcase")
+    expect(suitcase).to_be_visible()
+    expect(suitcase).to_have_attribute("aria-hidden", "true")
+    end_icon = page.locator(".countdown-flight svg.home" if returning else ".countdown-flight svg.airplane")
+    expect(end_icon).to_be_visible()
+    expect(end_icon).to_have_attribute("aria-hidden", "true")
+    other_icon = ".airplane" if returning else ".home"
+    expect(page.locator(f".countdown-flight svg{other_icon}")).to_have_count(0)
+    assert page.locator(".countdown-label").evaluate("""label => {
+        const typography = [label, ...label.children].every(element => {
+            const style = getComputedStyle(element);
+            return Number(style.fontWeight) >= 700 && parseFloat(style.fontSize) >= 18;
+        });
+        const range = document.createRange();
+        range.selectNodeContents(label);
+        const bounds = label.getBoundingClientRect();
+        const card = label.closest('.countdown').getBoundingClientRect();
+        return typography && [...range.getClientRects()].every(line =>
+            line.left >= bounds.left - 1 && line.right <= bounds.right + 1
+            && line.top >= card.top && line.bottom <= card.bottom);
+    }"""), "Countdown text must be large, bold, and fully visible"
+    card = page.locator(".countdown").bounding_box()
+    assert card["height"] <= (92 if page.viewport_size["width"] < 768 else 104), card
     expect(page.get_by_role("progressbar")).to_have_attribute("aria-valuenow", str(percent))
     expect(page.locator(".countdown .percent")).to_have_text(f"{percent}%")
-    assert page.locator(".countdown").evaluate("""card => {
+    assert page.locator(".countdown").evaluate("""(card, percent) => {
         const bounds = card.getBoundingClientRect();
         const label = card.querySelector('.countdown-label').getBoundingClientRect();
         const row = card.querySelector('.progress-row').getBoundingClientRect();
         const marker = card.querySelector('.countdown-marker').getBoundingClientRect();
+        const track = card.querySelector('.countdown-track').getBoundingClientRect();
+        const progressX = track.left + 1 + (track.width - 2) * percent / 100;
         const plane = card.querySelector('.countdown-flight').getBoundingClientRect();
         return row.left >= label.right - 1 && row.top < label.bottom && row.bottom > label.top
             && [marker, plane].every(box => box.left >= bounds.left && box.right <= bounds.right
                 && box.top >= bounds.top && box.bottom <= bounds.bottom)
-            && marker.right <= plane.left + 1 && marker.left >= label.right - 1;
-    }"""), f"countdown artwork overlaps at {percent}%"
+            && marker.right <= plane.left + 1 && marker.left >= label.right - 1
+            && Math.abs(marker.left + marker.width / 2 - progressX) < 1;
+    }""", percent), f"countdown artwork overlaps or is misplaced at {percent}%"
 
 
 def check_tab_size(tab, width):
@@ -103,6 +129,7 @@ def check_ticket_text(page, width):
         if not field.text_content().strip() or field.locator("strong").count():
             continue
         assert field.evaluate("""field => {
+            const bounds = field.getBoundingClientRect();
             const column = field.closest('.ticket-start, .ticket-end, .ticket-fields > div').getBoundingClientRect();
             const walker = document.createTreeWalker(field, NodeFilter.SHOW_TEXT);
             const fragments = [];
@@ -111,21 +138,34 @@ def check_ticket_text(page, width):
                 range.selectNodeContents(walker.currentNode);
                 fragments.push(...range.getClientRects());
             }
+            const wraps = field.matches('.ticket-fields dd') && field.textContent.length === 20;
             return fragments.length > 0
-                && Math.max(...fragments.map(rect => rect.top)) - Math.min(...fragments.map(rect => rect.top)) < 1
-                && fragments.every(rect => rect.left >= column.left - 1 && rect.right <= column.right + 1);
+                && (wraps || Math.max(...fragments.map(rect => rect.top)) - Math.min(...fragments.map(rect => rect.top)) < 1)
+                && fragments.every(rect => rect.left >= Math.max(bounds.left, column.left) - 1
+                    && rect.right <= Math.min(bounds.right, column.right) + 1
+                    && rect.top >= bounds.top - 3 && rect.bottom <= bounds.bottom + 3);
         }"""), (width, field.text_content())
     assert page.locator(".ticket-fields dd").evaluate_all(
-        "nodes => nodes.every(node => node.scrollWidth <= node.clientWidth + 1)")
+        """nodes => nodes.every(node => getComputedStyle(node).overflowX === 'visible'
+            && node.scrollWidth <= node.clientWidth + 1 && node.scrollHeight <= node.clientHeight + 1)""")
 
 
-def check_airplanes(page, width):
-    placements = {".heading-flight": 24, ".ticket-dates": 24, ".countdown-flight": 22}
-    for wrapper, min_width in placements.items():
-        airplane = page.locator(f"{wrapper} svg.airplane")
+def check_airplanes(page, width, returning=False):
+    expected = {
+        320: (36, 44, 32), 345: (36, 44, 32), 360: (36, 44, 32),
+        768: (45, 53, 38), 1280: (56, 64, 44),
+    }
+    placements = (".heading-flight", ".ticket-dates", ".countdown-flight")
+    expect(page.locator(".heading-flight svg, .ticket-dates > svg")).to_have_count(3)
+    assert page.locator(".heading-flight svg path, .ticket-dates > svg path").evaluate_all(
+        "paths => paths.every(path => getComputedStyle(path).strokeDasharray === 'none')")
+    for wrapper, expected_width in zip(placements, expected[width]):
+        icon = "home" if wrapper == ".countdown-flight" and returning else "airplane"
+        airplane = page.locator(f"{wrapper} svg.{icon}")
         expect(airplane).to_be_visible()
         expect(airplane).to_have_attribute("aria-hidden", "true")
-        assert airplane.bounding_box()["width"] >= min_width + (2 if width >= 768 else 0), wrapper
+        actual = airplane.bounding_box()["width"]
+        assert abs(actual - expected_width) <= 1, (width, wrapper, actual, expected_width)
 
 
 def check_compact_controls(page, width, language):
@@ -140,16 +180,16 @@ def check_compact_controls(page, width, language):
     ticket = page.locator(".boarding-pass").bounding_box()
     stub = page.locator(".postcard").bounding_box()
     if width < 768:
-        assert 78 <= count["height"] <= 88 and 82 <= tabs["height"] <= 96, (count, tabs)
+        assert 78 <= count["height"] <= 92 and 82 <= tabs["height"] <= 96, (count, tabs)
         assert count["width"] == tabs["width"] == controls["width"]
         assert count["y"] + count["height"] < tabs["y"]
         expect(picker).to_have_css("overflow-x", "auto")
         assert picker.evaluate("el => el.scrollWidth > el.clientWidth")
         assert ticket["height"] <= 125, ticket
     else:
-        assert 88 <= controls["height"] <= 100 and count["height"] == controls["height"]
+        assert 88 <= controls["height"] <= 104 and count["height"] == controls["height"]
         assert count["y"] == tabs["y"] and count["x"] + count["width"] < tabs["x"]
-        assert 148 <= ticket["height"] <= (153 if width == 768 else 175), ticket
+        assert 148 <= ticket["height"] <= (156 if width == 768 else 180), ticket
     print(f"{language} {width}px compact: ticket={ticket['height']:.1f}, stub={stub['width']:.1f}×{stub['height']:.1f}, "
           f"countdown={count['height']:.1f}, controls={controls['height']:.1f}, tab={tab['width']:.1f}×{tab['height']:.1f}")
 
@@ -225,6 +265,19 @@ def check_postcard(page, country, language):
     assert stub and card
     assert abs(stub["width"] - stub["height"] * 3 / 4) <= 1, stub
     assert abs(card["height"] - stub["height"] - 4) < 1, (card, stub)
+    assert abs(card["x"] + card["width"] - (stub["x"] + stub["width"]) - 2) < 1, (card, stub)
+    assert postcard.evaluate("""stub => {
+        const card = getComputedStyle(stub.closest('.boarding-pass'));
+        const inner = getComputedStyle(stub);
+        return card.borderRightWidth === '2px' && card.borderRightWidth === card.borderLeftWidth
+            && card.borderRightColor === 'rgb(30, 30, 30)'
+            && parseFloat(card.borderTopRightRadius) > 0
+            && card.borderTopRightRadius === card.borderTopLeftRadius
+            && card.borderBottomRightRadius === card.borderBottomLeftRadius
+            && parseFloat(inner.borderTopRightRadius) + 2 === parseFloat(card.borderTopRightRadius)
+            && parseFloat(inner.borderBottomRightRadius) + 2 === parseFloat(card.borderBottomRightRadius)
+            && inner.overflow === 'hidden';
+    }""")
     expect(page.locator(".barcode")).to_have_count(0)
     expected_name = page.evaluate(
         "([language, country]) => new Intl.DisplayNames(language, {type: 'region'}).of(country)",
@@ -263,7 +316,15 @@ def check_country_postcards(browser, width, height, language, base_url, screensh
     audited = sorted(path.stem.upper() for path in assets.glob("*.webp")) if language == "zh" and width in (320, 1280) else []
     if audited:
         assert len(audited) == 23
+    metadata = (
+        {"flight": "TP1234567890ABCDEF12", "seat": "28ABCDEFGHIJKLMNO123", "gate": "B42-NORTH-TERMINAL-7"}
+        if width in (320, 345, 360, 768) else {"flight": "TP123456", "seat": "128ABC", "gate": "B42-NORTH"}
+    )
+    if width in (320, 345, 360, 768):
+        assert all(len(value) == 20 for value in metadata.values())
     for country in ("JP", "NZ", *(code for code in audited if code != "JP")):
+        values = {"flight": "W" * 20, "seat": "航" * 20, "gate": "M" * 20} if country == "NZ" and width == 320 else metadata
+
         def respond(route):
             endpoint = route.request.url.split("?")[0].split("/")[-1]
             data = {
@@ -271,7 +332,7 @@ def check_country_postcards(browser, width, height, language, base_url, screensh
                            "expires_at": int(time.time()) + 3600, "user": {"id": "local-device"}},
                 "groups": [{"id": group_id, "title": "Test trip", "status": "confirmed",
                             "creator_member_id": "local-member", "invite_code": "e" * 32,
-                            "confirmed_proposal_id": "plan", "confirmed_at": "2028-02-01T12:00:00Z" if country == "JP" else "2028-01-01T12:00:00Z"}],
+                            "confirmed_proposal_id": "plan", "confirmed_at": "2028-02-01T12:00:00Z" if country == "JP" else "2026-12-01T12:00:00Z"}],
                 "proposals": [{"id": "plan", "country_code": country,
                                "start_date": "2026-12-28" if country == "NZ" else "2028-03-01",
                                "end_date": "2027-02-25" if country == "NZ" else "2028-03-02"}],
@@ -279,7 +340,7 @@ def check_country_postcards(browser, width, height, language, base_url, screensh
                 "members": [], "votes": [], "items": [{
                     "id": "flight", "type": "transport", "title": "Flight", "body": None,
                     "day_date": None, "cost_estimate": None, "currency": None,
-                    "meta": {"flight": "TP123456", "seat": "128ABC", "gate": "B42-NORTH"},
+                    "meta": values,
                 }],
             }
             route.fulfill(json=data[endpoint], headers={"access-control-allow-origin": "*"})
@@ -316,11 +377,27 @@ def check_country_postcards(browser, width, height, language, base_url, screensh
         expect(footer).to_have_attribute("aria-hidden", "true")
         expect(footer).to_have_css("pointer-events", "none")
         expect(footer.locator("img")).to_have_count(1 if country == "JP" else 0)
-        if width == 320:
-            check_countdown_bounds(page, 0 if country == "JP" else 100)
-        expect(page.locator(".ticket-fields dd").nth(1)).to_have_text("TP123456")
-        expect(page.locator(".ticket-fields dd").nth(2)).to_have_text("128ABC")
-        expect(page.locator(".ticket-fields dd").nth(3)).to_have_text("B42-NORTH")
+        check_countdown_bounds(page, 0 if country == "JP" else 100, returning=country == "NZ")
+        if country == "NZ":
+            expect(page.locator(".countdown-label")).to_have_text("旅程已结束" if language == "zh" else "Trip ended")
+            states = [
+                ("2026-12-28", "还剩 59 天", "59 days left", 0),
+                ("2027-01-27", "还剩 29 天", "29 days left", 50),
+                ("2027-02-25", "今天返程", "Return today", 100),
+            ]
+            for date, zh_text, en_text, percent in states:
+                page.clock.set_fixed_time(datetime.fromisoformat(f"{date}T12:00:00+00:00"))
+                page.reload()
+                expect(page.locator(".countdown-label")).to_have_text(zh_text if language == "zh" else en_text)
+                check_countdown_bounds(page, percent, returning=True)
+                check_airplanes(page, width, returning=True)
+                assert page.evaluate("document.documentElement.scrollWidth === innerWidth")
+                if screenshots and percent == 50:
+                    page.locator(".countdown").screenshot(path=screenshots / f"countdown-return-{width}-{language}.png")
+            page.clock.set_fixed_time(datetime(2028, 2, 1, 12, tzinfo=timezone.utc))
+        elif screenshots:
+            page.locator(".countdown").screenshot(path=screenshots / f"countdown-before-{width}-{language}.png")
+        expect(page.locator(".ticket-fields > div:not(.ticket-duration) dd")).to_have_text(list(values.values()))
         if screenshots and country == "JP" and width in (360, 768, 1280):
             page.locator(".boarding-pass").screenshot(path=screenshots / f"postcard-jp-{width}-{language}.png")
         if country == "NZ" and language == "en" and width == 320:

@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { Icon } from '../components/Icon'
 import { PageTitle } from '../components/Shell'
 import { useT } from '../i18n/Language'
@@ -51,18 +51,35 @@ function Airplane() {
   </svg>
 }
 
-function FlightPath() {
-  return <div className="flight-path" aria-hidden="true">
-    <svg className="flight-trail" viewBox="0 0 60 25" preserveAspectRatio="none" aria-hidden="true">
-      <path d="M2 18c10 7 20 5 24-1 4-7-5-11-8-5-5 10 18 14 40-6" />
-    </svg>
-    <Airplane />
-  </div>
-}
-
 export function BoardingPass({ country, start, end, items }: Ticket) {
   const { t } = useT()
   const labels = useDateLabels(true)
+  const ticketMain = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const main = ticketMain.current
+    const ticket = main?.parentElement
+    if (!main || !ticket || typeof ResizeObserver === 'undefined') return
+
+    // Size the image track from the content so wrapping text cannot make grid
+    // resolve the image width and row height against different measurements.
+    const updateStubWidth = () => {
+      const width = `${main.getBoundingClientRect().height * 3 / 4}px`
+      if (ticket.style.getPropertyValue('--stub-width') !== width) {
+        ticket.style.setProperty('--stub-width', width)
+      }
+    }
+    updateStubWidth()
+    let frame = 0
+    const observer = new ResizeObserver(() => {
+      window.cancelAnimationFrame(frame)
+      frame = window.requestAnimationFrame(updateStubWidth)
+    })
+    observer.observe(main)
+    return () => {
+      observer.disconnect()
+      window.cancelAnimationFrame(frame)
+    }
+  }, [])
   const transport = items.filter(item => item.type === 'transport')
   const fields = ticketFields.map(key => {
     const value = transport.find(item => item.meta[key]?.trim())?.meta[key]?.trim()
@@ -70,7 +87,7 @@ export function BoardingPass({ country, start, end, items }: Ticket) {
   })
 
   return <article className="boarding-pass" aria-label={t('boardingPass')}>
-    <div className="ticket-main">
+    <div className="ticket-main" ref={ticketMain}>
       <h2><Icon name="plane" />{t('boardingPass')}</h2>
       <div className="ticket-dates">
         {([['from', start], ['to', end]] as const).map(([key, iso], index) => {
@@ -83,9 +100,9 @@ export function BoardingPass({ country, start, end, items }: Ticket) {
             </time>
           </div>
         })}
-        <FlightPath />
+        <Airplane />
       </div>
-      <dl className="ticket-fields">
+      <dl className={fields.some(({ value }) => (value?.length ?? 0) > 12) ? 'ticket-fields ticket-fields-long' : 'ticket-fields'}>
         <div className="ticket-duration"><dt>{t('duration')}</dt>
           <dd><strong><Calendar />{t('days').replace('{n}', String(inclusiveDays(start, end)))}</strong></dd>
         </div>
@@ -104,11 +121,13 @@ function Countdown({ start, end, confirmed }: TripDates & { confirmed: string })
     return () => window.clearInterval(timer)
   }, [])
   const { days, percent, phase } = countdown(start, end, localDate(new Date(confirmed)), today)
+  const [daysLeftPrefix, daysLeftSuffix] = t('daysLeft').split('{n}')
   return <section className="countdown" aria-label={t('countdown')}>
     <svg className="countdown-sparks" viewBox="0 0 20 20" aria-hidden="true"><path d="M2 9l5 2M8 2l3 5m5-3-1 5" /></svg>
-    <div className="countdown-label">
+    <div className={phase === 'during' ? 'countdown-label countdown-days-left' : 'countdown-label'}>
       {phase === 'before' ? <><strong>{days}</strong><span>{t('daysToGo')}</span></> :
-        phase === 'during' ? t('tripDay').replace('{n}', String(days)).replace('{total}', String(inclusiveDays(start, end))) : t('ended')}
+        phase === 'during' ? <>{daysLeftPrefix}<strong>{days}</strong>{daysLeftSuffix}</> :
+        t(phase === 'return-today' ? 'returnToday' : 'ended')}
     </div>
     <div className="progress-row">
       <div className="countdown-track" role="progressbar" aria-label={t('countdown')}
@@ -116,21 +135,23 @@ function Countdown({ start, end, confirmed }: TripDates & { confirmed: string })
         <span className="countdown-fill" style={{ width: percent + '%' }} />
         <span className="countdown-marker" style={{ left: percent + '%' }}>
           <span className="percent">{percent}%</span>
-          <svg className="hiker" viewBox="0 0 32 34" aria-hidden="true">
-            <path d="M11 12q-7-1-7 8l6 2 4-9z" fill="#E7AE81" />
-            <path d="m17 20-3 7-7 5m10-12 4 7 5 4m-3-12 3 2-2 12" fill="none" />
-            <path d="m12 12 7 1 1 10-10-1z" fill="#A0C496" />
-            <path d="m16 15 3 5 6-2" fill="none" />
-            <circle cx="17" cy="8" r="4" fill="#F5CCA8" />
-            <path d="m11 7 12 1m-10-1 1-4 6 1 1 4" fill="#FDE068" />
+          <svg className="suitcase" viewBox="0 0 28 25" aria-hidden="true">
+            <path d="M10 7V4q0-2 2-2h4q2 0 2 2v3" fill="none" />
+            <path d="M6 7h16q3 0 3 3v9q0 3-3 3H6q-3 0-3-3v-9q0-3 3-3z" fill="#e7b38f" />
+            <path d="M9 8v13M19 8v13M7 22v1m14-1v1m-7-10 2 2-2 2-2-2z" fill="none" />
           </svg>
         </span>
       </div>
       <div className="countdown-flight" aria-hidden="true">
-        <svg className="airplane-motion" viewBox="0 0 14 16" aria-hidden="true">
-          <path d="M3 5h7M1 9h7m-3 4h5" />
-        </svg>
-        <Airplane />
+        {phase === 'before' ? <>
+          <svg className="airplane-motion" viewBox="0 0 14 16" aria-hidden="true">
+            <path d="M3 5h7M1 9h7m-3 4h5" />
+          </svg>
+          <Airplane />
+        </> : <svg className="home" viewBox="0 0 38 25" aria-hidden="true">
+          <path d="M9 11v11h20V11M5 13l14-10 14 10M24 6V3h4v6" fill="#fffdf7" />
+          <path d="M17 22v-7h5v7M12 14h2v3h-2zM25 14h2v3h-2z" fill="#e7b38f" />
+        </svg>}
       </div>
     </div>
   </section>
@@ -207,7 +228,7 @@ export function Itinerary({ title, start, end, country, confirmed, items, sample
           <svg className="heading-clover" viewBox="0 0 26 27" aria-hidden="true">
             <path d="M12 16C1 17 2 7 9 10 5 1 16 1 15 9c7-7 14 3 5 6 7 6-2 12-7 4-1 3-3 5-6 6z" />
           </svg>
-          <FlightPath />
+          <Airplane />
         </div>
       </div>
       {sample && <span className="sample-label">{t('sampleLabel')}</span>}

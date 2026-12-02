@@ -41,7 +41,7 @@
   background: #f8ddd0;
   font: .72rem/1.35 var(--hand);
 }
-.title-rays, .heading-cloud, .heading-clover, .flight-trail, .countdown-sparks, .hiker, .airplane-motion {
+.title-rays, .heading-cloud, .heading-clover, .countdown-sparks, .airplane-motion {
   stroke: #634737;
   stroke-width: 2;
   stroke-linejoin: round;
@@ -52,11 +52,9 @@
 .heading-cloud { position: absolute; top: 1px; right: 0; width: clamp(32px, 6vw, 59px); height: auto; fill: white; }
 .heading-flight { display: flex; align-items: center; gap: 3px; flex: none; }
 .heading-clover { width: clamp(12px, 2vw, 20px); height: auto; fill: #d5e6bb; }
-.flight-path { display: flex; align-items: center; width: clamp(37px, 8vw, 92px); }
-.flight-trail { flex: 1; min-width: 0; width: 0; height: 18px; stroke-dasharray: 4 5; }
-.airplane {
+.airplane, .home {
   display: block;
-  width: clamp(24px, 3.5vw, 40px);
+  width: clamp(36px, calc(28px + 2.2vw), 56px);
   height: auto;
   fill: #fffdf7;
   stroke: #1e1e1e;
@@ -76,11 +74,12 @@
 
 .boarding-pass {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) var(--stub-width, auto);
   border: 2px solid var(--compact-ink);
-  border-radius: 16px 0 0 16px;
+  --ticket-radius: 16px;
+  border-radius: var(--ticket-radius);
   background: var(--paper);
-  box-shadow: 3px 3px 0 var(--compact-ink);
+  box-shadow: 2px 2px 0 var(--compact-ink);
   margin-bottom: calc(12px - clamp(1rem, 3vw, 1.6rem));
 }
 .ticket-main {
@@ -122,9 +121,7 @@
 }
 .ticket-start { grid-area: start; }
 .ticket-end { grid-area: end; text-align: right; }
-.ticket-dates > .flight-path { position: relative; grid-area: plane; width: min(100%, 95px); justify-self: center; }
-.ticket-dates .flight-trail { position: absolute; left: 0; bottom: -2px; width: 100%; height: 12px; }
-.ticket-dates .airplane { position: relative; margin-left: auto; width: clamp(24px, 3.4vw, 36px); fill: #8b5e3c; }
+.ticket-dates > .airplane { grid-area: plane; justify-self: center; width: clamp(44px, calc(36px + 2.2vw), 64px); fill: #8b5e3c; }
 .ticket-dates .airplane-windows { stroke: #fffdf7; }
 .ticket-dates :is(.ticket-start, .ticket-end) { display: grid; gap: 2px; }
 .ticket-dates span, .ticket-fields dt {
@@ -137,10 +134,10 @@
 .ticket-dates time svg, .ticket-duration svg { width: .85em; height: .85em; }
 .ticket-dates small { display: block; font: 400 clamp(.66rem, 1.45vw, .83rem)/1.1 var(--hand); }
 .ticket-fields { display: flex; margin: 0; white-space: nowrap; }
-.ticket-fields > div { flex: 1 1 auto; min-width: 0; padding-inline: clamp(2px, 1vw, 9px); }
+.ticket-fields > div { flex: 1 1 auto; min-width: min-content; padding-inline: clamp(2px, 1vw, 9px); }
 .ticket-fields > div:first-child { flex-shrink: 0; padding-left: 0; }
 .ticket-fields > div + div { border-left: 1px solid #d4c8bb; }
-.ticket-fields dd { margin: 2px 0 0; font: 700 clamp(.67rem, 1.5vw, .88rem)/1.15 var(--heading); overflow-x: auto; scrollbar-width: none; }
+.ticket-fields dd { margin: 2px 0 0; font: 700 clamp(.67rem, 1.5vw, .88rem)/1.15 var(--heading); white-space: normal; overflow-wrap: anywhere; }
 .ticket-duration strong {
   display: inline-flex;
   align-items: center;
@@ -161,6 +158,8 @@
   min-width: 0;
   min-height: 0;
   isolation: isolate;
+  border-radius: 0 calc(var(--ticket-radius) - 2px) calc(var(--ticket-radius) - 2px) 0;
+  overflow: hidden;
 }
 .postcard :is(img, .postcard-art) { position: absolute; inset: 0; width: 100%; height: 100%; z-index: -1; }
 .postcard img { object-fit: contain; }
@@ -191,12 +190,13 @@
   box-shadow: 2px 2px 0 var(--compact-ink);
 }
 .countdown-label {
-  font: 400 clamp(.85rem, 1.8vw, 1rem)/1.1 var(--hand);
+  font: 700 1.125rem/1.08 var(--heading);
 }
 .countdown-label strong {
   display: block;
   font: 700 clamp(2.2rem, 4.4vw, 2.8rem)/.95 var(--heading);
 }
+.countdown-days-left:lang(zh) strong { display: inline; }
 .countdown-sparks { position: absolute; top: -7px; left: -7px; width: 16px; height: 16px; stroke: #8c6335; }
 .progress-row { display: flex; align-items: center; gap: 16px; min-width: 0; padding: 36px 0 0 18px; }
 .countdown-track {
@@ -209,7 +209,7 @@
 }
 .countdown-fill { display: block; height: 100%; border-radius: inherit; background: #638b50; }
 .countdown-marker { position: absolute; bottom: 50%; transform: translateX(-50%); display: grid; justify-items: center; }
-.hiker { width: 25px; height: 26px; stroke-width: 1.7; }
+.suitcase { width: 25px; height: 23px; stroke: #1e1e1e; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .percent {
   position: relative;
   white-space: nowrap;
@@ -232,7 +232,7 @@
   background: inherit;
 }
 .countdown-flight { display: flex; align-items: center; flex: none; }
-.countdown-flight .airplane { width: clamp(23px, 3.4vw, 30px); fill: white; }
+.countdown-flight :is(.airplane, .home) { width: clamp(32px, calc(27px + 1.4vw), 44px); fill: white; }
 .airplane-motion { width: 8px; height: 12px; stroke: #1e1e1e; }
 .day-picker {
   display: grid;
@@ -360,7 +360,23 @@ body { container-type: inline-size; }
 }
 .finished-nav button[aria-current] { border-color: var(--ink); }
 @media (max-width: 400px) {
-  .ticket-dates { grid-template-columns: minmax(0, 1fr) 29px minmax(0, 1fr); }
+  .ticket-dates {
+    position: relative;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-areas: 'start end';
+    column-gap: 0;
+    margin-inline: -5px;
+  }
+  .ticket-dates > .airplane {
+    position: absolute;
+    grid-area: auto;
+    top: -28px;
+    right: 3px;
+  }
+  .ticket-main:has(.ticket-fields-long) { gap: 3px; padding-block: 5px; }
+  .ticket-main:has(.ticket-fields-long) h2 { padding-right: 38px; }
+  .ticket-main:has(.ticket-fields-long) h2 svg { display: none; }
+  .ticket-main:has(.ticket-fields-long) .ticket-dates { margin-inline: -8px; }
   .ticket-dates time { font-size: clamp(.59rem, 2.9vw, .65rem); }
   .ticket-dates b { white-space: nowrap; }
   .ticket-dates strong { gap: 1px; }
@@ -368,6 +384,10 @@ body { container-type: inline-size; }
   .ticket-fields > div { padding-inline: 1.5px; }
   .ticket-fields > div:first-child { padding-left: 0; }
   .ticket-fields dt { font-size: .56rem; }
+  .ticket-fields-long { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2px 4px; }
+  .ticket-fields-long > div { min-width: 0; padding-inline: 0; border-left: 0; }
+  .ticket-fields-long .ticket-duration { grid-column: 1 / -1; display: flex; align-items: center; gap: 4px; }
+  .ticket-fields-long dd { margin: 0; }
 }
 @media (min-width: 650px) {
   .item-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
