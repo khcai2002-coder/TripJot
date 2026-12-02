@@ -1,4 +1,17 @@
 @font-face {
+  font-family: "Fredoka";
+  src: url("@fontsource/fredoka/files/fredoka-latin-500-normal.woff2") format("woff2");
+  font-weight: 500;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Patrick Hand";
+  src: url("@fontsource/patrick-hand/files/patrick-hand-latin-400-normal.woff2") format("woff2");
+  font-display: swap;
+}
+
+@font-face {
   font-family: "Ma Shan Zheng Accents";
   src: url("./assets/MaShanZheng-accents.ttf") format("truetype");
   font-display: swap;
@@ -6,19 +19,21 @@
 }
 
 :root {
-  color: #163a2e;
-  background-color: #e5f1e5;
+  color: #2B2623;
+  background-color: #FAF6EC;
   background-image:
-    linear-gradient(#24564215 1px, transparent 1px),
-    linear-gradient(90deg, #24564215 1px, transparent 1px);
+    linear-gradient(#77777722 1px, transparent 1px),
+    linear-gradient(90deg, #77777722 1px, transparent 1px);
   background-size: 24px 24px;
-  font-family: system-ui, "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
-  --ink: #163a2e;
-  --paper: #fffdf3;
-  --mint: #e5f1e5;
-  --yellow: #ffe277;
-  --heading: "Songti SC", "Noto Serif CJK SC", SimSun, Georgia, serif;
-  --hand: "Ma Shan Zheng Accents", "Kaiti SC", KaiTi, STKaiti, "Segoe Print", "Comic Sans MS", cursive;
+  font-family: "Fredoka", "YouYuan", "Microsoft YaHei", "Noto Sans CJK SC", system-ui, sans-serif;
+  --ink: #2B2623;
+  --paper: #fffdf5;
+  --paper-base: #FAF6EC;
+  --mint: #e5eddb;
+  --yellow: #FDE068;
+  --sticker-shadow: 3px 3px 0 var(--ink);
+  --heading: "Fredoka", "YouYuan", "Microsoft YaHei", "Noto Sans CJK SC", system-ui, sans-serif;
+  --hand: "Patrick Hand", "Ma Shan Zheng Accents", "Kaiti SC", KaiTi, STKaiti, var(--heading);
 }
 
 * { box-sizing: border-box; }
@@ -41,9 +56,10 @@ svg { width: 1.25em; height: 1.25em; flex: none; }
   flex-direction: column;
   min-height: 100vh;
   min-height: 100dvh;
-  width: min(100%, 68rem);
+  --page-gutter: clamp(12px, 4vw, 28px);
+  width: calc(100% - 2 * var(--page-gutter));
+  max-width: 820px;
   margin-inline: auto;
-  padding: 0 clamp(12px, 4vw, 28px);
 }
 
 .app-header {
@@ -73,10 +89,10 @@ svg { width: 1.25em; height: 1.25em; flex: none; }
   place-items: center;
   width: 38px;
   height: 38px;
-  border: 1.5px solid var(--ink);
-  border-radius: 11px;
+  border: 2px solid var(--ink);
+  border-radius: 14px;
   background: var(--yellow);
-  box-shadow: 2px 2px var(--ink);
+  box-shadow: var(--sticker-shadow);
   transform: rotate(-5deg);
   font-size: 1.05rem;
 }
@@ -84,12 +100,13 @@ svg { width: 1.25em; height: 1.25em; flex: none; }
 .pill {
   min-height: 44px;
   padding: 6px 12px;
-  border: 1.5px solid var(--ink);
-  border-radius: 999px;
+  border: 2px solid var(--ink);
+  border-radius: 16px;
   background: var(--paper);
   font-size: .85rem;
   font-weight: 700;
   cursor: pointer;
+  box-shadow: var(--sticker-shadow);
 }
 
 .pill:hover { background: #fff2b9; }
@@ -98,13 +115,13 @@ svg { width: 1.25em; height: 1.25em; flex: none; }
   margin-top: 22px;
   padding-inline: 16px;
   background: var(--yellow);
-  box-shadow: 2px 2px var(--ink);
+  box-shadow: var(--sticker-shadow);
 }
 
 .page {
   flex: 1;
   min-width: 0;
-  padding: clamp(26px, 6vw, 51px) 4px 30px 0;
+  padding: clamp(26px, 6vw, 51px) 0 140px;
   overflow-wrap: anywhere;
 }
 
@@ -115,8 +132,10 @@ svg { width: 1.25em; height: 1.25em; flex: none; }
 }
 
 .page-title span {
-  background: linear-gradient(transparent 72%, var(--yellow) 72%, var(--yellow) 94%, transparent 94%);
+  background: linear-gradient(transparent 54%, var(--yellow) 54%, var(--yellow) 92%, transparent 92%);
   padding-inline: .06em;
+  border-radius: 1.1em .7em .8em .5em / .16em .22em .1em .19em;
+  -webkit-box-decoration-break: clone;
   box-decoration-break: clone;
 }
 
@@ -124,7 +143,7 @@ svg { width: 1.25em; height: 1.25em; flex: none; }
   border: 2px solid var(--ink);
   border-radius: 17px;
   background: var(--paper);
-  box-shadow: 4px 4px var(--ink);
+  box-shadow: var(--sticker-shadow);
 }
 
 .brand-subtitle {
@@ -282,6 +301,10 @@ svg { width: 1.25em; height: 1.25em; flex: none; }
 .country-picker [role="alert"] { color: #9b332b; }
 .proposal-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .65rem; }
 dialog { width: min(28rem, calc(100% - 24px)); color: var(--ink); background: var(--paper); border: 2px solid;
-  border-radius: 14px; box-shadow: 4px 4px var(--ink); }
+  border-radius: 14px; box-shadow: var(--sticker-shadow); }
 dialog p { margin-top: .45rem; }
 dialog::backdrop { background: #163a2e88; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { scroll-behavior: auto !important; }
+}

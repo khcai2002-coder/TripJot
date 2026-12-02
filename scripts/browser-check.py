@@ -25,12 +25,15 @@ COPY = {
 
 def check_layout(page, width):
     assert page.evaluate("document.documentElement.scrollWidth === innerWidth"), page.url
+    if width == 1280:
+        expect(page.locator(".app-shell")).to_have_css("max-width", "820px")
+        assert page.get_by_role("main").bounding_box()["width"] == 820
     for control in page.locator("a:visible, button:visible, input:visible, select:visible").all():
         box = control.bounding_box()
         assert box and box["width"] >= 44 and box["height"] >= 44, (control, box)
         if control.evaluate("el => !el.closest('.day-picker')"):
             assert box["x"] >= 0 and box["x"] + box["width"] <= width, (control, box)
-    for node in page.locator(".postcard-country, .ticket-dates, .ticket-duration, .photo-slots figure, .finished-nav button").all():
+    for node in page.locator(".postcard-country, .ticket-dates, .ticket-fields > div, .ticket-fields dd, .photo-slots figure, .finished-nav button").all():
         assert node.evaluate("el => el.scrollWidth <= el.clientWidth + 1 && el.scrollHeight <= el.clientHeight + 1"), node
 
 
@@ -81,6 +84,16 @@ def check_language(page, width, language, args):
 
     route("/demo", copy["demo"])
     check_postcard(page, "PT", copy["lang"])
+    expect(page.locator(".trip-footer img")).to_have_attribute("src", page.locator(".postcard img").get_attribute("src"))
+    expect(page.locator(".countdown .percent")).to_have_text("50%")
+    assert page.locator(".trip-footer").evaluate("""footer => {
+        const strip = footer.getBoundingClientRect();
+        const notes = document.querySelector('.item-cards').getBoundingClientRect();
+        return strip.top >= notes.bottom && strip.width === innerWidth
+            && Math.abs(strip.bottom + scrollY - document.documentElement.scrollHeight) <= 1;
+    }""")
+    expect(page.locator(".day-picker button")).to_have_count(8)
+    expect(page.locator('.day-picker [aria-pressed="true"]')).to_have_text(copy["all"])
     expect(page.get_by_text(copy["sample"], exact=True)).to_be_visible()
     expect(page.get_by_text(copy["stop"])).to_be_visible()
     page.get_by_role("button", name=copy["day"], exact=False).first.click()
@@ -110,7 +123,7 @@ def check_postcard(page, country, language):
     assert stub and card
     assert abs(stub["width"] / stub["height"] - 0.75) <= 0.005, stub
     assert stub["width"] <= 280, stub
-    assert abs(card["height"] - stub["height"] - 4) <= 1, (card, stub)
+    assert card["height"] >= stub["height"] + 3, (card, stub)
     barcode = postcard.locator(".barcode").bounding_box()
     assert barcode and 0 <= stub["y"] + stub["height"] - barcode["y"] - barcode["height"] <= 8
     expected_name = page.evaluate(
@@ -155,7 +168,11 @@ def check_country_postcards(browser, width, height, language, base_url, screensh
                 "proposals": [{"id": "plan", "country_code": country,
                                "start_date": "2028-03-01", "end_date": "2028-03-02"}],
                 "my_member": "local-member",
-                "members": [], "votes": [], "items": [],
+                "members": [], "votes": [], "items": [{
+                    "id": "flight", "type": "transport", "title": "Flight", "body": None,
+                    "day_date": None, "cost_estimate": None, "currency": None,
+                    "meta": {"flight": "TP1234", "seat": "28A", "gate": "B42"},
+                }] if width == 320 else [],
             }
             route.fulfill(json=data[endpoint], headers={"access-control-allow-origin": "*"})
 
@@ -168,6 +185,14 @@ def check_country_postcards(browser, width, height, language, base_url, screensh
         expect(page.locator("html")).to_have_attribute("lang", COPY[language]["lang"])
         check_postcard(page, country, COPY[language]["lang"])
         check_layout(page, width)
+        footer = page.locator(".trip-footer")
+        expect(footer).to_have_attribute("aria-hidden", "true")
+        expect(footer).to_have_css("pointer-events", "none")
+        expect(footer.locator("img")).to_have_count(1 if country == "JP" else 0)
+        if width == 320:
+            expect(page.locator(".ticket-fields dd").nth(1)).to_have_text("TP1234")
+            expect(page.locator(".ticket-fields dd").nth(2)).to_have_text("28A")
+            expect(page.locator(".ticket-fields dd").nth(3)).to_have_text("B42")
         if screenshots and country == "JP" and width in (360, 768, 1280):
             page.locator(".boarding-pass").screenshot(path=screenshots / f"postcard-jp-{width}-{language}.png")
         if country == "NZ" and language == "en" and width == 320:

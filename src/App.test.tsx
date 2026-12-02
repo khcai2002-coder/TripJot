@@ -5,7 +5,7 @@ import { afterEach, expect, test, vi } from 'vitest'
 import { en } from './i18n/en'
 import { zh } from './i18n/zh'
 import { LanguageProvider } from './i18n/Language'
-import { BoardingPass } from './trips/Itinerary'
+import { BoardingPass, Itinerary } from './trips/Itinerary'
 import App from './App'
 
 vi.mock('@supabase/supabase-js', () => ({
@@ -54,7 +54,7 @@ test('demo renders the Portuguese sample offline and filters adopted items by da
   expect(fetch).not.toHaveBeenCalled()
 })
 
-test('hides empty flight, seat and gate fields and displays a populated field', () => {
+test('keeps all ticket labels and omits blank values', () => {
   render(<LanguageProvider><BoardingPass country="PT" start="2028-03-01" end="2028-03-03" items={[{
     id: 'transport', type: 'transport', title: 'Flight', body: null, day_date: null,
     cost_estimate: null, currency: null, meta: { flight: 'TP123', seat: ' ', gate: '' },
@@ -62,8 +62,9 @@ test('hides empty flight, seat and gate fields and displays a populated field', 
   const ticket = screen.getByRole('article', { name: zh.boardingPass })
   expect(within(ticket).getByText(zh.flight)).toBeVisible()
   expect(within(ticket).getByText('TP123')).toBeVisible()
-  expect(within(ticket).queryByText(zh.seat)).not.toBeInTheDocument()
-  expect(within(ticket).queryByText(zh.gate)).not.toBeInTheDocument()
+  expect(within(ticket).getByText(zh.seat)).toBeVisible()
+  expect(within(ticket).getByText(zh.gate)).toBeVisible()
+  expect(within(ticket).getAllByRole('definition').map(node => node.textContent)).toEqual(['3 天', 'TP123'])
 })
 
 test('defaults to Chinese and remembers a language change on the demo route', () => {
@@ -80,4 +81,49 @@ test('defaults to Chinese and remembers a language change on the demo route', ()
 
 test('every dictionary has the same message keys', () => {
   expect(Object.keys(en).sort()).toEqual(Object.keys(zh).sort())
+})
+
+test('offers All and every demo day with only All selected initially', () => {
+  window.location.hash = '/demo'
+  render(<App />)
+  const days = within(screen.getByRole('group', { name: zh.tripDays }))
+  expect(days.getAllByRole('button')).toHaveLength(8)
+  expect(days.getAllByRole('button', { pressed: true })).toEqual([days.getByRole('button', { name: zh.all })])
+  for (let day = 1; day <= 7; day++) {
+    expect(days.getByRole('button', { name: new RegExp('^' + zh.day.replace('{n}', String(day))), pressed: false })).toBeVisible()
+  }
+})
+
+test.each(['PT', 'NZ'])('renders the decorative footer for %s', country => {
+  const { container } = render(<LanguageProvider><Itinerary title="Trip" country={country}
+    start="2028-03-01" end="2028-03-03" confirmed="2028-01-01" items={[]} /></LanguageProvider>)
+  const footer = container.querySelector('.trip-footer')
+  expect(footer).toHaveAttribute('aria-hidden', 'true')
+  if (country === 'PT') {
+    expect(footer?.querySelector('img')).toHaveAttribute('src', container.querySelector('.postcard img')?.getAttribute('src'))
+    expect(footer?.querySelector('img')).toHaveAttribute('alt', '')
+  } else {
+    expect(footer).toBeEmptyDOMElement()
+  }
+})
+
+test('shows the computed demo countdown percentage in the hiker bubble', () => {
+  window.location.hash = '/demo'
+  render(<App />)
+  const track = screen.getByRole('progressbar')
+  expect(track).toHaveAttribute('aria-valuenow', '50')
+  expect(within(track).getByText('50%')).toHaveClass('percent')
+})
+
+test('moves the selected navigation state between sections', () => {
+  vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
+  window.location.hash = '/demo'
+  render(<App />)
+  const nav = within(screen.getByRole('navigation'))
+  expect(nav.getByRole('button', { current: 'page' })).toHaveTextContent(zh.plan)
+  for (const label of [zh.notes, zh.timeline, zh.plan]) {
+    const button = nav.getByRole('button', { name: label })
+    fireEvent.click(button)
+    expect(nav.getAllByRole('button', { current: 'page' })).toEqual([button])
+  }
 })

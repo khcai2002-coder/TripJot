@@ -4,6 +4,7 @@ import { PageTitle } from '../components/Shell'
 import { useT } from '../i18n/Language'
 import { itemTypes, type Item } from './api'
 import { countdown, dayTabs, inclusiveDays, localDate, shiftDate, visibleDayLimit } from './dates'
+import { countryImage } from './countries'
 import { Postcard } from './Postcard'
 import './itinerary.css'
 
@@ -34,13 +35,20 @@ function useDateLabels() {
   }
 }
 
+function FlightPath() {
+  return <svg className="flight-path" viewBox="0 0 120 45" aria-hidden="true">
+    <path className="flight-dashes" d="M2 36c18 12 45 3 42-10-3-12-24-4-16 7 12 16 44 7 63-11" />
+    <path className="flight-plane" d="m85 13 32-10-8 30-7-12zm17 8L117 3" />
+  </svg>
+}
+
 export function BoardingPass({ country, start, end, items }: Ticket) {
   const { t } = useT()
   const labels = useDateLabels()
   const transport = items.filter(item => item.type === 'transport')
-  const fields = ticketFields.flatMap(key => {
+  const fields = ticketFields.map(key => {
     const value = transport.find(item => item.meta[key]?.trim())?.meta[key]?.trim()
-    return value ? [{ key, value }] : []
+    return { key, value }
   })
 
   return <article className="boarding-pass" aria-label={t('boardingPass')}>
@@ -54,14 +62,14 @@ export function BoardingPass({ country, start, end, items }: Ticket) {
             <time dateTime={iso}>{label.date}<small>{label.weekday} · {iso.slice(0, 4)}</small></time>
           </div>
         })}
-        <Icon name="plane" />
+        <FlightPath />
       </div>
-      <div className="ticket-duration">
-        <span>{t('duration')}</span>
-        <strong>{t('days').replace('{n}', String(inclusiveDays(start, end)))}</strong>
-      </div>
-      {fields.length > 0 && <dl className="ticket-fields">{fields.map(({ key, value }) =>
-        <div key={key}><dt>{t(key)}</dt><dd>{value}</dd></div>)}</dl>}
+      <dl className="ticket-fields">
+        <div className="ticket-duration"><dt>{t('duration')}</dt>
+          <dd><strong>{t('days').replace('{n}', String(inclusiveDays(start, end)))}</strong></dd>
+        </div>
+        {fields.map(({ key, value }) => <div key={key}><dt>{t(key)}</dt>{value && <dd>{value}</dd>}</div>)}
+      </dl>
     </div>
     <Postcard code={country} />
   </article>
@@ -76,17 +84,32 @@ function Countdown({ start, end, confirmed }: TripDates & { confirmed: string })
   }, [])
   const { days, percent, phase } = countdown(start, end, localDate(new Date(confirmed)), today)
   return <section className="countdown" aria-label={t('countdown')}>
+    <svg className="countdown-sparks" viewBox="0 0 20 20" aria-hidden="true"><path d="M2 9l5 2M8 2l3 5m5-3-1 5" /></svg>
+    <svg className="countdown-sparks" viewBox="0 0 20 20" aria-hidden="true"><path d="m2 9 5 2M8 2l3 5m5-3-1 5" /></svg>
     <div className="countdown-label">
       {phase === 'before' ? <><strong>{days}</strong> {t('daysToGo')}</> :
         phase === 'during' ? t('tripDay').replace('{n}', String(days)).replace('{total}', String(inclusiveDays(start, end))) : t('ended')}
-      <span className="percent">{percent}%</span>
+
     </div>
     <div className="progress-row">
       <div className="countdown-track" role="progressbar" aria-label={t('countdown')}
         aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}>
-        <span style={{ width: percent + '%' }} /><i style={{ left: percent + '%' }}><Icon name="walk" /></i>
+        <span className="countdown-fill" style={{ width: percent + '%' }} />
+        <span className="countdown-marker" style={{ left: percent + '%' }}>
+          <span className="percent">{percent}%</span>
+          <svg className="hiker" viewBox="0 0 32 34" aria-hidden="true">
+            <path d="M11 12q-7-1-7 8l6 2 4-9z" fill="#E7AE81" />
+            <path d="m17 20-3 7-7 5m10-12 4 7 5 4m-3-12 3 2-2 12" fill="none" />
+            <path d="m12 12 7 1 1 10-10-1z" fill="#A0C496" />
+            <path d="m16 15 3 5 6-2" fill="none" />
+            <circle cx="17" cy="8" r="4" fill="#F5CCA8" />
+            <path d="m11 7 12 1m-10-1 1-4 6 1 1 4" fill="#FDE068" />
+          </svg>
+        </span>
       </div>
-      <Icon name="plane" />
+      <svg className="countdown-plane" viewBox="0 0 24 24" aria-hidden="true">
+        <path d="m2 9 20-6-5 18-5-7zm10 5 10-11" />
+      </svg>
     </div>
   </section>
 }
@@ -153,11 +176,18 @@ export function Itinerary({ title, start, end, country, confirmed, items, sample
   const { t } = useT()
   const [section, setSection] = useState<typeof sections[number]['key']>('plan')
   const [selected, setSelected] = useState('')
+  const image = countryImage(country)
   return <div className="itinerary">
     <header className="itinerary-heading">
       <div><Icon name="people" />{sample && <span className="sample-label">{t('sampleLabel')}</span>}</div>
-      <PageTitle>{title}</PageTitle>
-      <div className="plane-line" aria-hidden="true"><Icon name="plane" /></div>
+      <div className="itinerary-title-row">
+        <svg className="title-rays" viewBox="0 0 24 32" aria-hidden="true"><path d="m20 10-8-7m5 14L3 14m14 10L6 29" /></svg>
+        <PageTitle>{title}</PageTitle>
+        <FlightPath />
+      </div>
+      <svg className="heading-cloud" viewBox="0 0 72 33" aria-hidden="true">
+        <path d="M13 29C0 30 1 15 13 15c0-9 13-13 19-5 7-14 24-9 26 3 15-1 16 15 4 16z" />
+      </svg>
     </header>
     {actions}
     {section === 'plan' ? <>
@@ -170,9 +200,10 @@ export function Itinerary({ title, start, end, country, confirmed, items, sample
         <Icon name="scraps" /><figcaption>{t(photo)}</figcaption>
       </figure>)}</section>
       <ItemCards items={selected ? items.filter(item => item.day_date === selected) : items} />
-    </> : <section className="item-card itinerary-placeholder">
+    </> : <section className="card itinerary-placeholder">
       <h2>{t(section)}</h2><p>{t(section === 'notes' ? 'notesEmpty' : 'timelineEmpty')}</p>
     </section>}
+    <footer className="trip-footer" aria-hidden="true">{image && <img src={image} alt="" />}</footer>
     <nav className="finished-nav" aria-label={t('navigation')}>
       {sections.map(({ key, icon }) => <button type="button" key={key} aria-current={section === key ? 'page' : undefined}
         onClick={() => { setSection(key); window.scrollTo(0, 0) }}><Icon name={icon} />{t(key)}</button>)}

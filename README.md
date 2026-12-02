@@ -23,7 +23,7 @@ npm test
 
 ## 浏览器检查
 
-使用 Python 3 和 Playwright 检查中英界面在 320、360 和 1280 像素宽度下的语言切换、导航、键盘焦点、触控目标、标签显示和横向溢出。
+使用 Python 3 和 Playwright 检查中英界面在 320、360、768 和 1280 像素宽度下的语言切换、导航、键盘焦点、触控目标、标签显示和横向溢出。
 
 ```sh
 python -m venv .venv
@@ -34,10 +34,18 @@ npm run build
 npm run preview -- --host 127.0.0.1 --port 4173 --strictPort
 ```
 
-预览运行后，在另一个终端中激活同一个虚拟环境并运行 `python scripts/browser-check.py`。加上 `--screenshots <目录>` 可保存中英界面在 360 和 1280 像素宽度下的行程截图。可用 `CHROMIUM_PATH` 指定已安装的 Chromium 可执行文件。
+预览运行后，在另一个终端中激活同一个虚拟环境并运行 `python scripts/browser-check.py`。加上 `--screenshots <目录>` 可保存中英界面在 360、768 和 1280 像素宽度下的行程截图。可用 `CHROMIUM_PATH` 指定已安装的 Chromium 可执行文件。
 
 使用配置了 Supabase 的构建时，可加上 `--check-country` 来检查国家选择器与日本、新西兰的明信片。浏览器检查会拦截这些测试的 Supabase 请求。
 
 ## 标题字体
 
 标题使用系统字体，按以下顺序回退：`"Songti SC", "Noto Serif CJK SC", SimSun, Georgia, serif`。
+
+### 手帐视觉规范 / Scrapbook visual system
+
+- 主内容区居中，最大宽度 820px，底部留出 140px。底纸为 `#FAF6EC`，配浅灰色 24px 方格。/ The centered shell caps at 820px with 140px of bottom clearance on warm 24px grid paper.
+- 标准贴纸表面采用 `#2B2623` 的 2px 边线、14–18px 圆角和同色 3px 硬阴影。高亮色为 `#FDE068`，进度和旅行天数使用纸绿色。/ Sticker surfaces use a 2px ink outline, 14–18px corners and a 3px hard shadow. Yellow marks highlights and selections, and green marks progress and duration.
+- Fredoka 500 与 Patrick Hand 400 的拉丁子集随应用构建，采用 SIL Open Font License。中文使用系统字体回退（幼圆、微软雅黑、Noto Sans CJK SC 等），无需运行时字体 CDN。/ The app bundles the OFL Latin subsets of Fredoka 500 and Patrick Hand 400. Chinese uses installed system fonts.
+- 保留 3:4 国家图像票根及 SVG 回退。页脚使用当前国家图片的淡色裁切，缺图时使用纯色纸带。/ The 3:4 country stub retains its artwork and SVG fallback. The footer uses a faded crop of the current country artwork or a soft paper band.
+- 拍立得相框、六张便签及角落贴纸保留原组件，只继承页面纸底、宽度和字体。/ The Polaroid frames, six note cards and corner stickers retain their component markup and styles and inherit the page backdrop, width and typography.
