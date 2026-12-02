@@ -1,7 +1,8 @@
-"""Check the entry routes and offline itinerary in headless Chromium."""
+"""Check entry, the offline itinerary and optionally the proposal picker in headless Chromium."""
 
 import argparse
 import os
+import time
 from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
@@ -100,10 +101,102 @@ def check_language(page, width, language, args):
     print(f"{language} {width}px: entry routes, demo filtering, navigation, focus, target sizes, and layout passed")
 
 
+def check_country_picker(browser, width, height, language, base_url):
+    group_id = "20000000-0000-4000-8000-000000000001"
+    copy = {
+        "zh": ("国家或地区", "选择国家或地区", "添加提议", "请从列表中选择国家或地区。", "葡萄牙"),
+        "en": ("Country or region", "Choose a country or region", "Add proposal", "Choose a country or region from the list.", "Portugal"),
+    }[language]
+    label, placeholder, submit, error, portugal = copy
+    context = browser.new_context(viewport={"width": width, "height": height}, has_touch=width < 400)
+    context.add_init_script(f"localStorage.setItem('tripmate-language', '{language}')")
+    page = context.new_page()
+    writes = []
+
+    def respond(route):
+        endpoint = route.request.url.split("?")[0].split("/")[-1]
+        if endpoint == "signup":
+            payload = {
+                "access_token": "local-test", "refresh_token": "local-test-refresh",
+                "expires_at": int(time.time()) + 3600, "user": {"id": "local-device"},
+            }
+        elif endpoint == "groups":
+            payload = {"id": group_id, "title": "Test trip", "status": "planning", "invite_code": "e" * 32,
+                       "creator_member_id": "local-member"}
+        elif endpoint == "my_member":
+            payload = "local-member"
+        elif endpoint == "proposals" and route.request.method == "POST":
+            writes.append(route.request.post_data_json)
+            payload = None
+        elif endpoint in ("members", "proposals", "votes"):
+            payload = []
+        else:
+            raise AssertionError(endpoint)
+        route.fulfill(json=payload, headers={"access-control-allow-origin": "*"})
+
+    for pattern in ("**/auth/v1/**", "**/rest/v1/**"):
+        context.route(pattern, respond)
+
+    page.goto(f"{base_url}#/groups/{group_id}")
+    picker = page.get_by_role("combobox", name=label, exact=True)
+    expect(picker).to_have_value("")
+    expect(picker).to_have_attribute("placeholder", placeholder)
+    expect(picker).to_have_attribute("aria-expanded", "false")
+    picker.click()
+    expect(page.get_by_role("option")).to_have_count(249)
+    expect(page.get_by_role("option", selected=True)).to_have_count(0)
+    picker.fill("South Georgia")
+    option = page.get_by_role("option")
+    expect(option).to_have_count(1)
+    check_layout(page, width)
+    box = option.bounding_box()
+    assert box and box["height"] >= 44 and box["width"] >= 44
+    assert option.evaluate("""el => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight""")
+    if width == 320 and language == "en":
+        assert option.evaluate("""el => {
+            const range = document.createRange();
+            range.selectNodeContents(el);
+            return range.getClientRects().length > 1;
+        }""")
+    (option.tap if width < 400 else option.click)()
+    expect(picker).to_have_attribute("aria-expanded", "false")
+    expect(picker).not_to_have_value("South Georgia")
+
+    picker.fill("Atlantis")
+    page.get_by_role("button", name=submit, exact=True).click()
+    expect(page.get_by_role("alert")).to_have_text(error)
+    expect(picker).to_have_attribute("aria-invalid", "true")
+    expect(picker).to_be_focused()
+    assert not writes
+    picker.fill("Portugal")
+    picker.press("ArrowDown")
+    expect(picker).to_have_attribute("aria-activedescendant", page.get_by_role("option", name=portugal).get_attribute("id"))
+    picker.press("Escape")
+    expect(picker).to_have_attribute("aria-expanded", "false")
+    picker.press("ArrowUp")
+    picker.press("Enter")
+    expect(picker).to_have_value(portugal)
+    expect(picker).to_have_attribute("aria-expanded", "false")
+    expect(page.get_by_role("alert")).to_have_count(0)
+    assert not writes
+    for endpoint, day in (("start", "01"), ("end", "02")):
+        page.locator(f'input[name="{endpoint}-month"]').fill("03")
+        page.locator(f'input[name="{endpoint}-day"]').fill(day)
+    with page.expect_response(lambda response: response.url.split("?")[0].endswith("/proposals")
+                              and response.request.method == "POST"):
+        page.get_by_role("button", name=submit, exact=True).click()
+    assert len(writes) == 1 and writes[0]["country_code"] == "PT", writes
+    expect(picker).to_have_value("")
+    check_layout(page, width)
+    context.close()
+    print(f"{language} {width}px: country placeholder, 249 options, wrapping, pointer and keyboard selection, and required validation passed")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--base-url", default="http://127.0.0.1:4173/")
     parser.add_argument("--screenshots", type=Path)
+    parser.add_argument("--check-country", action="store_true", help="Also use an env-configured build with intercepted Supabase requests")
     args = parser.parse_args()
     with sync_playwright() as runner:
         browser = runner.chromium.launch(executable_path=os.getenv("CHROMIUM_PATH"))
@@ -119,6 +212,9 @@ def main():
             assert not errors, errors
             assert not calls, calls
             page.close()
+            if args.check_country:
+                for language in COPY:
+                    check_country_picker(browser, width, height, language, args.base_url)
         browser.close()
 
 

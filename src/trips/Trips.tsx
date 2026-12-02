@@ -347,6 +347,7 @@ function ProposalForm({ groupId, memberId, refresh, refreshing }: {
   const action = useAction()
   const dateRange = useDateRange()
   const [country, setCountry] = useState('')
+  const countryInput = useRef<HTMLInputElement>(null)
   const [formVersion, setFormVersion] = useState(0)
   return <Card className="trip-panel">
     <h2>{t('addProposal')}</h2>
@@ -355,7 +356,11 @@ function ProposalForm({ groupId, memberId, refresh, refreshing }: {
       const value = formValues(event)
       if (refreshing) return
       void action.run(async () => {
-        if (!country) return action.setError('chooseCountry')
+        if (!country) {
+          action.setError('countryRequired')
+          countryInput.current?.focus()
+          return
+        }
         const dates = dateRange.read(value)
         if (dates === null) return
         await addProposal(groupId, memberId, {
@@ -369,12 +374,16 @@ function ProposalForm({ groupId, memberId, refresh, refreshing }: {
         refresh()
       })
     }}>
-      <CountryPicker key={formVersion} value={country} onChange={setCountry} />
+      <CountryPicker key={formVersion} value={country} inputRef={countryInput}
+        invalid={action.error === 'countryRequired'} onChange={code => {
+          setCountry(code)
+          if (code && action.error === 'countryRequired') action.setError(undefined)
+        }} />
       <Field label="destination" name="destination" max={100} />
       <DateRange label="tripDates" errors={dateRange.errors} onEdit={dateRange.onEdit} />
       <Field label="budgetEstimate" name="budget" max={100} />
       <Field label="proposalNote" name="note" max={1000} multiline />
-      {action.error && <Status message={action.error} error />}
+      {action.error && action.error !== 'countryRequired' && <Status message={action.error} error />}
       <Submit label="addProposal" pending={action.pending || refreshing} />
     </form>
   </Card>

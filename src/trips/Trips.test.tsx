@@ -210,7 +210,9 @@ function mockGroup(creator: string | null = 'ming', proposals = [
 async function renderProposalForm() {
   const insert = mockGroup()
   renderGroup()
-  fireEvent.change(await screen.findByRole('combobox'), { target: { value: 'PT' } })
+  const picker = await screen.findByRole('combobox')
+  fireEvent.change(picker, { target: { value: 'PT' } })
+  fireEvent.click(screen.getByRole('option', { name: '葡萄牙' }))
   return insert
 }
 
@@ -312,17 +314,82 @@ test('saves a proposal with leap-day start and end ISO dates', async () => {
   }))
 })
 
-test('filters countries by localized name or ISO code', async () => {
+test.each([
+  ['zh', '葡萄牙', '葡萄牙'],
+  ['zh', 'Portugal', '葡萄牙'],
+  ['en', 'Portugal', 'Portugal'],
+  ['en', 'hK', 'Hong Kong SAR China'],
+])('filters the %s picker with %s', async (language, search, name) => {
+  localStorage.setItem('tripmate-language', language)
   mockGroup()
   renderGroup()
-  const search = await screen.findByRole('searchbox')
-  expect(screen.getAllByRole('option')).toHaveLength(250)
-  fireEvent.change(search, { target: { value: '葡萄牙' } })
-  expect(screen.getByRole('option', { name: '葡萄牙' })).toHaveValue('PT')
-  expect(screen.getAllByRole('option')).toHaveLength(2)
-  fireEvent.change(search, { target: { value: 'hk' } })
-  expect(screen.getAllByRole('option')).toHaveLength(2)
-  expect(screen.getAllByRole('option')[1]).toHaveValue('HK')
+  const picker = await screen.findByRole('combobox')
+  fireEvent.change(picker, { target: { value: search } })
+  expect(screen.getByRole('listbox')).toBeVisible()
+  expect(screen.getAllByRole('option')).toHaveLength(1)
+  expect(screen.getByRole('option', { name })).toBeVisible()
+})
+
+test('starts empty and opens all 249 options without selecting any', async () => {
+  mockGroup()
+  renderGroup()
+  const picker = await screen.findByRole('combobox')
+  expect(picker).toHaveValue('')
+  expect(picker).toHaveAttribute('placeholder', '选择国家或地区')
+  expect(picker).toHaveAttribute('aria-expanded', 'false')
+  expect(screen.queryByRole('listbox')).not.toBeInTheDocument()
+  fireEvent.click(picker)
+  expect(screen.getAllByRole('option')).toHaveLength(249)
+  expect(screen.queryByRole('option', { selected: true })).not.toBeInTheDocument()
+})
+
+test.each(['', 'Atlantis', 'Portugal'])('requires picking an option and rejects unselected text %j', async (text) => {
+  const insert = mockGroup()
+  renderGroup()
+  const picker = await screen.findByRole('combobox')
+  if (text) fireEvent.change(picker, { target: { value: text } })
+  enterDate('start', '03', '01')
+  enterDate('end', '03', '02')
+  submitProposal()
+  expect(await screen.findByRole('alert')).toHaveTextContent('请从列表中选择国家或地区。')
+  expect(picker).toHaveAccessibleDescription('请从列表中选择国家或地区。')
+  expect(picker).toHaveAttribute('aria-invalid', 'true')
+  expect(picker).toHaveFocus()
+  expect(insert).not.toHaveBeenCalled()
+})
+
+test('editing a selected country clears its ISO value before submit', async () => {
+  const insert = await renderProposalForm()
+  const picker = screen.getByRole('combobox')
+  expect(picker).toHaveValue('葡萄牙')
+  enterDate('start', '03', '01')
+  enterDate('end', '03', '02')
+  fireEvent.change(picker, { target: { value: 'Atlantis' } })
+  submitProposal()
+  expect(await screen.findByRole('alert')).toHaveTextContent('请从列表中选择国家或地区。')
+  expect(insert).not.toHaveBeenCalled()
+})
+
+test('uses arrow keys, Escape and Enter without submitting a proposal', async () => {
+  const insert = mockGroup()
+  renderGroup()
+  const picker = await screen.findByRole('combobox')
+  picker.focus()
+  fireEvent.change(picker, { target: { value: 'portugal' } })
+  const option = screen.getByRole('option', { name: '葡萄牙' })
+  fireEvent.keyDown(picker, { key: 'ArrowDown' })
+  expect(picker).toHaveAttribute('aria-activedescendant', option.id)
+  fireEvent.keyDown(picker, { key: 'Escape' })
+  expect(picker).toHaveAttribute('aria-expanded', 'false')
+  expect(picker).not.toHaveAttribute('aria-activedescendant')
+  expect(picker).toHaveValue('portugal')
+  fireEvent.keyDown(picker, { key: 'ArrowUp' })
+  expect(picker).toHaveAttribute('aria-activedescendant', option.id)
+  fireEvent.keyDown(picker, { key: 'Enter' })
+  expect(picker).toHaveValue('葡萄牙')
+  expect(picker).toHaveAttribute('aria-expanded', 'false')
+  expect(picker).toHaveFocus()
+  expect(insert).not.toHaveBeenCalled()
 })
 
 test.each([['ming', true], ['someone-else', false]])('shows confirmation to the creator (%s)', async (creator, visible) => {
