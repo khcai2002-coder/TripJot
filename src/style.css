@@ -41,7 +41,7 @@ svg { width: 1.25em; height: 1.25em; flex: none; }
   flex-direction: column;
   min-height: 100vh;
   min-height: 100dvh;
-  width: min(100%, 38rem);
+  width: min(100%, 68rem);
   margin-inline: auto;
   padding: 0 clamp(12px, 4vw, 28px);
 }
@@ -63,6 +63,7 @@ svg { width: 1.25em; height: 1.25em; flex: none; }
 
 .brand {
   gap: 10px;
+  min-height: 44px;
   font: 800 1.55rem var(--heading);
   letter-spacing: .12em;
 }
@@ -81,7 +82,7 @@ svg { width: 1.25em; height: 1.25em; flex: none; }
 }
 
 .pill {
-  min-height: 40px;
+  min-height: 44px;
   padding: 6px 12px;
   border: 1.5px solid var(--ink);
   border-radius: 999px;
@@ -126,146 +127,11 @@ svg { width: 1.25em; height: 1.25em; flex: none; }
   box-shadow: 4px 4px var(--ink);
 }
 
-.empty-card { padding: 9px; }
-
-.empty-inner {
-  display: grid;
-  justify-items: center;
-  align-content: center;
-  gap: 12px;
-  min-height: clamp(131px, 30vw, 163px);
-  padding: 14px;
-  border: 1px dashed #688b76;
-  border-radius: 10px;
-  text-align: center;
-}
-
-.empty-icon, .stop-icon {
-  display: grid;
-  place-items: center;
-  width: 43px;
-  height: 43px;
-  border: 1px solid var(--ink);
-  border-radius: 50%;
-  background: var(--mint);
-  font-size: 1.1rem;
-}
-
-.empty-inner h2 { font: 700 1rem var(--heading); }
-
-.sample-section { margin-top: 30px; }
-
-.sample-heading {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 12px;
-  margin-bottom: 12px;
-}
-
-.sample-heading h2 { font: 400 1.42rem var(--hand); }
-
-.day-chip, .estimate {
-  width: fit-content;
-  padding: 4px 10px;
-  border: 1px dashed var(--ink);
-  border-radius: 999px;
-  background: #fff4bd;
-  font: 700 .8rem ui-monospace, "Noto Serif CJK SC", monospace;
-}
-
-.estimate { margin: -8px 0 14px; }
-
-.stop-card {
-  display: flex;
-  align-items: center;
-  gap: 13px;
-  padding: 15px;
-}
-
-.stop-icon { flex: none; background: #f5ddd5; }
-
-.stop-content { min-width: 0; }
-
-.stop-meta {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  font: 700 .8rem ui-monospace, monospace;
-}
-
-.sample-label {
-  border: 1px dashed #7e604e;
-  border-radius: 4px;
-  background: #faeee8;
-  padding: 1px 5px;
-  font-family: var(--hand);
-}
-
-.stop-card h3 { margin: 4px 0; font: 800 1.12rem var(--heading); }
-
-.stop-card p { color: #38584c; font-size: .86rem; }
-
-.tab-bar {
-  position: sticky;
-  bottom: 0;
-  z-index: 1;
-  display: grid;
-  grid-template-columns: repeat(6, minmax(44px, 1fr));
-  gap: 5px;
-  padding: 7px 5px max(7px, env(safe-area-inset-bottom));
-  margin: 0 3px 8px 0;
-  border: 2px solid var(--ink);
-  border-radius: 17px;
-  background: var(--paper);
-  box-shadow: 3px 3px var(--ink);
-}
-
-.tab-bar a {
-  display: grid;
-  justify-items: center;
-  align-content: center;
-  gap: 4px;
-  min-height: 51px;
-  border: 1px solid transparent;
-  border-radius: 10px;
-  font-size: .75rem;
-  font-weight: 700;
-  white-space: nowrap;
-}
-
-.tab-bar svg { width: 20px; height: 20px; }
-
-.tab-bar a:focus-visible { outline-offset: -3px; }
-
-.tab-bar a:hover { background: var(--mint); }
-
-.tab-bar a[aria-current="page"] {
-  border-color: var(--ink);
-  background: var(--yellow);
-}
-
-@media (max-width: 380px) {
-  .tab-bar { margin-inline: -6px; padding-inline: 4px; }
-}
-
-@media (min-width: 640px) {
-  .app-header { padding-top: 29px; }
-  .tab-bar { margin-bottom: 18px; padding-inline: 8px; }
-}
-
 .brand-subtitle {
   display: block;
   font: 700 .7rem/1.2 system-ui, sans-serif;
   letter-spacing: normal;
   white-space: nowrap;
-}
-
-.header-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
 }
 
 .language-toggle {
@@ -276,13 +142,8 @@ svg { width: 1.25em; height: 1.25em; flex: none; }
 
 .language-toggle[aria-pressed="true"] { background: var(--yellow); }
 
-@media (max-width: 380px) {
-  .app-header { gap: 8px; }
-  .header-actions .pill { padding-inline: 8px; }
-  :lang(en) .tab-bar a { font-size: .625rem; }
-}
-
 .trip-panel {
+  max-width: 44rem;
   display: grid;
   gap: 0.85rem;
   min-width: 0;
@@ -305,10 +166,11 @@ svg { width: 1.25em; height: 1.25em; flex: none; }
   gap: 0.75rem;
 }
 
-.trip-panel :is(input, textarea) {
+.trip-panel :is(input, textarea, select) {
   box-sizing: border-box;
   width: 100%;
   min-width: 0;
+  min-height: 44px;
   border: 1px solid #936e50;
   border-radius: 0.65rem;
   background: #fffdf7;
@@ -345,7 +207,8 @@ svg { width: 1.25em; height: 1.25em; flex: none; }
   white-space: pre-wrap;
 }
 
-.trip-panel + .trip-panel {
+.trip-panel + .trip-panel, .trip-panel + h2, .trip-panel + h2 + .trip-panel {
+  max-width: 44rem;
   margin-top: 1rem;
 }
 
@@ -392,3 +255,11 @@ svg { width: 1.25em; height: 1.25em; flex: none; }
   font-variant-numeric: tabular-nums;
   text-align: center;
 }
+
+.text-link { display: inline-flex; align-items: center; min-height: 44px; width: fit-content; text-decoration: underline; }
+.country-picker { display: grid; gap: .4rem; min-width: 0; }
+.proposal-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .65rem; }
+dialog { width: min(28rem, calc(100% - 24px)); color: var(--ink); background: var(--paper); border: 2px solid;
+  border-radius: 14px; box-shadow: 4px 4px var(--ink); }
+dialog p { margin-top: .45rem; }
+dialog::backdrop { background: #163a2e88; }

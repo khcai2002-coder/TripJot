@@ -1,0 +1,32 @@
+import { expect, test } from 'vitest'
+import { countryImage } from './countries'
+import { countdown, dayTabs, inclusiveDays, visibleDayLimit } from './dates'
+
+test('counts calendar days inclusively across months and on a same-day trip', () => {
+  expect(inclusiveDays('2028-02-28', '2028-03-01')).toBe(3)
+  expect(inclusiveDays('2028-03-01', '2028-03-01')).toBe(1)
+})
+
+test('clamps countdown and counts days before, during and after the trip', () => {
+  const state = (today: string, end = '2028-03-05') => countdown('2028-03-03', end, '2028-03-01', today)
+  expect(state('2028-02-28')).toEqual({ phase: 'before', days: 4, percent: 0 })
+  expect(state('2028-03-02')).toEqual({ phase: 'before', days: 1, percent: 50 })
+  expect(state('2028-03-03', '2028-03-03')).toEqual({ phase: 'during', days: 1, percent: 100 })
+  expect(state('2028-03-04')).toEqual({ phase: 'during', days: 2, percent: 100 })
+  expect(state('2028-03-06')).toEqual({ phase: 'after', days: 0, percent: 100 })
+})
+
+test('generates every date while limiting each displayed window to 14 tabs', () => {
+  expect(visibleDayLimit).toBe(14)
+  expect(dayTabs('2028-03-01', '2028-03-16')).toMatchObject([
+    { date: '2028-03-01', day: 1 }, ...Array.from({ length: 14 }, (_, i) => ({ day: i + 2 })),
+    { date: '2028-03-16', day: 16 },
+  ])
+})
+
+test('uses a matching postcard file regardless of country-code case', () => {
+  const files = { '../assets/countries/pt.webp': '/assets/portugal.webp' }
+  expect(countryImage('PT', files)).toBe('/assets/portugal.webp')
+  expect(countryImage('pT', files)).toBe('/assets/portugal.webp')
+  expect(countryImage('HK', files)).toBeUndefined()
+})

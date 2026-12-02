@@ -1,4 +1,4 @@
-"""Check the production preview in Chromium and optionally capture screenshots."""
+"""Check the entry routes and offline itinerary in headless Chromium."""
 
 import argparse
 import os
@@ -6,141 +6,74 @@ from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
 
-TAB_ROUTES = ("/plan", "/budget", "/pack", "/scraps", "/notes", "/timeline")
-LANGUAGES = {
+COPY = {
     "zh": {
-        "lang": "zh-CN",
-        "title": "旅伴",
-        "toggle": "中 / EN · 英文界面",
-        "nav": "旅行导航",
-        "tabs": ("行程", "预算", "清单", "相册", "讨论", "时间线"),
-        "home": "旅行提议",
-        "profile": "我的资料",
-        "not_found": "页面未找到",
-        "back": "返回旅行提议",
-        "view_sample": "查看行程示例",
-        "sample_stop": "示例站点",
-        "sample_label": "示例",
-        "estimate": "预估",
+        "lang": "zh-CN", "title": "旅伴", "toggle": "中 / EN · 英文界面",
+        "create": "创建旅行小组", "groups": "我的小组", "join": "加入旅行小组",
+        "demo": "葡萄牙之旅", "sample": "示例", "all": "全部", "day": "第1天",
+        "stop": "参观贝伦塔", "tabs": ("行程", "讨论", "时间线"),
     },
     "en": {
-        "lang": "en",
-        "title": "旅伴 | Travel Buddies",
-        "toggle": "中 / EN · English interface",
-        "nav": "Trip navigation",
-        "tabs": ("Plan", "Budget", "Pack", "Scraps", "Notes", "Timeline"),
-        "home": "Trip proposals",
-        "profile": "My profile",
-        "not_found": "Page not found",
-        "back": "Back to trip proposals",
-        "view_sample": "View sample itinerary",
-        "sample_stop": "Sample stop",
-        "sample_label": "Sample",
-        "estimate": "Estimates only",
+        "lang": "en", "title": "旅伴 | Travel Buddies", "toggle": "中 / EN · English interface",
+        "create": "Create a trip group", "groups": "My groups", "join": "Join a trip group",
+        "demo": "Portugal getaway", "sample": "Sample", "all": "All", "day": "Day 1",
+        "stop": "Visit Belém Tower", "tabs": ("Itinerary", "Discussion", "Timeline"),
     },
 }
 
 
-def check_route(page, base_url, route, title, copy):
-    page.goto(f"{base_url}#{route}")
-    expect(page.get_by_role("heading", name=title, level=1)).to_be_visible()
-    assert page.evaluate("document.documentElement.scrollWidth === window.innerWidth"), route
-    expect(page.locator("html")).to_have_attribute("lang", copy["lang"])
-    if route in TAB_ROUTES:
-        current = page.get_by_role("navigation", name=copy["nav"]).locator('[aria-current="page"]')
-        expect(current).to_have_text(title)
-        expect(current).to_have_css("background-color", "rgb(255, 226, 119)")
-    if route == "/budget":
-        expect(page.get_by_text(copy["estimate"], exact=True)).to_be_visible()
+def check_layout(page, width):
+    assert page.evaluate("document.documentElement.scrollWidth === innerWidth"), page.url
+    for control in page.locator("a:visible, button:visible, input:visible, select:visible").all():
+        box = control.bounding_box()
+        assert box and box["width"] >= 44 and box["height"] >= 44, (control, box)
+        if control.evaluate("el => !el.closest('.day-picker')"):
+            assert box["x"] >= 0 and box["x"] + box["width"] <= width, (control, box)
+    for node in page.locator(".postcard-country, .ticket-dates, .ticket-duration, .photo-slots figure, .finished-nav button").all():
+        assert node.evaluate("el => el.scrollWidth <= el.clientWidth + 1 && el.scrollHeight <= el.clientHeight + 1"), node
 
 
-def check_keyboard_and_targets(page, base_url, copy):
-    page.goto(base_url)
+def check_language(page, width, language, args):
+    copy = COPY[language]
+
+    def route(path, title):
+        page.goto(f"{args.base_url}#{path}")
+        expect(page.get_by_role("heading", name=title, level=1)).to_be_visible()
+        expect(page.locator("html")).to_have_attribute("lang", copy["lang"])
+        expect(page).to_have_title(copy["title"])
+        check_layout(page, width)
+
+    route("/", copy["create"])
     page.reload()
-    for role, label in [
-        ("link", "旅伴"), ("button", copy["toggle"]),
-        ("link", copy["profile"]), ("button", copy["view_sample"]),
-    ]:
-        page.keyboard.press("Tab")
-        expect(page.get_by_role(role, name=label)).to_be_focused()
+    expect(page.get_by_role("heading", name=copy["create"], level=1)).to_be_visible()
+    expect(page.get_by_role("textbox")).to_have_count(2)
+    expect(page.get_by_role("navigation")).to_have_count(0)
+    page.keyboard.press("Tab")
+    expect(page.get_by_role("link").first).to_be_focused()
+    page.keyboard.press("Tab")
+    expect(page.get_by_role("button", name=copy["toggle"])).to_be_focused()
+    page.get_by_role("link", name=copy["groups"]).click()
+    expect(page.get_by_role("heading", name=copy["groups"], level=1)).to_be_visible()
+    route("/join/" + "e" * 32, copy["join"])
 
-    nav = page.get_by_role("navigation", name=copy["nav"])
-    previous = None
-    for title in copy["tabs"]:
-        tab = nav.get_by_role("link", name=title, exact=True)
-        page.keyboard.press("Tab")
-        expect(tab).to_be_focused()
-        expect(tab).to_have_css("outline-style", "solid")
-        box = tab.bounding_box()
-        assert box and box["width"] >= 44 and box["height"] >= 44, (title, box)
-        assert tab.evaluate("""element => {
-            const range = document.createRange();
-            range.selectNodeContents(element.querySelector('span'));
-            const label = range.getBoundingClientRect();
-            const bounds = element.getBoundingClientRect();
-            return label.left >= bounds.left && label.right <= bounds.right
-                && label.top >= bounds.top && label.bottom <= bounds.bottom;
-        }"""), title
-        if previous:
-            gap = box["x"] - (previous["x"] + previous["width"])
-            assert gap >= 4 and box["y"] == previous["y"], (title, gap)
-        previous = box
-
-    page.keyboard.press("Enter")
-    expect(page.get_by_role("heading", name=copy["tabs"][-1], level=1)).to_be_visible()
-
-
-def check_language(page, width, height, args, language):
-    copy = LANGUAGES[language]
-    expect(page).to_have_title(copy["title"])
-    toggle = page.get_by_role("button", name=copy["toggle"], pressed=language == "en")
-    box = toggle.bounding_box()
-    assert box and box["width"] >= 44 and box["height"] >= 44, box
-
-    routes = {"/": copy["home"], **dict(zip(TAB_ROUTES, copy["tabs"])), "/profile": copy["profile"]}
-    for route, title in routes.items():
-        check_route(page, args.base_url, route, title, copy)
-    check_route(page, args.base_url, "/unknown-route", copy["not_found"], copy)
-    page.get_by_role("link", name=copy["back"]).click()
-    expect(page.get_by_role("heading", name=copy["home"], level=1)).to_be_visible()
-    check_keyboard_and_targets(page, args.base_url, copy)
-
-    page.goto(args.base_url)
-    page.get_by_role("button", name=copy["view_sample"]).click()
-    page.reload()
-    sample = page.get_by_role("article", name=copy["sample_stop"])
-    expect(sample.get_by_text(copy["sample_label"], exact=True)).to_be_visible()
-    expect(page.locator("html")).to_have_attribute("lang", copy["lang"])
-    page.evaluate("document.fonts.ready")
-    if language == "zh":
-        assert page.evaluate(
-            "[...document.fonts].some(font => "
-            "font.family.includes('Ma Shan Zheng') && font.status === 'loaded')"
-        )
-    if args.screenshots and width in (360, 1280):
-        page.screenshot(path=args.screenshots / f"plan-{width}-{language}.png", full_page=True)
-    print(f"{language} {width}×{height}: 8 routes, unknown-route recovery, keyboard navigation, "
-          "44×44 px targets, tab label fit and spacing, and no horizontal overflow passed.")
-
-
-def check_viewport(browser, width, height, args):
-    page = browser.new_page(viewport={"width": width, "height": height}, locale="en-US")
-    errors = []
-    page.on("pageerror", lambda error: errors.append(str(error)))
-
-    page.goto(args.base_url)
-    expect(page.locator("html")).to_have_attribute("lang", "zh-CN")
-    check_language(page, width, height, args, "zh")
-    page.get_by_role("button", name=LANGUAGES["zh"]["toggle"], pressed=False).click()
-    expect(page.get_by_role("heading", name="Plan", level=1)).to_be_visible()
-    check_language(page, width, height, args, "en")
-
-    page.get_by_role("button", name=LANGUAGES["en"]["toggle"], pressed=True).click()
-    page.reload()
-    expect(page.locator("html")).to_have_attribute("lang", "zh-CN")
-    expect(page.get_by_role("heading", name="行程", level=1)).to_be_visible()
-    assert not errors, errors
-    page.context.close()
+    route("/demo", copy["demo"])
+    expect(page.get_by_text(copy["sample"], exact=True)).to_be_visible()
+    expect(page.get_by_text(copy["stop"])).to_be_visible()
+    page.get_by_role("button", name=copy["day"], exact=False).first.click()
+    expect(page.get_by_text(copy["stop"])).to_have_count(0)
+    page.get_by_role("button", name=copy["all"], exact=True).click()
+    expect(page.get_by_text(copy["stop"])).to_be_visible()
+    nav = page.get_by_role("navigation")
+    for section in copy["tabs"][1:]:
+        nav.get_by_role("button", name=section).click()
+        expect(page.get_by_role("heading", name=section, level=2)).to_be_visible()
+        expect(nav.locator('[aria-current="page"]')).to_have_text(section)
+        check_layout(page, width)
+    nav.get_by_role("button", name=copy["tabs"][0]).click()
+    expect(page.get_by_text(copy["stop"])).to_be_visible()
+    if args.screenshots:
+        page.screenshot(path=args.screenshots / f"itinerary-{width}-{language}.png", full_page=True)
+    print(f"{language} {width}px: entry routes, demo filtering, navigation, focus, target sizes, and layout passed")
 
 
 def main():
@@ -151,7 +84,17 @@ def main():
     with sync_playwright() as runner:
         browser = runner.chromium.launch(executable_path=os.getenv("CHROMIUM_PATH"))
         for width, height in [(320, 720), (360, 800), (1280, 900)]:
-            check_viewport(browser, width, height, args)
+            page = browser.new_page(viewport={"width": width, "height": height}, locale="en-US")
+            errors = []
+            calls = []
+            page.on("pageerror", lambda error: errors.append(str(error)))
+            page.on("request", lambda request: calls.append(request.url) if request.resource_type in ("fetch", "xhr") else None)
+            check_language(page, width, "zh", args)
+            page.get_by_role("button", name=COPY["zh"]["toggle"]).click()
+            check_language(page, width, "en", args)
+            assert not errors, errors
+            assert not calls, calls
+            page.close()
         browser.close()
 
 
