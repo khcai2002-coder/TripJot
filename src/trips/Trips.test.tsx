@@ -184,3 +184,75 @@ test('locks every vote through the write and refresh and rejects a blank destina
   expect(await screen.findByRole('button', { name: '赞成 · 1', pressed: true })).toBeEnabled()
   expect(second).toBeEnabled()
 })
+
+function renderCreateGroup() {
+  from.mockReturnValue({ select: () => ({ order: () => ({ order: () => ({
+    range: async () => ({ data: [], error: null }),
+  }) }) }) })
+  rpc.mockResolvedValue({ data: 'group-id', error: null })
+  render(<LanguageProvider><MemoryRouter><Routes>
+    <Route path="/" element={<TripHome />} />
+    <Route path="/groups/:id" element={<h1>Group reached</h1>} />
+  </Routes></MemoryRouter></LanguageProvider>)
+}
+
+function enterDate(which: 'start' | 'end', month: string, day: string) {
+  const row = screen.getByRole('group', { name: which === 'start' ? '开始日期' : '结束日期' })
+  fireEvent.change(row.querySelector('[placeholder="MM"]')!, { target: { value: month } })
+  fireEvent.change(row.querySelector('[placeholder="DD"]')!, { target: { value: day } })
+}
+
+function createWithDates() {
+  fireEvent.change(screen.getByLabelText('小组名称'), { target: { value: 'Trip' } })
+  fireEvent.change(screen.getByLabelText('你在小组中的名字'), { target: { value: 'Ming' } })
+  fireEvent.click(screen.getByRole('button', { name: '创建旅行小组' }))
+}
+
+test.each([
+  ['range', '03', '09', '03', '12', (year: number) => `${year}-03-09/${year}-03-12`],
+  ['start only', '03', '09', '', '', (year: number) => `${year}-03-09`],
+  ['omitted dates', '', '', '', '', () => ''],
+])('creates a group with %s', async (_, startMonth, startDay, endMonth, endDay, expected) => {
+  renderCreateGroup()
+  await screen.findByText('你还没有加入旅行小组。')
+  enterDate('start', startMonth, startDay)
+  enterDate('end', endMonth, endDay)
+  createWithDates()
+  expect(await screen.findByRole('heading', { name: 'Group reached' })).toBeVisible()
+  expect(rpc).toHaveBeenCalledWith('create_group', {
+    title: 'Trip', name: 'Ming', dates: expected(new Date().getFullYear()),
+  })
+})
+
+test.each([
+  ['02', '31', '', '', '请输入有效的开始日期。'],
+  ['03', '09', '03', '08', '结束日期不能早于开始日期。'],
+  ['03', '09', '04', '31', '请输入有效的结束日期。'],
+  ['', '', '03', '08', '请先输入开始日期。'],
+])('rejects invalid date entry %s-%s / %s-%s', async (startMonth, startDay, endMonth, endDay, error) => {
+  renderCreateGroup()
+  await screen.findByText('你还没有加入旅行小组。')
+  enterDate('start', startMonth, startDay)
+  enterDate('end', endMonth, endDay)
+  createWithDates()
+  expect(await screen.findByRole('alert')).toHaveTextContent(error)
+  expect(rpc).not.toHaveBeenCalled()
+})
+
+test('advances from year to month and from month to day when full', async () => {
+  renderCreateGroup()
+  await screen.findByText('你还没有加入旅行小组。')
+  const row = screen.getByRole('group', { name: '开始日期' })
+  const year = row.querySelector<HTMLInputElement>('input[placeholder="YYYY"]')!
+  const month = row.querySelector('input[placeholder="MM"]')!
+  const day = row.querySelector('input[placeholder="DD"]')!
+  expect(year).toHaveValue(String(new Date().getFullYear()))
+  year.focus()
+  fireEvent.change(year, { target: { value: '2032' } })
+  expect(month).toHaveFocus()
+  fireEvent.change(month, { target: { value: '1a' } })
+  expect(month).toHaveValue('1')
+  expect(month).toHaveFocus()
+  fireEvent.change(month, { target: { value: '12' } })
+  expect(day).toHaveFocus()
+})
