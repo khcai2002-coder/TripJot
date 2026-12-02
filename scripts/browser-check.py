@@ -68,7 +68,7 @@ def check_countdown_bounds(page, percent):
         const label = card.querySelector('.countdown-label').getBoundingClientRect();
         const row = card.querySelector('.progress-row').getBoundingClientRect();
         const marker = card.querySelector('.countdown-marker').getBoundingClientRect();
-        const plane = card.querySelector('.countdown-plane').getBoundingClientRect();
+        const plane = card.querySelector('.countdown-flight').getBoundingClientRect();
         return row.left >= label.right - 1 && row.top < label.bottom && row.bottom > label.top
             && [marker, plane].every(box => box.left >= bounds.left && box.right <= bounds.right
                 && box.top >= bounds.top && box.bottom <= bounds.bottom)
@@ -94,22 +94,38 @@ def check_tab_size(tab, width):
     return box
 
 
-def check_mobile_ticket_dates(page, width):
-    if width > 360:
-        return
+def check_ticket_text(page, width):
     page.evaluate("document.fonts.ready")
-    dates = page.locator(".ticket-dates time b")
-    expect(dates).to_have_count(2)
-    for date in dates.all():
-        assert date.evaluate("""date => {
-            const column = date.closest('.ticket-start, .ticket-end').getBoundingClientRect();
-            const range = document.createRange();
-            range.selectNodeContents(date);
-            const fragments = [...range.getClientRects()];
+    expect(page.locator(".ticket-dates time b")).to_have_count(2)
+    fields = page.locator(".ticket-dates span, .ticket-dates time b, .ticket-dates time small, "
+                          ".ticket-fields dt, .ticket-duration dd strong, .ticket-fields dd")
+    for field in fields.all():
+        if not field.text_content().strip() or field.locator("strong").count():
+            continue
+        assert field.evaluate("""field => {
+            const column = field.closest('.ticket-start, .ticket-end, .ticket-fields > div').getBoundingClientRect();
+            const walker = document.createTreeWalker(field, NodeFilter.SHOW_TEXT);
+            const fragments = [];
+            while (walker.nextNode()) {
+                const range = document.createRange();
+                range.selectNodeContents(walker.currentNode);
+                fragments.push(...range.getClientRects());
+            }
             return fragments.length > 0
                 && Math.max(...fragments.map(rect => rect.top)) - Math.min(...fragments.map(rect => rect.top)) < 1
                 && fragments.every(rect => rect.left >= column.left - 1 && rect.right <= column.right + 1);
-        }"""), (width, date.text_content())
+        }"""), (width, field.text_content())
+    assert page.locator(".ticket-fields dd").evaluate_all(
+        "nodes => nodes.every(node => node.scrollWidth <= node.clientWidth + 1)")
+
+
+def check_airplanes(page, width):
+    placements = {".heading-flight": 24, ".ticket-dates": 24, ".countdown-flight": 22}
+    for wrapper, min_width in placements.items():
+        airplane = page.locator(f"{wrapper} svg.airplane")
+        expect(airplane).to_be_visible()
+        expect(airplane).to_have_attribute("aria-hidden", "true")
+        assert airplane.bounding_box()["width"] >= min_width + (2 if width >= 768 else 0), wrapper
 
 
 def check_compact_controls(page, width, language):
@@ -133,7 +149,7 @@ def check_compact_controls(page, width, language):
     else:
         assert 88 <= controls["height"] <= 100 and count["height"] == controls["height"]
         assert count["y"] == tabs["y"] and count["x"] + count["width"] < tabs["x"]
-        assert 150 <= ticket["height"] <= 190, ticket
+        assert 148 <= ticket["height"] <= (153 if width == 768 else 175), ticket
     print(f"{language} {width}px compact: ticket={ticket['height']:.1f}, stub={stub['width']:.1f}×{stub['height']:.1f}, "
           f"countdown={count['height']:.1f}, controls={controls['height']:.1f}, tab={tab['width']:.1f}×{tab['height']:.1f}")
 
@@ -162,7 +178,8 @@ def check_language(page, width, language, args):
     route("/join/" + "e" * 32, copy["join"])
 
     route("/demo", copy["demo"])
-    check_mobile_ticket_dates(page, width)
+    check_ticket_text(page, width)
+    check_airplanes(page, width)
     check_postcard(page, "PT", copy["lang"])
     expect(page.locator(".trip-footer img")).to_have_attribute("src", page.locator(".postcard img").get_attribute("src"))
     check_countdown_bounds(page, 50)
@@ -206,7 +223,7 @@ def check_postcard(page, country, language):
     stub = postcard.bounding_box()
     card = page.locator(".boarding-pass").bounding_box()
     assert stub and card
-    assert abs(stub["width"] / (card["width"] - 4) - .32) < .01, stub
+    assert abs(stub["width"] - stub["height"] * 3 / 4) <= 1, stub
     assert abs(card["height"] - stub["height"] - 4) < 1, (card, stub)
     expect(page.locator(".barcode")).to_have_count(0)
     expected_name = page.evaluate(
@@ -222,27 +239,18 @@ def check_postcard(page, country, language):
     image = postcard.get_by_role("img", name=expected_name)
     expect(image).to_be_visible()
     expect(postcard.locator(":scope > *")).to_have_count(1)
-    expect(image).to_have_css("object-fit", "cover")
-    expect(image).to_have_css("object-position", "50% 0%")
-    # The painted names of the 23 original images all lie within this rectangle
-    # in source pixels, verified against the rendered stub captures.
-    painted_names = [18, 16, 390, 250]
-    assert image.evaluate("""async (img, [code, names]) => {
+    expect(image).to_have_css("object-fit", "contain")
+    assert image.evaluate("""async (img, code) => {
         await img.decode();
         const rendered = img.getBoundingClientRect();
-        const scale = Math.max(rendered.width / img.naturalWidth, rendered.height / img.naturalHeight);
-        const visibleWidth = rendered.width / scale;
-        const visibleHeight = rendered.height / scale;
-        const cropX = (img.naturalWidth - visibleWidth) / 2;
-        const [left, top, right, bottom] = names;
-        return cropX <= left && cropX + visibleWidth >= right
-            && top >= 0 && visibleHeight >= bottom
-            && img.naturalWidth === 600 && img.naturalHeight === 800
-            && rendered.width === img.parentElement.getBoundingClientRect().width
-            && rendered.height === img.parentElement.getBoundingClientRect().height
-            && visibleWidth >= 570 && visibleHeight >= 280
+        const stub = img.parentElement.getBoundingClientRect();
+        const scale = Math.min(rendered.width / img.naturalWidth, rendered.height / img.naturalHeight);
+        return img.naturalWidth === 600 && img.naturalHeight === 800
+            && rendered.width === stub.width && rendered.height === stub.height
+            && rendered.width - img.naturalWidth * scale <= 1
+            && rendered.height - img.naturalHeight * scale <= 1
             && new URL(img.src).pathname.split('/').at(-1).startsWith(code.toLowerCase() + '-');
-    }""", [country, painted_names])
+    }""", country)
 
 
 def check_country_postcards(browser, width, height, language, base_url, screenshots):
@@ -271,8 +279,8 @@ def check_country_postcards(browser, width, height, language, base_url, screensh
                 "members": [], "votes": [], "items": [{
                     "id": "flight", "type": "transport", "title": "Flight", "body": None,
                     "day_date": None, "cost_estimate": None, "currency": None,
-                    "meta": {"flight": "TP1234", "seat": "28A", "gate": "B42"},
-                }] if width == 320 else [],
+                    "meta": {"flight": "TP123456", "seat": "128ABC", "gate": "B42-NORTH"},
+                }],
             }
             route.fulfill(json=data[endpoint], headers={"access-control-allow-origin": "*"})
 
@@ -291,7 +299,7 @@ def check_country_postcards(browser, width, height, language, base_url, screensh
                 context.unroute(pattern, respond)
             continue
         check_layout(page, width)
-        check_mobile_ticket_dates(page, width)
+        check_ticket_text(page, width)
         if country == "NZ":
             day_60 = page.locator(".day-picker button").last
             expect(page.locator(".day-picker button")).to_have_count(61)
@@ -310,9 +318,9 @@ def check_country_postcards(browser, width, height, language, base_url, screensh
         expect(footer.locator("img")).to_have_count(1 if country == "JP" else 0)
         if width == 320:
             check_countdown_bounds(page, 0 if country == "JP" else 100)
-            expect(page.locator(".ticket-fields dd").nth(1)).to_have_text("TP1234")
-            expect(page.locator(".ticket-fields dd").nth(2)).to_have_text("28A")
-            expect(page.locator(".ticket-fields dd").nth(3)).to_have_text("B42")
+        expect(page.locator(".ticket-fields dd").nth(1)).to_have_text("TP123456")
+        expect(page.locator(".ticket-fields dd").nth(2)).to_have_text("128ABC")
+        expect(page.locator(".ticket-fields dd").nth(3)).to_have_text("B42-NORTH")
         if screenshots and country == "JP" and width in (360, 768, 1280):
             page.locator(".boarding-pass").screenshot(path=screenshots / f"postcard-jp-{width}-{language}.png")
         if country == "NZ" and language == "en" and width == 320:
@@ -321,7 +329,7 @@ def check_country_postcards(browser, width, height, language, base_url, screensh
             context.unroute(pattern, respond)
         print(f"{language} {width}px: {country} postcard, overlay, and layout passed")
     if audited:
-        print(f"{width}px: painted-name crop verified for all {len(audited)} country images")
+        print(f"{width}px: full artwork verified for all {len(audited)} country images")
     context.close()
 
 

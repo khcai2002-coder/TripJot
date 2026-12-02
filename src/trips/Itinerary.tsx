@@ -42,11 +42,22 @@ function Calendar() {
   </svg>
 }
 
-function FlightPath() {
-  return <svg className="flight-path" viewBox="0 0 120 45" aria-hidden="true">
-    <path className="flight-dashes" d="M2 36c18 12 45 3 42-10-3-12-24-4-16 7 12 16 44 7 63-11" />
-    <path className="flight-plane" d="m85 13 32-10-8 30-7-12zm17 8L117 3" />
+function Airplane() {
+  return <svg className="airplane" viewBox="0 0 38 25" aria-hidden="true">
+    <path d="m15 11-4-7 4-1 9 8m-13 1L7 6 3 5l2 9" />
+    <path d="M3 13q11-1 25-3c4 0 7 2 8 4-2 3-8 4-15 4H8q-4 0-5-5z" />
+    <path d="m24 15-9 8-5-1 5-6" />
+    <path className="airplane-windows" d="M23 13.8h1m2.5-.4h1m2.5-.3h1" />
   </svg>
+}
+
+function FlightPath() {
+  return <div className="flight-path" aria-hidden="true">
+    <svg className="flight-trail" viewBox="0 0 60 25" preserveAspectRatio="none" aria-hidden="true">
+      <path d="M2 18c10 7 20 5 24-1 4-7-5-11-8-5-5 10 18 14 40-6" />
+    </svg>
+    <Airplane />
+  </div>
 }
 
 export function BoardingPass({ country, start, end, items }: Ticket) {
@@ -115,10 +126,12 @@ function Countdown({ start, end, confirmed }: TripDates & { confirmed: string })
           </svg>
         </span>
       </div>
-      <svg className="countdown-plane" viewBox="0 0 30 25" aria-hidden="true">
-        <path d="M2 21l5-2m-4-3 3-1" />
-        <path className="flight-plane" d="m8 9 20-6-5 18-5-7zm10 5L28 3" />
-      </svg>
+      <div className="countdown-flight" aria-hidden="true">
+        <svg className="airplane-motion" viewBox="0 0 14 16" aria-hidden="true">
+          <path d="M3 5h7M1 9h7m-3 4h5" />
+        </svg>
+        <Airplane />
+      </div>
     </div>
   </section>
 }
