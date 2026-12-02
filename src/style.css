@@ -212,8 +212,8 @@ svg { width: 1.25em; height: 1.25em; flex: none; }
   bottom: 0;
   z-index: 1;
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: 3px;
+  grid-template-columns: repeat(6, minmax(44px, 1fr));
+  gap: 5px;
   padding: 7px 5px max(7px, env(safe-area-inset-bottom));
   margin: 0 3px 8px 0;
   border: 2px solid var(--ink);
@@ -230,18 +230,24 @@ svg { width: 1.25em; height: 1.25em; flex: none; }
   min-height: 51px;
   border: 1px solid transparent;
   border-radius: 10px;
-  font-size: .7rem;
+  font-size: .75rem;
   font-weight: 700;
   white-space: nowrap;
 }
 
 .tab-bar svg { width: 20px; height: 20px; }
 
+.tab-bar a:focus-visible { outline-offset: -3px; }
+
 .tab-bar a:hover { background: var(--mint); }
 
 .tab-bar a[aria-current="page"] {
   border-color: var(--ink);
   background: var(--yellow);
+}
+
+@media (max-width: 380px) {
+  .tab-bar { margin-inline: -6px; padding-inline: 4px; }
 }
 
 @media (min-width: 640px) {

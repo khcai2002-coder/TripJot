@@ -14,3 +14,22 @@ npm test
 ```
 
 `npm run preview` 可在本地查看 `dist/` 的构建结果。站点采用哈希路由，静态服务器只需提供构建文件。
+
+## 浏览器检查
+
+使用 Python 3 和 Playwright 检查 320、360 和 1280 像素宽度下的导航、键盘焦点、触控目标和横向溢出。
+
+```sh
+python -m venv .venv
+. .venv/bin/activate
+python -m pip install playwright
+python -m playwright install chromium
+npm run build
+npm run preview -- --host 127.0.0.1 --port 4173 --strictPort
+```
+
+预览运行后，在另一个终端中激活同一个虚拟环境并运行 `python scripts/browser-check.py`。加上 `--screenshots <目录>` 可保存 360 和 1280 像素宽度的行程截图。可用 `CHROMIUM_PATH` 指定已安装的 Chromium 可执行文件。
+
+## 标题字体
+
+标题使用系统字体，按以下顺序回退：`"Songti SC", "Noto Serif CJK SC", SimSun, Georgia, serif`。

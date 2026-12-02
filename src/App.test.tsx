@@ -52,3 +52,11 @@ test('the home button opens the sample itinerary', async () => {
   fireEvent.click(screen.getByRole('button', { name: '查看行程示例' }))
   expect(await screen.findByRole('article', { name: '示例站点' })).toBeVisible()
 })
+
+test('an unknown hash shows a recovery page with a link home', async () => {
+  window.location.hash = '/unknown-route'
+  render(<App />)
+  expect(screen.getByRole('heading', { name: '页面未找到', level: 1 })).toBeVisible()
+  fireEvent.click(screen.getByRole('link', { name: '返回旅行提议' }))
+  expect(await screen.findByRole('heading', { name: '旅行提议', level: 1 })).toBeVisible()
+})
