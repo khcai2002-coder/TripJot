@@ -2,9 +2,12 @@
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import '@testing-library/jest-dom/vitest'
 import { afterEach, expect, test, vi } from 'vitest'
-import App from './App'
 import { en } from './i18n/en'
 import { zh } from './i18n/zh'
+
+vi.stubEnv('VITE_SUPABASE_URL', '')
+vi.stubEnv('VITE_SUPABASE_ANON_KEY', '')
+const { default: App } = await import('./App')
 
 afterEach(() => {
   cleanup()
@@ -99,4 +102,12 @@ test('switches languages on the current route and restores the choice after remo
 
 test('every dictionary has the same message keys', () => {
   expect(Object.keys(en).sort()).toEqual(Object.keys(zh).sort())
+})
+
+test('explains missing Supabase settings in both languages on an invite route', () => {
+  window.location.hash = '/join/' + 'e'.repeat(32)
+  render(<App />)
+  expect(screen.getByRole('status')).toHaveTextContent(zh.setupNeeded)
+  fireEvent.click(screen.getByRole('button', { name: zh.englishMode }))
+  expect(screen.getByRole('status')).toHaveTextContent(en.setupNeeded)
 })
