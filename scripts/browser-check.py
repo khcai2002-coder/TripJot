@@ -96,12 +96,23 @@ def check_language(page, width, language, args):
     nav.get_by_role("button", name=copy["tabs"][0]).click()
     expect(page.get_by_text(copy["stop"])).to_be_visible()
     if args.screenshots:
+        if width in (360, 768, 1280):
+            page.locator(".boarding-pass").screenshot(path=args.screenshots / f"postcard-pt-{width}-{language}.png")
         page.screenshot(path=args.screenshots / f"itinerary-{width}-{language}.png", full_page=True)
     print(f"{language} {width}px: entry routes, demo filtering, navigation, focus, target sizes, and layout passed")
 
 
 def check_postcard(page, country, language):
     postcard = page.locator(".postcard")
+    expect(postcard).to_be_visible()
+    stub = postcard.bounding_box()
+    card = page.locator(".boarding-pass").bounding_box()
+    assert stub and card
+    assert abs(stub["width"] / stub["height"] - 0.75) <= 0.005, stub
+    assert stub["width"] <= 280, stub
+    assert abs(card["height"] - stub["height"] - 4) <= 1, (card, stub)
+    barcode = postcard.locator(".barcode").bounding_box()
+    assert barcode and 0 <= stub["y"] + stub["height"] - barcode["y"] - barcode["height"] <= 8
     expected_name = page.evaluate(
         "([language, country]) => new Intl.DisplayNames(language, {type: 'region'}).of(country)",
         [language, country],
@@ -116,15 +127,18 @@ def check_postcard(page, country, language):
     expect(image).to_be_visible()
     expect(postcard.locator(".postcard-country, .postcard-art")).to_have_count(0)
     expect(image).to_have_css("object-fit", "cover")
-    expect(image).to_have_css("object-position", "0% 0%")
+    expect(image).to_have_css("object-position", "50% 0%")
     assert image.evaluate("""async (img, code) => {
         await img.decode();
+        const rendered = img.getBoundingClientRect();
+        const naturalRatio = img.naturalWidth / img.naturalHeight;
         return img.naturalWidth === 600 && img.naturalHeight === 800
+            && Math.abs(rendered.width / rendered.height - naturalRatio) <= 0.005
             && new URL(img.src).pathname.split('/').at(-1).startsWith(code.toLowerCase() + '-');
     }""", country)
 
 
-def check_country_postcards(browser, width, height, language, base_url):
+def check_country_postcards(browser, width, height, language, base_url, screenshots):
     group_id = "20000000-0000-4000-8000-000000000001"
     context = browser.new_context(viewport={"width": width, "height": height}, has_touch=width < 400)
     context.add_init_script(f"localStorage.setItem('tripmate-language', '{language}')")
@@ -154,6 +168,8 @@ def check_country_postcards(browser, width, height, language, base_url):
         expect(page.locator("html")).to_have_attribute("lang", COPY[language]["lang"])
         check_postcard(page, country, COPY[language]["lang"])
         check_layout(page, width)
+        if screenshots and country == "JP" and width in (360, 768, 1280):
+            page.locator(".boarding-pass").screenshot(path=screenshots / f"postcard-jp-{width}-{language}.png")
         if country == "NZ" and language == "en" and width == 320:
             check_long_country_name(page)
         for pattern in patterns:
@@ -259,9 +275,11 @@ def main():
     parser.add_argument("--screenshots", type=Path)
     parser.add_argument("--check-country", action="store_true", help="Also check the picker and country postcards using intercepted Supabase requests")
     args = parser.parse_args()
+    if args.screenshots:
+        args.screenshots.mkdir(parents=True, exist_ok=True)
     with sync_playwright() as runner:
         browser = runner.chromium.launch(executable_path=os.getenv("CHROMIUM_PATH"))
-        for width, height in [(320, 720), (360, 800), (1280, 900)]:
+        for width, height in [(320, 720), (360, 800), (768, 900), (1280, 900)]:
             page = browser.new_page(viewport={"width": width, "height": height}, locale="en-US")
             errors = []
             calls = []
@@ -276,7 +294,7 @@ def main():
             if args.check_country:
                 for language in COPY:
                     check_country_picker(browser, width, height, language, args.base_url)
-                    check_country_postcards(browser, width, height, language, args.base_url)
+                    check_country_postcards(browser, width, height, language, args.base_url, args.screenshots)
         browser.close()
 
 
