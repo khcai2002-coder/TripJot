@@ -65,5 +65,9 @@ export const en = {
   loading: 'Loading…',
   tryAgain: 'Try again',
   refresh: 'Refresh',
+  invalidGroupTitle: 'Enter a group name.',
+  invalidDestination: 'Enter a destination.',
+  refreshing: 'Refreshing group data…',
+  savingVote: 'Saving vote…',
   tripError: 'We couldn’t complete that action. Try again.',
 } satisfies Dictionary

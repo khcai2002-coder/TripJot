@@ -1,10 +1,27 @@
 import { createClient } from '@supabase/supabase-js'
 
-const url = import.meta.env.VITE_SUPABASE_URL?.trim()
-const key = import.meta.env.VITE_SUPABASE_ANON_KEY?.trim()
-const client = url && key ? createClient(url, key) : null
+function createConfiguredClient() {
+  const url = import.meta.env.VITE_SUPABASE_URL?.trim()
+  const key = import.meta.env.VITE_SUPABASE_ANON_KEY?.trim()
+  if (!url || !key) return null
 
-export const configured = client !== null
+  try {
+    return createClient(url, key)
+  } catch {
+    return null
+  }
+}
+
+let client: ReturnType<typeof createConfiguredClient> | undefined
+
+function getClient() {
+  if (client === undefined) client = createConfiguredClient()
+  return client
+}
+
+export function isConfigured() {
+  return getClient() !== null
+}
 export const choices = ['yes', 'maybe', 'no'] as const
 export type Choice = (typeof choices)[number]
 export type Group = { id: string; title: string; dates: string | null; invite_code: string }
@@ -20,6 +37,7 @@ type JoinResult =
 let sessionRequest: Promise<void> | undefined
 
 function database() {
+  const client = getClient()
   if (!client) throw new Error('Supabase configuration is missing')
   return client
 }

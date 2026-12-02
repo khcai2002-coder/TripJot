@@ -11,7 +11,7 @@ LANGUAGES = {
     "zh": {
         "lang": "zh-CN",
         "title": "旅伴",
-        "toggle": "英文界面",
+        "toggle": "中 / EN · 英文界面",
         "nav": "旅行导航",
         "tabs": ("行程", "预算", "清单", "相册", "讨论", "时间线"),
         "home": "旅行提议",
@@ -26,7 +26,7 @@ LANGUAGES = {
     "en": {
         "lang": "en",
         "title": "旅伴 | Travel Buddies",
-        "toggle": "English interface",
+        "toggle": "中 / EN · English interface",
         "nav": "Trip navigation",
         "tabs": ("Plan", "Budget", "Pack", "Scraps", "Notes", "Timeline"),
         "home": "Trip proposals",

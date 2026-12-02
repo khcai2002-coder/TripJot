@@ -3,20 +3,24 @@ import { Link, useNavigate, useParams } from 'react-router'
 import { Card, PageTitle, PillButton } from '../components/Shell'
 import { useT } from '../i18n/Language'
 import type { MessageKey } from '../i18n/zh'
-import { addProposal, castVote, choices, configured, createGroup, joinGroup, listGroups, loadTrip, tallyVotes, type Group } from './api'
+import { addProposal, castVote, choices, createGroup, isConfigured, joinGroup, listGroups, loadTrip, tallyVotes, type Group } from './api'
 
 function useRemote<T>(load: () => Promise<T>) {
-  const [result, setResult] = useState<{ data: T } | { error: true }>()
+  const [response, setResponse] = useState<{ revision: number; result: { data: T } | { error: true } }>()
   const [revision, setRevision] = useState(0)
   useEffect(() => {
     let active = true
     load().then(
-      (data) => { if (active) setResult({ data }) },
-      () => { if (active) setResult({ error: true }) },
+      (data) => { if (active) setResponse({ revision, result: { data } }) },
+      () => { if (active) setResponse({ revision, result: { error: true } }) },
     )
     return () => { active = false }
   }, [load, revision])
-  return { result, refresh: () => setRevision((current) => current + 1) }
+  return {
+    result: response?.result,
+    refreshing: response !== undefined && response.revision !== revision,
+    refresh: () => setRevision((current) => current + 1),
+  }
 }
 
 function useAction() {
@@ -73,7 +77,7 @@ export function TripHome() {
   const { t } = useT()
   return <Card className="trip-panel">
     <h2>{t('groups')}</h2>
-    {configured ? <GroupSetup /> : <Status message="setupNeeded" />}
+    {isConfigured() ? <GroupSetup /> : <Status message="setupNeeded" />}
   </Card>
 }
 
@@ -86,6 +90,7 @@ function GroupSetup() {
   function create(event: FormEvent<HTMLFormElement>) {
     const value = formValues(event)
     void action.run(async () => {
+      if (!value('title')) return action.setError('invalidGroupTitle')
       if (!value('name')) return action.setError('invalidName')
       const id = await createGroup(value('title'), value('dates'), value('name'))
       navigate('/groups/' + id)
@@ -121,7 +126,7 @@ export function JoinPage() {
   return <>
     <PageTitle>{t('joinGroup')}</PageTitle>
     <Card className="trip-panel">
-      {configured ? <JoinForm key={code} code={code} /> : <Status message="setupNeeded" />}
+      {isConfigured() ? <JoinForm key={code} code={code} /> : <Status message="setupNeeded" />}
     </Card>
   </>
 }
@@ -136,6 +141,7 @@ function JoinForm({ code }: { code: string }) {
   const validCode = /^[a-f0-9]{32}$/i.test(code)
 
   function join(reclaimId?: string) {
+    // An invite and the display name can transfer the member to this session.
     void action.run(async () => {
       const result = await joinGroup(code, name, reclaimId)
       switch (result.status) {
@@ -193,13 +199,15 @@ function JoinForm({ code }: { code: string }) {
 
 export function GroupPage() {
   const { id = '' } = useParams()
-  return configured ? <GroupRoute key={id} id={id} /> : <Card className="trip-panel"><Status message="setupNeeded" /></Card>
+  return isConfigured() ? <GroupRoute key={id} id={id} /> : <Card className="trip-panel"><Status message="setupNeeded" /></Card>
 }
 
 function GroupRoute({ id }: { id: string }) {
   const { t } = useT()
-  const [load] = useState(() => () => /^[a-f0-9-]{36}$/i.test(id) ? loadTrip(id) : Promise.resolve(null))
-  const { result, refresh } = useRemote(load)
+  const [load] = useState(() => () => /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(id) ? loadTrip(id) : Promise.resolve(null))
+  const { result, refresh, refreshing } = useRemote(load)
+  const voteAction = useAction()
+  const voteDisabled = voteAction.pending || refreshing
   if (!result) return <Card className="trip-panel"><Status message="loading" /></Card>
   if ('error' in result) return <Card className="trip-panel"><LoadError retry={refresh} /></Card>
   if (!result.data) return <Card className="trip-panel"><Status message="unavailableGroup" /></Card>
@@ -211,17 +219,26 @@ function GroupRoute({ id }: { id: string }) {
     <Card className="trip-panel">
       <h2>{t('members')}</h2>
       <ul>{members.map((member) => <li key={member.id}>{member.display_name}</li>)}</ul>
-      <PillButton onClick={refresh}>{t('refresh')}</PillButton>
+      <PillButton disabled={voteDisabled} onClick={refresh}>{t('refresh')}</PillButton>
+      {refreshing && <Status message="refreshing" />}
     </Card>
-    <ProposalForm groupId={id} memberId={memberId} refresh={refresh} />
+    <ProposalForm groupId={id} memberId={memberId} refresh={refresh} refreshing={refreshing} />
     <h2>{t('home')}</h2>
+    {voteAction.pending && <Status message="savingVote" />}
+    {voteAction.error && <Status message={voteAction.error} error />}
     {!proposals.length && <Card className="trip-panel"><p>{t('homeEmpty')}</p></Card>}
     {proposals.map((proposal) => <Card key={proposal.id} className="trip-panel">
       <h3>{proposal.destination}</h3>
       {proposal.rough_dates && <p>{proposal.rough_dates}</p>}
       {proposal.budget_estimate && <p>{t('estimate')} · {proposal.budget_estimate}</p>}
       {proposal.note && <p className="trip-note">{proposal.note}</p>}
-      <VoteButtons groupId={id} proposalId={proposal.id} refresh={refresh}
+      <VoteButtons disabled={voteDisabled} onVote={(choice) => {
+        if (voteDisabled) return
+        void voteAction.run(async () => {
+          await castVote(id, proposal.id, choice)
+          refresh()
+        })
+      }}
         tally={tallyVotes(votes, proposal.id)}
         selected={votes.find((vote) => vote.proposal_id === proposal.id && vote.member_id === memberId)?.choice} />
     </Card>)}
@@ -250,7 +267,9 @@ function InviteCard({ group }: { group: Group }) {
   </Card>
 }
 
-function ProposalForm({ groupId, memberId, refresh }: { groupId: string; memberId: string; refresh: () => void }) {
+function ProposalForm({ groupId, memberId, refresh, refreshing }: {
+  groupId: string; memberId: string; refresh: () => void; refreshing: boolean
+}) {
   const { t } = useT()
   const action = useAction()
   return <Card className="trip-panel">
@@ -258,7 +277,9 @@ function ProposalForm({ groupId, memberId, refresh }: { groupId: string; memberI
     <form onSubmit={(event) => {
       const form = event.currentTarget
       const value = formValues(event)
+      if (refreshing) return
       void action.run(async () => {
+        if (!value('destination')) return action.setError('invalidDestination')
         await addProposal(groupId, memberId, {
           destination: value('destination'), rough_dates: value('dates'),
           budget_estimate: value('budget'), note: value('note'),
@@ -272,28 +293,20 @@ function ProposalForm({ groupId, memberId, refresh }: { groupId: string; memberI
       <Field label="budgetEstimate" name="budget" max={100} />
       <Field label="proposalNote" name="note" max={1000} multiline />
       {action.error && <Status message={action.error} error />}
-      <Submit label="addProposal" pending={action.pending} />
+      <Submit label="addProposal" pending={action.pending || refreshing} />
     </form>
   </Card>
 }
 
-function VoteButtons({ groupId, proposalId, refresh, tally, selected }: {
-  groupId: string
-  proposalId: string
-  refresh: () => void
+function VoteButtons({ disabled, onVote, tally, selected }: {
+  disabled: boolean
+  onVote: (choice: (typeof choices)[number]) => void
   tally: ReturnType<typeof tallyVotes>
   selected?: (typeof choices)[number]
 }) {
   const { t } = useT()
-  const action = useAction()
-  return <>
-    <div className="trip-actions">
-      {choices.map((choice) => <PillButton key={choice} disabled={action.pending} aria-pressed={choice === selected}
-        onClick={() => void action.run(async () => {
-          await castVote(groupId, proposalId, choice)
-          refresh()
-        })}>{t(choice)} · {tally[choice]}</PillButton>)}
-    </div>
-    {action.error && <Status message={action.error} error />}
-  </>
+  return <div className="trip-actions">
+    {choices.map((choice) => <PillButton key={choice} disabled={disabled} aria-pressed={choice === selected}
+      onClick={() => onVote(choice)}>{t(choice)} · {tally[choice]}</PillButton>)}
+  </div>
 }

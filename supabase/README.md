@@ -5,4 +5,22 @@
 3. Copy `.env.example` to `.env.local`. Set `VITE_SUPABASE_URL` to the project URL and `VITE_SUPABASE_ANON_KEY` to the public anon key. Run `npm ci` and `npm run dev`. For GitHub Pages, supply the same variables during the Vite build.
 4. Use two browser profiles to try group creation, invite joining, duplicate-name confirmation, proposal creation and voting. Refresh the group to see changes made on another device.
 
-Dates and estimated budgets are free text. Include the currency in the estimate. The browser keeps its anonymous session across reloads, and Supabase stores the member name separately in each group. Anyone with the invite and a member’s display name can reclaim that member. Reclaim transfers access to the current anonymous session while keeping the member’s existing proposals and votes.
+Dates and estimated budgets are free text. Include the currency in the estimate. The browser keeps its anonymous session across reloads, and Supabase stores the member name separately in each group.
+
+## Anonymous sign-in protection
+
+In the Supabase Auth settings, enable CAPTCHA protection for anonymous sign-ins and integrate the CAPTCHA provider in the client so it supplies a token to `signInAnonymously`. Review the sign-up rate limit under **Authentication → Rate Limits** and set it for the app’s expected traffic.
+
+## Reclaim risk
+
+Anyone with a valid invite and a member’s display name can impersonate that member by reclaiming the name. The new session gains access to the group and can change the member’s existing votes. The previous device loses access to that group. Existing proposals and votes stay attached to the same member. A recovery-code decision is pending.
+
+## Local database security tests
+
+Apply `migrations/0001_init.sql` to a disposable local Supabase database, then run from the repository root:
+
+```sh
+psql "$LOCAL_SUPABASE_DB_URL" -X -v ON_ERROR_STOP=1 -f supabase/tests/rls.sql
+```
+
+Use the local Postgres connection string from `supabase status`. The SQL switches between the unauthenticated `anon` role and authenticated device identities, fails on an unexpected result, and rolls back its fixtures. It checks group isolation, anonymous access denial, voting identity and uniqueness, invite rejection, and access transfer on reclaim.

@@ -81,7 +81,7 @@ function TripShell() {
             <button
               className="pill language-toggle"
               type="button"
-              aria-label={t('englishMode')}
+              aria-label={t('languageToggle') + ' · ' + t('englishMode')}
               aria-pressed={language === 'en'}
               onClick={toggleLanguage}
             >

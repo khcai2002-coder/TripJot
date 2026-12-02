@@ -63,6 +63,10 @@ export const zh = {
   loading: '加载中…',
   tryAgain: '重试',
   refresh: '刷新',
+  invalidGroupTitle: '请输入小组名称。',
+  invalidDestination: '请输入目的地。',
+  refreshing: '正在刷新小组数据…',
+  savingVote: '正在保存投票…',
   tripError: '暂时无法完成操作，请重试。',
 }
 
