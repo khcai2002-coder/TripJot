@@ -1,6 +1,7 @@
 import { HashRouter, Link, Route, Routes, useNavigate } from 'react-router'
 import { Icon, type IconName } from './components/Icon'
 import { Card, DayChip, PageTitle, PillButton, StopCard, TabBar } from './components/Shell'
+import { GroupPage, JoinPage, TripHome } from './trips/Trips'
 import { LanguageProvider, useT } from './i18n/Language'
 
 const tabs = [
@@ -30,7 +31,7 @@ function Home() {
   return (
     <>
       <PageTitle>{t('home')}</PageTitle>
-      <EmptyCard icon="compass" text={t('homeEmpty')} />
+      <TripHome />
       <PillButton onClick={() => navigate('/plan')}>{t('viewSamplePlan')} <Icon name="arrow" /></PillButton>
     </>
   )
@@ -80,7 +81,7 @@ function TripShell() {
             <button
               className="pill language-toggle"
               type="button"
-              aria-label={t('englishMode')}
+              aria-label={t('languageToggle') + ' · ' + t('englishMode')}
               aria-pressed={language === 'en'}
               onClick={toggleLanguage}
             >
@@ -94,6 +95,8 @@ function TripShell() {
         <main className="page">
           <Routes>
             <Route path="/" element={<Home />} />
+            <Route path="/join/:code" element={<JoinPage />} />
+            <Route path="/groups/:id" element={<GroupPage />} />
             <Route path="/profile" element={
               <>
                 <PageTitle>{t('profile')}</PageTitle>

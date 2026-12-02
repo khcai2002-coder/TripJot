@@ -1,0 +1,323 @@
+/** @vitest-environment jsdom */
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import '@testing-library/jest-dom/vitest'
+import { MemoryRouter, Route, Routes } from 'react-router'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { LanguageProvider } from '../i18n/Language'
+
+const { getSession, signInAnonymously, rpc, from } = vi.hoisted(() => ({
+  getSession: vi.fn(),
+  signInAnonymously: vi.fn(),
+  rpc: vi.fn(),
+  from: vi.fn(),
+}))
+
+vi.mock('@supabase/supabase-js', () => ({
+  createClient: () => ({ auth: { getSession, signInAnonymously }, rpc, from }),
+}))
+
+vi.stubEnv('VITE_SUPABASE_URL', 'https://example.invalid')
+vi.stubEnv('VITE_SUPABASE_ANON_KEY', 'test-placeholder')
+const { GroupPage, JoinPage, TripHome } = await import('./Trips')
+const { tallyVotes } = await import('./api')
+const code = 'e'.repeat(32)
+const groupId = '20000000-0000-4000-8000-000000000001'
+
+beforeEach(() => {
+  getSession.mockResolvedValue({ data: { session: null }, error: null })
+  signInAnonymously.mockImplementation(async () => {
+    getSession.mockResolvedValue({ data: { session: {} }, error: null })
+    return { error: null }
+  })
+})
+
+afterEach(() => {
+  cleanup()
+  vi.resetAllMocks()
+  localStorage.clear()
+})
+
+function renderJoin() {
+  render(<LanguageProvider><MemoryRouter initialEntries={['/join/' + code]}>
+    <Routes>
+      <Route path="/join/:code" element={<JoinPage />} />
+      <Route path="/groups/:id" element={<h1>Group reached</h1>} />
+    </Routes>
+  </MemoryRouter></LanguageProvider>)
+}
+
+function submitName(name: string) {
+  fireEvent.change(screen.getByRole('textbox'), { target: { value: name } })
+  fireEvent.click(screen.getByRole('button', { name: '加入旅行小组' }))
+}
+
+test('joins with a trimmed name and an anonymous device session', async () => {
+  rpc.mockResolvedValue({ data: { status: 'joined', groupId: 'group-id' }, error: null })
+  renderJoin()
+  submitName('  Ming  ')
+  expect(await screen.findByRole('heading', { name: 'Group reached' })).toBeVisible()
+  expect(signInAnonymously).toHaveBeenCalledOnce()
+  expect(rpc).toHaveBeenCalledWith('join_group', { code, name: 'Ming', reclaim_member_id: null })
+})
+
+test('offers both choices on a duplicate and reclaims only on confirmation', async () => {
+  rpc.mockResolvedValueOnce({ data: { status: 'duplicate', memberId: 'member-id', displayName: 'Ming' }, error: null })
+  rpc.mockResolvedValueOnce({ data: { status: 'joined', groupId: 'group-id' }, error: null })
+  renderJoin()
+  submitName('ming')
+  const reclaim = await screen.findByRole('button', { name: '我是Ming' })
+  expect(screen.getByRole('button', { name: '换个名字' })).toBeVisible()
+  expect(rpc).toHaveBeenCalledTimes(1)
+  fireEvent.click(reclaim)
+  expect(await screen.findByRole('heading', { name: 'Group reached' })).toBeVisible()
+  expect(rpc).toHaveBeenLastCalledWith('join_group', { code, name: 'ming', reclaim_member_id: 'member-id' })
+  expect(signInAnonymously).toHaveBeenCalledOnce()
+})
+
+test('lets a duplicate pick a different name without transferring a membership', async () => {
+  rpc.mockResolvedValueOnce({ data: { status: 'duplicate', memberId: 'member-id', displayName: 'Ming' }, error: null })
+  rpc.mockResolvedValueOnce({ data: { status: 'joined', groupId: 'group-id' }, error: null })
+  renderJoin()
+  submitName('Ming')
+  fireEvent.click(await screen.findByRole('button', { name: '换个名字' }))
+  expect(screen.getByRole('textbox')).toHaveFocus()
+  submitName('Jia')
+  expect(await screen.findByRole('heading', { name: 'Group reached' })).toBeVisible()
+  expect(rpc).toHaveBeenLastCalledWith('join_group', { code, name: 'Jia', reclaim_member_id: null })
+})
+
+test('keeps an invalid invite on the join form', async () => {
+  rpc.mockResolvedValue({ data: { status: 'invalid_invite' }, error: null })
+  renderJoin()
+  submitName('Ming')
+  expect(await screen.findByRole('alert')).toHaveTextContent('此邀请码无效')
+})
+
+test('tallies each choice only for the requested proposal, starting at zero', () => {
+  expect(tallyVotes([
+    { proposal_id: 'p', member_id: 'a', choice: 'yes' },
+    { proposal_id: 'p', member_id: 'b', choice: 'yes' },
+    { proposal_id: 'p', member_id: 'c', choice: 'maybe' },
+    { proposal_id: 'p', member_id: 'd', choice: 'no' },
+    { proposal_id: 'other', member_id: 'a', choice: 'no' },
+  ], 'p')).toEqual({ yes: 2, maybe: 1, no: 1 })
+  expect(tallyVotes([], 'p')).toEqual({ yes: 0, maybe: 0, no: 0 })
+})
+
+test('rejects a group ID with misplaced hyphens without starting a session', async () => {
+  render(<LanguageProvider><MemoryRouter initialEntries={['/groups/' + '-'.repeat(36)]}>
+    <Routes><Route path="/groups/:id" element={<GroupPage />} /></Routes>
+  </MemoryRouter></LanguageProvider>)
+  expect(await screen.findByText('找不到该小组，或此浏览器尚未加入。')).toBeVisible()
+  expect(getSession).not.toHaveBeenCalled()
+})
+
+test('rejects a whitespace-only group title before sending a create request', async () => {
+  from.mockReturnValue({ select: () => ({ order: () => ({ order: () => ({
+    range: async () => ({ data: [], error: null }),
+  }) }) }) })
+  render(<LanguageProvider><MemoryRouter><TripHome /></MemoryRouter></LanguageProvider>)
+  await screen.findByText('你还没有加入旅行小组。')
+  fireEvent.change(screen.getByLabelText('小组名称'), { target: { value: '   ' } })
+  fireEvent.change(screen.getByLabelText('你在小组中的名字'), { target: { value: 'Ming' } })
+  fireEvent.click(screen.getByRole('button', { name: '创建旅行小组' }))
+  expect(await screen.findByRole('alert')).toHaveTextContent('请输入小组名称。')
+  expect(rpc).not.toHaveBeenCalled()
+})
+
+function renderGroup() {
+  render(<LanguageProvider><MemoryRouter initialEntries={['/groups/' + groupId]}>
+    <Routes><Route path="/groups/:id" element={<GroupPage />} /></Routes>
+  </MemoryRouter></LanguageProvider>)
+}
+
+test('locks every vote through the write and refresh and rejects a blank destination', async () => {
+  const votes: { proposal_id: string; member_id: string; choice: string }[] = []
+  let finishRefresh: () => void = () => { throw new Error('Refresh has not started') }
+  let finishVote: () => void = () => { throw new Error('Vote has not started') }
+  const group = { id: groupId, title: 'Trip', dates: null, invite_code: code }
+  const groupQuery = vi.fn().mockResolvedValueOnce({ data: group, error: null })
+    .mockImplementationOnce(() => new Promise((resolve) => {
+      finishRefresh = () => resolve({ data: group, error: null })
+    }))
+
+  from.mockImplementation((table: string) => {
+    const query = {
+      select: () => query, eq: () => query, order: () => query,
+      maybeSingle: groupQuery,
+      range: () => query,
+      returns: () => query,
+      then: (resolve: (response: { data: unknown[]; error: null }) => void) => resolve({
+        data: table === 'votes' ? votes : table === 'proposals' ? [
+          { id: 'first', destination: 'Beach' }, { id: 'second', destination: 'City' },
+        ] : [],
+        error: null,
+      }),
+    }
+    return query
+  })
+  rpc.mockImplementation((name: string) => name === 'my_member'
+    ? Promise.resolve({ data: 'ming', error: null })
+    : new Promise((resolve) => {
+      finishVote = () => {
+        votes.push({ proposal_id: 'first', member_id: 'ming', choice: 'yes' })
+        resolve({ data: null, error: null })
+      }
+    }))
+
+  renderGroup()
+
+  const [first, second] = await screen.findAllByRole('button', { name: '赞成 · 0' })
+  fireEvent.change(screen.getByLabelText('目的地'), { target: { value: '   ' } })
+  fireEvent.click(screen.getByRole('button', { name: '添加提议' }))
+  expect(await screen.findByRole('alert')).toHaveTextContent('请输入目的地。')
+
+  fireEvent.click(first)
+  expect(await screen.findByText('正在保存投票…')).toBeVisible()
+  expect(first).toBeDisabled()
+  expect(second).toBeDisabled()
+  fireEvent.click(first)
+  fireEvent.click(second)
+  await act(async () => finishVote())
+  expect(screen.getByText('正在刷新小组数据…')).toBeVisible()
+  expect(first).toBeDisabled()
+  expect(second).toBeDisabled()
+  fireEvent.click(second)
+  expect(rpc.mock.calls.filter(([name]) => name === 'cast_vote')).toHaveLength(1)
+  await act(async () => finishRefresh())
+  expect(await screen.findByRole('button', { name: '赞成 · 1', pressed: true })).toBeEnabled()
+  expect(second).toBeEnabled()
+})
+
+function renderCreateGroup() {
+  from.mockReturnValue({ select: () => ({ order: () => ({ order: () => ({
+    range: async () => ({ data: [], error: null }),
+  }) }) }) })
+  rpc.mockResolvedValue({ data: 'group-id', error: null })
+  render(<LanguageProvider><MemoryRouter><Routes>
+    <Route path="/" element={<TripHome />} />
+    <Route path="/groups/:id" element={<h1>Group reached</h1>} />
+  </Routes></MemoryRouter></LanguageProvider>)
+}
+
+function enterDate(which: 'start' | 'end', month: string, day: string) {
+  const row = screen.getByRole('group', { name: which === 'start' ? '开始日期' : '结束日期' })
+  fireEvent.change(row.querySelector('[placeholder="MM"]')!, { target: { value: month } })
+  fireEvent.change(row.querySelector('[placeholder="DD"]')!, { target: { value: day } })
+}
+
+function createWithDates() {
+  fireEvent.change(screen.getByLabelText('小组名称'), { target: { value: 'Trip' } })
+  fireEvent.change(screen.getByLabelText('你在小组中的名字'), { target: { value: 'Ming' } })
+  fireEvent.click(screen.getByRole('button', { name: '创建旅行小组' }))
+}
+
+test.each([
+  ['range', '03', '09', '03', '12', (year: number) => `${year}-03-09/${year}-03-12`],
+  ['start only', '03', '09', '', '', (year: number) => `${year}-03-09`],
+  ['omitted dates', '', '', '', '', () => ''],
+])('creates a group with %s', async (_, startMonth, startDay, endMonth, endDay, expected) => {
+  renderCreateGroup()
+  await screen.findByText('你还没有加入旅行小组。')
+  enterDate('start', startMonth, startDay)
+  enterDate('end', endMonth, endDay)
+  createWithDates()
+  expect(await screen.findByRole('heading', { name: 'Group reached' })).toBeVisible()
+  expect(rpc).toHaveBeenCalledWith('create_group', {
+    title: 'Trip', name: 'Ming', dates: expected(new Date().getFullYear()),
+  })
+})
+
+test.each([
+  ['02', '31', '', '', '请输入有效的开始日期。'],
+  ['03', '09', '03', '08', '结束日期不能早于开始日期。'],
+  ['03', '09', '04', '31', '请输入有效的结束日期。'],
+  ['', '', '03', '08', '请先输入开始日期。'],
+])('rejects invalid date entry %s-%s / %s-%s', async (startMonth, startDay, endMonth, endDay, error) => {
+  renderCreateGroup()
+  await screen.findByText('你还没有加入旅行小组。')
+  enterDate('start', startMonth, startDay)
+  enterDate('end', endMonth, endDay)
+  createWithDates()
+  expect(await screen.findByRole('alert')).toHaveTextContent(error)
+  expect(rpc).not.toHaveBeenCalled()
+})
+
+test('advances from year to month and from month to day when full', async () => {
+  renderCreateGroup()
+  await screen.findByText('你还没有加入旅行小组。')
+  const row = screen.getByRole('group', { name: '开始日期' })
+  const year = row.querySelector<HTMLInputElement>('input[placeholder="YYYY"]')!
+  const month = row.querySelector('input[placeholder="MM"]')!
+  const day = row.querySelector('input[placeholder="DD"]')!
+  expect(year).toHaveValue(String(new Date().getFullYear()))
+  year.focus()
+  fireEvent.change(year, { target: { value: '2032' } })
+  expect(month).toHaveFocus()
+  fireEvent.change(month, { target: { value: '1a' } })
+  expect(month).toHaveValue('1')
+  expect(month).toHaveFocus()
+  fireEvent.change(month, { target: { value: '12' } })
+  expect(day).toHaveFocus()
+})
+
+test.each([
+  ['year only', 'start', String(new Date().getFullYear() + 1), '', '', '请完整填写开始日期。'],
+  ['edited then restored year', 'start', String(new Date().getFullYear()), '', '', '请完整填写开始日期。'],
+  ['month only', 'end', undefined, '1', '', '请完整填写结束日期。'],
+  ['month and day with the year cleared', 'start', '', '02', '28', '请完整填写开始日期。'],
+  ['non-leap year', 'start', '2027', '02', '29', '请输入有效的开始日期。'],
+  ['zero month', 'start', undefined, '00', '01', '请输入有效的开始日期。'],
+  ['zero day', 'start', undefined, '01', '00', '请输入有效的开始日期。'],
+] as const)('blocks and describes %s', async (scenario, endpoint, year, month, day, error) => {
+  renderCreateGroup()
+  await screen.findByText('你还没有加入旅行小组。')
+  const row = screen.getByRole('group', { name: endpoint === 'start' ? '开始日期' : '结束日期' })
+  const yearInput = row.querySelector('input[placeholder="YYYY"]')!
+  if (scenario === 'edited then restored year') {
+    fireEvent.change(yearInput, { target: { value: '' } })
+  }
+  if (year !== undefined) fireEvent.change(yearInput, { target: { value: year } })
+  enterDate(endpoint, month, day)
+  createWithDates()
+
+  expect(await screen.findByRole('alert')).toHaveTextContent(error)
+  for (const input of row.querySelectorAll('input')) {
+    expect(input).toHaveAttribute('aria-invalid', 'true')
+    expect(input).toHaveAccessibleDescription(error)
+  }
+  expect(rpc).not.toHaveBeenCalled()
+})
+
+test('saves a proposal with leap-day start and end ISO dates', async () => {
+  const insert = vi.fn().mockResolvedValue({ data: null, error: null })
+  from.mockImplementation(() => {
+    const query = {
+      select: () => query, eq: () => query, order: () => query, range: () => query,
+      returns: () => Promise.resolve({ data: [], error: null }),
+      maybeSingle: async () => ({
+        data: { id: groupId, title: 'Trip', dates: null, invite_code: code }, error: null,
+      }),
+      insert,
+    }
+    return query
+  })
+  rpc.mockResolvedValue({ data: 'ming', error: null })
+  renderGroup()
+
+  fireEvent.change(await screen.findByLabelText('目的地'), { target: { value: 'Beach' } })
+  for (const name of ['开始日期', '结束日期']) {
+    const row = screen.getByRole('group', { name })
+    fireEvent.change(row.querySelector('input[placeholder="YYYY"]')!, { target: { value: '2028' } })
+  }
+  enterDate('start', '02', '29')
+  enterDate('end', '3', '1')
+  await act(async () => fireEvent.click(screen.getByRole('button', { name: '添加提议' })))
+
+  expect(insert).toHaveBeenCalledWith(expect.objectContaining({
+    group_id: groupId, member_id: 'ming', destination: 'Beach', rough_dates: '2028-02-29/2028-03-01',
+  }))
+  fireEvent.change(screen.getByLabelText('目的地'), { target: { value: 'City' } })
+  await act(async () => fireEvent.click(screen.getByRole('button', { name: '添加提议' })))
+  expect(insert).toHaveBeenLastCalledWith(expect.objectContaining({ destination: 'City', rough_dates: '' }))
+})

@@ -281,3 +281,114 @@ svg { width: 1.25em; height: 1.25em; flex: none; }
   .header-actions .pill { padding-inline: 8px; }
   :lang(en) .tab-bar a { font-size: .625rem; }
 }
+
+.trip-panel {
+  display: grid;
+  gap: 0.85rem;
+  min-width: 0;
+  padding: 1rem;
+  overflow-wrap: anywhere;
+}
+
+.trip-panel :is(h2, h3, p, ul) {
+  margin: 0;
+}
+
+.trip-panel form,
+.trip-panel label {
+  display: grid;
+  gap: 0.4rem;
+  min-width: 0;
+}
+
+.trip-panel form {
+  gap: 0.75rem;
+}
+
+.trip-panel :is(input, textarea) {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  border: 1px solid #936e50;
+  border-radius: 0.65rem;
+  background: #fffdf7;
+  color: inherit;
+  padding: 0.6rem 0.75rem;
+  font: inherit;
+  font-size: max(1rem, 16px);
+}
+
+.trip-panel textarea {
+  resize: vertical;
+}
+
+.trip-panel .pill {
+  margin-top: 0;
+  max-width: 100%;
+  justify-self: start;
+  white-space: normal;
+  text-align: start;
+}
+
+.trip-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.trip-actions [aria-pressed='true'] {
+  background: #3d3229;
+  color: #fffdf7;
+}
+
+.trip-note {
+  white-space: pre-wrap;
+}
+
+.trip-panel + .trip-panel {
+  margin-top: 1rem;
+}
+
+.trip-panel :is(.date-range, .date-fields) {
+  display: grid;
+  gap: 0.5rem;
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.trip-panel :is(.date-range, .date-fields) > legend {
+  margin-bottom: 0.25rem;
+  padding: 0;
+}
+
+.date-parts {
+  display: grid;
+  grid-template-columns: minmax(58px, 1.25fr) repeat(2, minmax(44px, 1fr));
+  gap: 1rem;
+  max-width: 18rem;
+}
+
+.date-parts label {
+  position: relative;
+  text-align: center;
+}
+
+.date-parts label:not(:last-child)::after {
+  position: absolute;
+  right: -1rem;
+  bottom: 0;
+  width: 1rem;
+  height: 44px;
+  line-height: 44px;
+  content: '-' / '';
+  pointer-events: none;
+}
+
+.trip-panel .date-parts input {
+  height: 44px;
+  padding-inline: 0.25rem;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
