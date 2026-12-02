@@ -10,8 +10,7 @@
 
 .boarding-pass {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(94px, 34%);
-  min-height: 11rem;
+  grid-template-columns: minmax(0, 1fr) min(44%, 280px);
   border: 2px solid var(--ink);
   border-radius: 14px;
   background: var(--paper);
@@ -43,8 +42,9 @@
 .ticket-duration strong { justify-self: start; padding: .22rem .65rem; border-radius: 999px; background: #b4dfbd; font-size: .85rem; }
 .ticket-fields { display: flex; flex-wrap: wrap; gap: .35rem .7rem; margin: .65rem 0 0; }
 .ticket-fields dd { margin: 0; font-size: .83rem; font-weight: 700; }
-.postcard { position: relative; display: grid; place-items: center; min-width: 0; border-radius: 0 12px 12px 0; overflow: hidden; isolation: isolate; padding: .35rem .25rem 1.7rem; }
+.postcard { position: relative; align-self: start; aspect-ratio: 3 / 4; display: grid; place-items: center; min-width: 0; border-radius: 0 12px 12px 0; overflow: hidden; isolation: isolate; padding: .35rem .25rem 1.7rem; }
 .postcard :is(img, .postcard-art) { position: absolute; inset: 0; width: 100%; height: 100%; z-index: -1; object-fit: cover; }
+.postcard img { object-position: center top; }
 .postcard-country {
   min-width: 0;
   max-width: 100%;
@@ -102,10 +102,13 @@
   padding: .32rem; border: 2px solid; border-radius: 999px; background: var(--paper); box-shadow: 2px 2px var(--ink); }
 .finished-nav button { display: flex; gap: .25rem; justify-content: center; align-items: center; border-radius: 999px; border-color: transparent; }
 .finished-nav button[aria-current] { border-color: var(--ink); }
+@media (max-width: 360px) {
+  .ticket-main { padding-block: .4rem; }
+  .ticket-dates, .ticket-duration { margin-top: .65rem; }
+}
 @media (min-width: 650px) {
   .item-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .itinerary-controls { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); }
-  .boarding-pass { min-height: 13.5rem; }
 }
 @media (min-width: 1000px) {
   .item-cards { grid-template-columns: repeat(3, minmax(0, 1fr)); }

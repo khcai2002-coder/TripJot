@@ -33,6 +33,17 @@ test('uses a matching postcard file regardless of country-code case', () => {
 })
 
 
+test('loads shipped postcards and falls back for all other country codes', () => {
+  const illustrated = new Set('AU CH CN DE EG ES FR GB GR HK ID IN IT JP KR MY PT SG TH TR TW US VN'.split(' '))
+  for (const { code } of countries('en')) {
+    if (illustrated.has(code)) {
+      expect(countryImage(code), code).toMatch(new RegExp('/' + code.toLowerCase() + '\\.webp$'))
+    } else {
+      expect(countryImage(code), code).toBeUndefined()
+    }
+  }
+})
+
 test('accepts the same ISO 3166-1 alpha-2 codes in the picker and the database', () => {
   const constraint = migration.match(/add constraint proposals_country check \(country_code in \(([\s\S]*?)\)\)/)
   const databaseCodes = Array.from(constraint?.[1].matchAll(/'([A-Z]{2})'/g) ?? [], match => match[1])
