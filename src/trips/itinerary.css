@@ -114,7 +114,14 @@
   background: #f3f7e8;
   box-shadow: var(--sticker-shadow);
 }
-.countdown-label { padding-inline-start: .35rem; font: 400 clamp(.85rem, 2vw, 1.15rem)/1.1 var(--hand); }
+.countdown-label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: .15rem .3rem;
+  padding-inline-start: .35rem;
+  font: 400 clamp(.85rem, 2vw, 1.15rem)/1.1 var(--hand);
+}
 .countdown-label strong { font: 500 clamp(1.7rem, 4vw, 2.65rem)/1 var(--heading); }
 .countdown-sparks { position: absolute; top: 4px; left: 3px; width: 15px; height: 15px; stroke: #8c6335; }
 .countdown-sparks:nth-child(2) { inset: auto 2px 2px auto; transform: rotate(180deg); }
@@ -254,6 +261,11 @@ body { container-type: inline-size; }
   border-left: 1px solid #ac988a;
 }
 .finished-nav button[aria-current] { border-color: var(--ink); }
+@media (max-width: 400px) {
+  .ticket-fields > div { padding-inline: 1.5px; }
+  .ticket-fields > div:first-child { padding-left: 0; }
+  .ticket-fields dt { font-size: .56rem; }
+}
 @media (min-width: 650px) {
   .item-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .itinerary-controls { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); }

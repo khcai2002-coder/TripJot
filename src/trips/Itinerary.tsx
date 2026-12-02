@@ -89,7 +89,6 @@ function Countdown({ start, end, confirmed }: TripDates & { confirmed: string })
     <div className="countdown-label">
       {phase === 'before' ? <><strong>{days}</strong> {t('daysToGo')}</> :
         phase === 'during' ? t('tripDay').replace('{n}', String(days)).replace('{total}', String(inclusiveDays(start, end))) : t('ended')}
-
     </div>
     <div className="progress-row">
       <div className="countdown-track" role="progressbar" aria-label={t('countdown')}
