@@ -67,6 +67,16 @@ test('keeps all ticket labels and renders empty definitions for blank values', (
   expect(within(ticket).getAllByRole('definition').map(node => node.textContent)).toEqual(['3 天', 'TP123', '', ''])
 })
 
+test.each([
+  ['zh', '2026年12月28日', '2027年1月3日'],
+  ['en', 'Dec 28, 2026', 'Jan 3, 2027'],
+])('shows both years on a cross-year ticket in %s', (language, departure, arrival) => {
+  localStorage.setItem('tripmate-language', language)
+  render(<LanguageProvider><BoardingPass country="PT" start="2026-12-28" end="2027-01-03" items={[]} /></LanguageProvider>)
+  expect(screen.getByText(departure).closest('time')).toHaveTextContent(language === 'zh' ? '(周一)' : '(Mon)')
+  expect(screen.getByText(arrival).closest('time')).toHaveTextContent(language === 'zh' ? '(周日)' : '(Sun)')
+})
+
 test('defaults to Chinese and remembers a language change on the demo route', () => {
   window.location.hash = '/demo'
   const { unmount } = render(<App />)

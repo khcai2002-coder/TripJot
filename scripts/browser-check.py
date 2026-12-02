@@ -76,22 +76,42 @@ def check_countdown_bounds(page, percent):
     }"""), f"countdown artwork overlaps at {percent}%"
 
 
+def check_tab_size(tab, width):
+    box = tab.bounding_box()
+    if width < 768:
+        assert 56 <= box["width"] <= 60 and 80 <= box["height"] <= 84, box
+    else:
+        assert 56 <= box["width"] <= 64 and 88 <= box["height"] <= 100, box
+    assert 1.36 <= box["height"] / box["width"] <= 1.56, box
+    assert tab.evaluate("""button => {
+        const bounds = button.getBoundingClientRect();
+        const range = document.createRange();
+        range.selectNodeContents(button);
+        return [...range.getClientRects()].every(rect =>
+            rect.left >= bounds.left && rect.right <= bounds.right
+            && rect.top >= bounds.top && rect.bottom <= bounds.bottom);
+    }"""), tab
+    return box
+
+
 def check_compact_controls(page, width, language):
     controls = page.locator(".itinerary-controls").bounding_box()
     count = page.locator(".countdown").bounding_box()
     picker = page.locator(".day-picker")
     tabs = picker.bounding_box()
-    tab = picker.locator("button").first.bounding_box()
+    tab = check_tab_size(picker.locator("button").first, width)
+    normal = picker.locator("button").nth(1)
+    expect(normal.locator("time span")).not_to_be_empty()
+    check_tab_size(normal, width)
     ticket = page.locator(".boarding-pass").bounding_box()
     stub = page.locator(".postcard").bounding_box()
-    assert 82 <= tab["height"] <= 100 and 1.36 <= tab["height"] / tab["width"] <= 1.56, tab
     if width < 768:
         assert 78 <= count["height"] <= 88 and 82 <= tabs["height"] <= 96, (count, tabs)
         assert count["width"] == tabs["width"] == controls["width"]
         assert count["y"] + count["height"] < tabs["y"]
         expect(picker).to_have_css("overflow-x", "auto")
         assert picker.evaluate("el => el.scrollWidth > el.clientWidth")
-        assert ticket["height"] <= 154, ticket
+        assert ticket["height"] <= 125, ticket
     else:
         assert 88 <= controls["height"] <= 100 and count["height"] == controls["height"]
         assert count["y"] == tabs["y"] and count["x"] + count["width"] < tabs["x"]
@@ -185,18 +205,25 @@ def check_postcard(page, country, language):
     expect(postcard.locator(":scope > *")).to_have_count(1)
     expect(image).to_have_css("object-fit", "cover")
     expect(image).to_have_css("object-position", "50% 0%")
-    assert image.evaluate("""async (img, code) => {
+    # The painted names of the 23 original images all lie within this rectangle
+    # in source pixels, verified against the rendered stub captures.
+    painted_names = [18, 16, 390, 250]
+    assert image.evaluate("""async (img, [code, names]) => {
         await img.decode();
         const rendered = img.getBoundingClientRect();
         const scale = Math.max(rendered.width / img.naturalWidth, rendered.height / img.naturalHeight);
         const visibleWidth = rendered.width / scale;
         const visibleHeight = rendered.height / scale;
-        return img.naturalWidth === 600 && img.naturalHeight === 800
+        const cropX = (img.naturalWidth - visibleWidth) / 2;
+        const [left, top, right, bottom] = names;
+        return cropX <= left && cropX + visibleWidth >= right
+            && top >= 0 && visibleHeight >= bottom
+            && img.naturalWidth === 600 && img.naturalHeight === 800
             && rendered.width === img.parentElement.getBoundingClientRect().width
             && rendered.height === img.parentElement.getBoundingClientRect().height
             && visibleWidth >= 570 && visibleHeight >= 280
             && new URL(img.src).pathname.split('/').at(-1).startsWith(code.toLowerCase() + '-');
-    }""", country)
+    }""", [country, painted_names])
 
 
 def check_country_postcards(browser, width, height, language, base_url, screenshots):
@@ -205,7 +232,11 @@ def check_country_postcards(browser, width, height, language, base_url, screensh
     context.add_init_script(f"localStorage.setItem('tripmate-language', '{language}')")
     page = context.new_page()
     page.clock.set_fixed_time(datetime(2028, 2, 1, 12, tzinfo=timezone.utc))
-    for country in ("JP", "NZ"):
+    assets = Path(__file__).resolve().parents[1] / "src/assets/countries"
+    audited = sorted(path.stem.upper() for path in assets.glob("*.webp")) if language == "zh" and width in (320, 1280) else []
+    if audited:
+        assert len(audited) == 23
+    for country in ("JP", "NZ", *(code for code in audited if code != "JP")):
         def respond(route):
             endpoint = route.request.url.split("?")[0].split("/")[-1]
             data = {
@@ -215,7 +246,8 @@ def check_country_postcards(browser, width, height, language, base_url, screensh
                             "creator_member_id": "local-member", "invite_code": "e" * 32,
                             "confirmed_proposal_id": "plan", "confirmed_at": "2028-02-01T12:00:00Z" if country == "JP" else "2028-01-01T12:00:00Z"}],
                 "proposals": [{"id": "plan", "country_code": country,
-                               "start_date": "2028-03-01" if country == "JP" else "2028-01-31", "end_date": "2028-03-02"}],
+                               "start_date": "2026-12-28" if country == "NZ" else "2028-03-01",
+                               "end_date": "2027-02-25" if country == "NZ" else "2028-03-02"}],
                 "my_member": "local-member",
                 "members": [], "votes": [], "items": [{
                     "id": "flight", "type": "transport", "title": "Flight", "body": None,
@@ -233,7 +265,25 @@ def check_country_postcards(browser, width, height, language, base_url, screensh
         expect(page.get_by_role("heading", name="Test trip", level=1)).to_be_visible()
         expect(page.locator("html")).to_have_attribute("lang", COPY[language]["lang"])
         check_postcard(page, country, COPY[language]["lang"])
+        if screenshots and country in audited:
+            page.locator(".postcard").screenshot(path=screenshots / f"stub-{country.lower()}-{width}.png")
+        if country not in ("JP", "NZ"):
+            for pattern in patterns:
+                context.unroute(pattern, respond)
+            continue
         check_layout(page, width)
+        if country == "NZ":
+            day_60 = page.locator(".day-picker button").last
+            expect(page.locator(".day-picker button")).to_have_count(61)
+            expect(day_60).to_contain_text("第60天" if language == "zh" else "Day 60")
+            expect(day_60.locator("time span")).not_to_be_empty()
+            day_60.scroll_into_view_if_needed()
+            check_tab_size(day_60, width)
+            if width == 320:
+                expected = ("2026年12月28日", "2027年2月25日") if language == "zh" else ("Dec 28, 2026", "Feb 25, 2027")
+                for selector, date in zip((".ticket-start", ".ticket-end"), expected):
+                    expect(page.locator(f"{selector} time b")).to_have_text(date)
+                    expect(page.locator(f"{selector} time small")).not_to_be_empty()
         footer = page.locator(".trip-footer")
         expect(footer).to_have_attribute("aria-hidden", "true")
         expect(footer).to_have_css("pointer-events", "none")
@@ -250,6 +300,8 @@ def check_country_postcards(browser, width, height, language, base_url, screensh
         for pattern in patterns:
             context.unroute(pattern, respond)
         print(f"{language} {width}px: {country} postcard, overlay, and layout passed")
+    if audited:
+        print(f"{width}px: painted-name crop verified for all {len(audited)} country images")
     context.close()
 
 

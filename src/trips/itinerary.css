@@ -119,7 +119,8 @@
   text-transform: uppercase;
 }
 .ticket-dates time { font: 700 clamp(.78rem, 2.25vw, 1.2rem)/1.14 var(--heading); }
-.ticket-dates strong { display: inline-flex; align-items: center; gap: 3px; }
+.ticket-dates strong { display: inline-flex; align-items: center; gap: 3px; max-width: 100%; }
+.ticket-dates b { min-width: 0; }
 .ticket-dates time svg, .ticket-duration svg { width: .85em; height: .85em; }
 .ticket-dates small { display: block; font: 400 clamp(.66rem, 1.45vw, .83rem)/1.1 var(--hand); }
 .ticket-fields { display: grid; grid-template-columns: minmax(0, 1.5fr) repeat(3, minmax(0, 1fr)); margin: 0; }
@@ -343,6 +344,9 @@ body { container-type: inline-size; }
 }
 .finished-nav button[aria-current] { border-color: var(--ink); }
 @media (max-width: 400px) {
+  .ticket-dates { grid-template-columns: minmax(0, 1fr) 26px minmax(0, 1fr); }
+  .ticket-dates time { font-size: .65rem; }
+  .ticket-dates strong { gap: 2px; }
   .ticket-fields > div { padding-inline: 1.5px; }
   .ticket-fields > div:first-child { padding-left: 0; }
   .ticket-fields dt { font-size: .56rem; }

@@ -25,9 +25,9 @@ const budgetCategories: Record<string, typeof budgetRows[number]> = {
 type TripDates = { start: string; end: string }
 type Ticket = TripDates & { country: string; items: readonly Item[] }
 
-function useDateLabels() {
+function useDateLabels(includeYear = false) {
   const { language } = useT()
-  const date = new Intl.DateTimeFormat(language, { month: 'short', day: 'numeric', timeZone: 'UTC' })
+  const date = new Intl.DateTimeFormat(language, { year: includeYear ? 'numeric' : undefined, month: 'short', day: 'numeric', timeZone: 'UTC' })
   const weekday = new Intl.DateTimeFormat(language, { weekday: 'short', timeZone: 'UTC' })
   return (iso: string) => {
     const value = new Date(iso)
@@ -51,7 +51,7 @@ function FlightPath() {
 
 export function BoardingPass({ country, start, end, items }: Ticket) {
   const { t } = useT()
-  const labels = useDateLabels()
+  const labels = useDateLabels(true)
   const transport = items.filter(item => item.type === 'transport')
   const fields = ticketFields.map(key => {
     const value = transport.find(item => item.meta[key]?.trim())?.meta[key]?.trim()
@@ -67,7 +67,7 @@ export function BoardingPass({ country, start, end, items }: Ticket) {
           return <div key={key} className={index ? 'ticket-end' : 'ticket-start'}>
             <span>{t(key)}</span>
             <time dateTime={iso}>
-              <strong><Calendar />{label.date}</strong>
+              <strong><Calendar /><b>{label.date}</b></strong>
               <small>({label.weekday})</small>
             </time>
           </div>
