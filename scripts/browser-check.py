@@ -94,6 +94,24 @@ def check_tab_size(tab, width):
     return box
 
 
+def check_mobile_ticket_dates(page, width):
+    if width > 360:
+        return
+    page.evaluate("document.fonts.ready")
+    dates = page.locator(".ticket-dates time b")
+    expect(dates).to_have_count(2)
+    for date in dates.all():
+        assert date.evaluate("""date => {
+            const column = date.closest('.ticket-start, .ticket-end').getBoundingClientRect();
+            const range = document.createRange();
+            range.selectNodeContents(date);
+            const fragments = [...range.getClientRects()];
+            return fragments.length > 0
+                && Math.max(...fragments.map(rect => rect.top)) - Math.min(...fragments.map(rect => rect.top)) < 1
+                && fragments.every(rect => rect.left >= column.left - 1 && rect.right <= column.right + 1);
+        }"""), (width, date.text_content())
+
+
 def check_compact_controls(page, width, language):
     controls = page.locator(".itinerary-controls").bounding_box()
     count = page.locator(".countdown").bounding_box()
@@ -144,6 +162,7 @@ def check_language(page, width, language, args):
     route("/join/" + "e" * 32, copy["join"])
 
     route("/demo", copy["demo"])
+    check_mobile_ticket_dates(page, width)
     check_postcard(page, "PT", copy["lang"])
     expect(page.locator(".trip-footer img")).to_have_attribute("src", page.locator(".postcard img").get_attribute("src"))
     check_countdown_bounds(page, 50)
@@ -272,6 +291,7 @@ def check_country_postcards(browser, width, height, language, base_url, screensh
                 context.unroute(pattern, respond)
             continue
         check_layout(page, width)
+        check_mobile_ticket_dates(page, width)
         if country == "NZ":
             day_60 = page.locator(".day-picker button").last
             expect(page.locator(".day-picker button")).to_have_count(61)
@@ -406,7 +426,7 @@ def main():
         args.screenshots.mkdir(parents=True, exist_ok=True)
     with sync_playwright() as runner:
         browser = runner.chromium.launch(executable_path=os.getenv("CHROMIUM_PATH"))
-        for width, height in [(320, 720), (360, 800), (768, 900), (1280, 900)]:
+        for width, height in [(320, 720), (345, 780), (360, 800), (768, 900), (1280, 900)]:
             page = browser.new_page(viewport={"width": width, "height": height}, locale="en-US")
             errors = []
             calls = []

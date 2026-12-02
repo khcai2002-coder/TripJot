@@ -344,9 +344,11 @@ body { container-type: inline-size; }
 }
 .finished-nav button[aria-current] { border-color: var(--ink); }
 @media (max-width: 400px) {
-  .ticket-dates { grid-template-columns: minmax(0, 1fr) 26px minmax(0, 1fr); }
-  .ticket-dates time { font-size: .65rem; }
-  .ticket-dates strong { gap: 2px; }
+  .ticket-dates { grid-template-columns: minmax(0, 1fr) 18px minmax(0, 1fr); }
+  .ticket-dates time { font-size: clamp(.59rem, 2.9vw, .65rem); }
+  .ticket-dates b { white-space: nowrap; }
+  .ticket-dates strong { gap: 1px; }
+  .ticket-dates time svg { width: 7px; height: 7px; }
   .ticket-fields > div { padding-inline: 1.5px; }
   .ticket-fields > div:first-child { padding-left: 0; }
   .ticket-fields dt { font-size: .56rem; }
