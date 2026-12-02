@@ -33,6 +33,28 @@ def check_layout(page, width):
         assert node.evaluate("el => el.scrollWidth <= el.clientWidth + 1 && el.scrollHeight <= el.clientHeight + 1"), node
 
 
+def check_long_country_name(page):
+    name = page.locator(".postcard-country")
+    # Exercise the live postcard layout with a long label while keeping the demo offline.
+    assert name.evaluate("""label => {
+        const original = label.textContent;
+        label.textContent = new Intl.DisplayNames('en', {type: 'region'}).of('GS');
+        try {
+            const range = document.createRange();
+            range.selectNodeContents(label);
+            const text = [...range.getClientRects()];
+            const postcard = label.closest('.postcard').getBoundingClientRect();
+            return text.length > 1 && text.every(line =>
+                line.left >= postcard.left && line.right <= postcard.right &&
+                line.top >= postcard.top && line.bottom <= postcard.bottom
+            ) && document.documentElement.scrollWidth === innerWidth;
+        } finally {
+            label.textContent = original;
+        }
+    }"""), "Long English country name wraps within the 320 px postcard"
+    print("en 320px: long English country name wraps inside the postcard")
+
+
 def check_language(page, width, language, args):
     copy = COPY[language]
 
@@ -57,6 +79,8 @@ def check_language(page, width, language, args):
     route("/join/" + "e" * 32, copy["join"])
 
     route("/demo", copy["demo"])
+    if width == 320 and language == "en":
+        check_long_country_name(page)
     expect(page.get_by_text(copy["sample"], exact=True)).to_be_visible()
     expect(page.get_by_text(copy["stop"])).to_be_visible()
     page.get_by_role("button", name=copy["day"], exact=False).first.click()

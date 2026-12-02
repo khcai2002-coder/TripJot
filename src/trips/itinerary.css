@@ -46,6 +46,9 @@
 .postcard { position: relative; display: grid; place-items: center; min-width: 0; border-radius: 0 12px 12px 0; overflow: hidden; isolation: isolate; padding: .35rem .25rem 1.7rem; }
 .postcard :is(img, .postcard-art) { position: absolute; inset: 0; width: 100%; height: 100%; z-index: -1; object-fit: cover; }
 .postcard-country {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
   padding: .15rem .3rem;
   border-radius: .3rem;
   background: #193b32d9;

@@ -5,7 +5,38 @@
 3. Copy `.env.example` to `.env.local`. Set `VITE_SUPABASE_URL` to the project URL and `VITE_SUPABASE_ANON_KEY` to the public anon key. Run `npm ci` and `npm run dev`. For GitHub Pages, supply the same variables during the Vite build.
 4. Use two browser profiles to try group creation, invite joining, duplicate-name confirmation, proposal creation and voting. Refresh the group to see changes made on another device.
 
-New proposals require a country and start and end dates. Include the currency in the free-text proposal estimate. TM-02 groups have no recorded creator, so an owner must verify the original membership before setting their `creator_member_id`. Legacy proposals without a country and dates stay visible and require a new proposal to confirm the trip. The browser keeps its anonymous session across reloads, and Supabase stores the member name separately in each group.
+New proposals require a country and start and end dates. Include the currency in the free-text proposal estimate. Legacy proposals without a country and dates stay visible and require a new proposal to confirm the trip. The browser keeps its anonymous session across reloads, and Supabase stores the member name separately in each group.
+
+## Restore the creator of a TM-02 group
+
+TM-02 did not record the creator. The site owner can restore confirmation after verifying who originally created the group with a trusted source outside the app. The member list and its order do not establish ownership.
+
+1. Apply migration 0002. Ask the group for the group UUID from its `#/groups/<uuid>` address.
+2. In the Supabase SQL Editor, replace `GROUP_UUID` and look up the original creator’s **member ID** in that group. If you cannot verify the original creator, leave the group unchanged.
+
+   ```sql
+   select g.id as group_id, g.title, g.creator_member_id,
+          m.id as member_id, m.display_name
+   from public.groups g
+   join public.members m on m.group_id = g.id
+   where g.id = 'GROUP_UUID'::uuid
+   order by m.display_name;
+   ```
+
+3. Replace both placeholders and run the update in the SQL Editor. It only fills an unset creator with a member from the same group. Expect one returned row. If no row is returned, check the UUIDs and current creator before proceeding.
+
+   ```sql
+   update public.groups as g
+   set creator_member_id = m.id
+   from public.members as m
+   where g.id = 'GROUP_UUID'::uuid
+     and m.id = 'VERIFIED_MEMBER_UUID'::uuid
+     and m.group_id = g.id
+     and g.creator_member_id is null
+   returning g.id, g.creator_member_id;
+   ```
+
+4. Ask the verified creator to refresh the group. They can now confirm a proposal with a country and both dates.
 
 ## Anonymous sign-in protection
 

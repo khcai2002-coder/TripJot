@@ -74,6 +74,7 @@ export const en = {
   confirmPrompt: 'Lock this itinerary? Confirming closes proposals and voting.',
   cancel: 'Cancel',
   reopen: 'Reopen planning',
+  missingCreator: 'This group has no creator on record. Ask the site owner to verify the original creator and restore trip confirmation.',
   legacyProposal: 'This proposal is missing a country or trip dates.',
   boardingPass: 'Boarding pass',
   from: 'From',

@@ -36,7 +36,7 @@ type ProposalFields = {
   budget_estimate: string; note: string
 }
 type Proposal = {
-  id: string; destination: string | null; country_code: string | null
+  id: string; destination: string | null; country_code: string | null; rough_dates: string | null
   start_date: string | null; end_date: string | null; budget_estimate: string | null; note: string | null
 }
 export const itemTypes = ['stay', 'transport', 'budget', 'see', 'eat', 'book'] as const
@@ -122,7 +122,7 @@ export async function loadTrip(id: string) {
   const [members, proposals, votes, member] = await Promise.all([
     readPages<Member>((start, end) => db.from('members').select('id,display_name')
       .eq('group_id', id).order('display_name').order('id').range(start, end)),
-    readPages<Proposal>((start, end) => db.from('proposals').select('id,destination,country_code,start_date,end_date,budget_estimate,note')
+    readPages<Proposal>((start, end) => db.from('proposals').select('id,destination,country_code,start_date,end_date,rough_dates,budget_estimate,note')
       .eq('group_id', id).order('created_at').order('id').range(start, end)),
     readPages<Vote>((start, end) => db.from('votes').select('proposal_id,member_id,choice')
       .eq('group_id', id).order('proposal_id').order('member_id').range(start, end).returns<Vote[]>()),

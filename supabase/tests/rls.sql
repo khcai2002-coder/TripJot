@@ -83,7 +83,7 @@ begin
   perform pg_temp.check_result(not exists (select choice from public.votes where group_id = group_b), 'cross-group vote read denied');
 
   perform pg_temp.expect_error(format(
-    'insert into public.proposals (group_id, member_id, destination) values (%L, %L, ''City'')', group_b, lin
+    'insert into public.proposals (group_id, member_id, destination, country_code, start_date, end_date) values (%L, %L, ''City'', ''PT'', ''2030-12-03'', ''2030-12-05'')', group_b, lin
   ), '42501', 'cross-group write denied');
   perform pg_temp.expect_error(format(
     'insert into public.votes (group_id, proposal_id, member_id, choice) values (%L, %L, %L, ''yes'')', group_a, beach, jia
@@ -128,6 +128,15 @@ begin
     'insert into public.proposals (group_id, member_id, start_date, end_date) values (%L, %L, ''2030-12-03'', ''2030-12-05'')',
     group_a, ming), '42501', 'new proposals require a country');
 
+  insert into public.proposals (group_id, member_id, country_code, start_date, end_date)
+    values (group_a, ming, 'PT', '2030-01-01', '2030-03-01');
+  perform pg_temp.expect_error(format(
+    'insert into public.proposals (group_id, member_id, country_code, start_date, end_date) values (%L, %L, ''PT'', ''2030-01-01'', ''2030-03-02'')',
+    group_a, ming), '23514', '61 inclusive days rejected');
+  perform pg_temp.expect_error(format(
+    'insert into public.proposals (group_id, member_id, country_code, start_date, end_date) values (%L, %L, ''ZZ'', ''2030-01-01'', ''2030-03-01'')',
+    group_a, ming), '23514', 'unassigned country code ZZ rejected');
+
   perform set_config('request.jwt.claim.sub', '10000000-0000-4000-8000-000000000002', true);
   perform pg_temp.expect_error(format('select public.confirm_trip(%L, %L)', group_a, beach), '42501', 'non-creator confirm denied');
   perform set_config('request.jwt.claim.sub', '10000000-0000-4000-8000-000000000001', true);
@@ -154,6 +163,17 @@ begin
   perform public.cast_vote(group_a, beach, 'yes');
 end;
 $$;
+
+set local request.jwt.claim.sub = '10000000-0000-4000-8000-000000000003';
+select pg_temp.expect_error(
+  'select public.confirm_trip(''20000000-0000-4000-8000-000000000002'', ''40000000-0000-4000-8000-000000000002'')',
+  '42501', 'creatorless group cannot be confirmed by a member'
+);
+select pg_temp.expect_error(
+  'update public.groups set creator_member_id = ''30000000-0000-4000-8000-000000000003''
+   where id = ''20000000-0000-4000-8000-000000000002''',
+  '42501', 'member cannot claim ownership of a creatorless group'
+);
 
 set local request.jwt.claim.sub = '10000000-0000-4000-8000-000000000004';
 
@@ -184,7 +204,7 @@ begin
   perform pg_temp.check_result(public.my_member(group_a) is null, 'old device loses membership');
   perform pg_temp.check_result(not exists (select id from public.groups where id = group_a), 'old device loses group read access');
   perform pg_temp.expect_error(format(
-    'insert into public.proposals (group_id, member_id, destination) values (%L, %L, ''City'')', group_a, ming
+    'insert into public.proposals (group_id, member_id, destination, country_code, start_date, end_date) values (%L, %L, ''City'', ''PT'', ''2030-12-03'', ''2030-12-05'')', group_a, ming
   ), '42501', 'old device loses write access');
 end;
 $$;

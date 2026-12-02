@@ -184,14 +184,16 @@ test('locks every vote through the write and refresh', async () => {
   expect(second).toBeEnabled()
 })
 
-function mockGroup(creator = 'ming') {
+function mockGroup(creator: string | null = 'ming', proposals = [
+  { id: 'first', country_code: 'PT', start_date: '2028-03-01', end_date: '2028-03-02' },
+] as { id: string; country_code?: string; start_date?: string; end_date?: string; destination?: string; rough_dates?: string }[]) {
   const insert = vi.fn().mockResolvedValue({ data: null, error: null })
   from.mockImplementation((table: string) => {
     const query = {
       select: () => query, eq: () => query, order: () => query, range: () => query,
       returns: () => query,
       then: (resolve: (value: { data: unknown[]; error: null }) => void) => resolve({
-        data: table === 'proposals' ? [{ id: 'first', country_code: 'PT', start_date: '2028-03-01', end_date: '2028-03-02' }] : [],
+        data: table === 'proposals' ? proposals : [],
         error: null,
       }),
       maybeSingle: async () => ({
@@ -328,4 +330,28 @@ test.each([['ming', true], ['someone-else', false]])('shows confirmation to the 
   renderGroup()
   await screen.findByRole('heading', { name: 'Trip' })
   expect(Boolean(screen.queryByRole('button', { name: '确认旅行' }))).toBe(visible)
+})
+
+
+test.each([
+  ['zh', '此小组尚未记录创建者。请联系站点管理员核实原创建者，恢复行程确认功能。'],
+  ['en', 'This group has no creator on record. Ask the site owner to verify the original creator and restore trip confirmation.'],
+])('explains missing creator ownership in %s', async (language, notice) => {
+  localStorage.setItem('tripmate-language', language)
+  mockGroup(null)
+  renderGroup()
+  expect(await screen.findByText(notice)).toBeVisible()
+  expect(screen.queryByRole('button', { name: /确认旅行|Confirm trip/ })).not.toBeInTheDocument()
+})
+
+test('shows legacy dates only when structured dates are unavailable', async () => {
+  mockGroup('ming', [
+    { id: 'legacy', destination: 'Legacy stop', rough_dates: 'Mid June' },
+    { id: 'new', destination: 'Current stop', rough_dates: 'Old estimate', country_code: 'PT',
+      start_date: '2028-03-01', end_date: '2028-03-02' },
+  ])
+  renderGroup()
+  expect(await screen.findByText('Mid June')).toBeVisible()
+  expect(screen.getByText('2028-03-01')).toBeVisible()
+  expect(screen.queryByText('Old estimate')).not.toBeInTheDocument()
 })

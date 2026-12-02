@@ -72,6 +72,7 @@ export const zh = {
   confirmPrompt: '锁定此行程？确认后将暂停提议和投票。',
   cancel: '取消',
   reopen: '重新开启规划',
+  missingCreator: '此小组尚未记录创建者。请联系站点管理员核实原创建者，恢复行程确认功能。',
   legacyProposal: '此提议缺少国家或旅行日期。',
   boardingPass: '登机牌',
   from: '出发',

@@ -263,6 +263,9 @@ function GroupRoute({ id }: { id: string }) {
   }
   return <>
     <PageTitle>{group.title}</PageTitle>
+    {group.creator_member_id === null && <Card className="trip-panel">
+      <Status message="missingCreator" />
+    </Card>}
     <InviteCard group={group} />
     <Card className="trip-panel">
       <h2>{t('members')}</h2>
@@ -294,8 +297,9 @@ function GroupRoute({ id }: { id: string }) {
     {!proposals.length && <Card className="trip-panel"><p>{t('homeEmpty')}</p></Card>}
     {proposals.map((proposal) => <Card key={proposal.id} className="trip-panel">
       <h3>{[proposal.country_code && countryName(proposal.country_code, language), proposal.destination].filter(Boolean).join(' · ')}</h3>
-      {proposal.start_date && proposal.end_date && <p><time dateTime={proposal.start_date}>{proposal.start_date}</time>
-        {' – '}<time dateTime={proposal.end_date}>{proposal.end_date}</time></p>}
+      {proposal.start_date && proposal.end_date ? <p><time dateTime={proposal.start_date}>{proposal.start_date}</time>
+        {' – '}<time dateTime={proposal.end_date}>{proposal.end_date}</time></p>
+        : proposal.rough_dates && <p>{proposal.rough_dates}</p>}
       {proposal.budget_estimate && <p>{t('estimate')} · {proposal.budget_estimate}</p>}
       {proposal.note && <p className="trip-note">{proposal.note}</p>}
       <div className="proposal-actions"><VoteButtons disabled={voteDisabled} onVote={(choice) => {
