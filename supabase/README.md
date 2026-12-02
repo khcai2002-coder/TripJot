@@ -13,7 +13,7 @@ In the Supabase Auth settings, enable CAPTCHA protection for anonymous sign-ins 
 
 ## Reclaim risk
 
-Anyone with a valid invite and a member’s display name can impersonate that member by reclaiming the name. The new session gains access to the group and can change the member’s existing votes. The previous device loses access to that group. Existing proposals and votes stay attached to the same member. A recovery-code decision is pending.
+Anyone with a valid invite and a member’s display name can impersonate that member by reclaiming the name. The new session gains access to the group and can change the member’s existing votes. The previous device loses access to that group. Existing proposals and votes stay attached to the same member. The owner accepted the risk of name-based reclaim for trusted friend groups.
 
 ## Local database security tests
 
