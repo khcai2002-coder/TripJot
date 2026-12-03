@@ -1,4 +1,4 @@
--- Run against a local Supabase database after applying migrations 0001–0003.
+-- Run against a local Supabase database after applying migrations 0001–0004.
 begin;
 
 create function pg_temp.check_result(ok boolean, label text) returns void
@@ -445,6 +445,41 @@ begin
   perform pg_temp.check_result(
     (select count(*) = 1 from public.items where group_id = trip and source_proposal_id = majority),
     'the deadline read path is also idempotent');
+end;
+$$;
+
+
+set local request.jwt.claim.sub = '10000000-0000-4000-8000-000000000004';
+do $$
+declare
+  trip constant uuid := '20000000-0000-4000-8000-000000000001';
+  place uuid;
+  snap jsonb;
+  k bigint;
+begin
+  perform pg_temp.expect_error(format('select public.discussion_add(%L,%L::jsonb)',trip,
+      '{"type":"place","title":"Only latitude","lat":38.7}'), '22023', 'reject half a coordinate pair');
+  perform pg_temp.expect_error(format('select public.discussion_add(%L,%L::jsonb)',trip,
+      '{"type":"place","title":"Invalid latitude","lat":91,"lng":-9.1}'), '22023', 'reject out-of-range coordinates');
+  perform pg_temp.expect_error(format('select public.discussion_add(%L,%L::jsonb)',trip,
+      '{"type":"see","title":"Not place","lat":38.7,"lng":-9.1}'), '22023', 'non-place coordinates denied');
+  place := public.discussion_add(trip, '{"type":"place","title":"  Belém   Tower  ","lat":38.69,"lng":-9.21,"day_date":"2030-12-03","as_proposal":true,"raw":{"untrusted":true}}');
+  snap := public.discussion_read(trip);
+  select (entry->>'sort_order')::bigint into k from jsonb_array_elements(snap->'proposals') entry
+    where entry->>'id' = place::text and entry->>'place_label' = '  Belém   Tower  '
+       and (entry->>'lat')::numeric = 38.69 and (entry->>'lng')::numeric = -9.21 and not (entry ? 'raw');
+  perform pg_temp.check_result(k is not null, 'open place retains exact typed label, validated pair and no raw response');
+  perform pg_temp.check_result(public.discussion_vote(trip, place, 'adopt') = 'open', 'placing a pin does not override vote threshold');
+  perform set_config('request.jwt.claim.sub', '10000000-0000-4000-8000-000000000002', true);
+  perform pg_temp.check_result(public.discussion_vote(trip, place, 'adopt') = 'adopted', 'second member adopts place');
+  snap := public.discussion_read(trip);
+  perform pg_temp.check_result(exists (select 1 from jsonb_array_elements(snap->'items') entry
+    where entry->>'place_label' = '  Belém   Tower  ' and (entry->>'lat')::numeric = 38.69
+      and (entry->>'lng')::numeric = -9.21 and (entry->>'sort_order')::bigint = k and not (entry ? 'raw')),
+    'adopted place exposes original title and coordinates with the proposal order');
+  perform set_config('request.jwt.claim.sub', '10000000-0000-4000-8000-000000000003', true);
+  perform pg_temp.check_result(not exists (select id from public.items where source_proposal_id = place), 'RLS hides adopted pin from other groups');
+  perform pg_temp.expect_error(format('select public.discussion_read(%L)',trip), '42501', 'other groups cannot read pins through RPC');
 end;
 $$;
 

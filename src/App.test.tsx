@@ -47,7 +47,7 @@ test('demo renders the Portuguese sample offline and filters adopted items by da
   expect(screen.queryByText('葡萄牙')).not.toBeInTheDocument()
   expect(screen.getByText('7 天')).toBeVisible()
   expect(screen.getByText(zh.demoSee)).toBeVisible()
-  fireEvent.click(screen.getByRole('button', { name: /^第1天/ }))
+  fireEvent.click(within(screen.getByRole('group', { name: zh.tripDays })).getByRole('button', { name: /^第1天/ }))
   expect(screen.getByText(zh.demoStay)).toBeVisible()
   expect(screen.queryByText(zh.demoSee)).not.toBeInTheDocument()
   fireEvent.click(screen.getByRole('button', { name: zh.all }))

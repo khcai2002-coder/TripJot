@@ -6,8 +6,8 @@ const ttl = 24 * 60 * 60 * 1000
 let sequence = 0
 
 function toItem(proposal: DiscussionProposal): Phase4Item {
-  const { id, type, title, body, day_date, time, cost_estimate, currency } = proposal
-  return { id, type, title, body, day_date, time, cost_estimate, currency, meta: {} }
+  const { id, type, title, body, day_date, time, cost_estimate, currency, lat, lng, place_label, sort_order } = proposal
+  return { id, type, title, body, day_date, time, cost_estimate, currency, ...(type === 'place' ? { lat, lng, place_label: place_label ?? title, sort_order } : {}), meta: {} }
 }
 
 export function makeDemoDiscussion(language: 'zh' | 'en', now: number, start: string, baseline: Item[]): DiscussionSnapshot {
@@ -47,6 +47,16 @@ export function makeDemoDiscussion(language: 'zh' | 'en', now: number, start: st
     items: [
       ...baseline.filter(item => item.type !== 'budget').map(item => ({ ...item, time: null })),
       toItem(adopted),
+      ...([
+        ['lisbon', '里斯本', 'Lisbon', -9.140, 38.722, 0],
+        ['belem', '贝伦塔', 'Belém Tower', -9.216, 38.691, 0],
+        ['sintra', '辛特拉', 'Sintra', -9.385, 38.797, 1],
+        ['coimbra', '科英布拉', 'Coimbra', -8.428, 40.205, 2],
+        ['porto', '波尔图', 'Porto', -8.611, 41.150, 4],
+      ] as const).map(([id, zh, en, lng, lat, offset], sort_order): Phase4Item => ({
+        id: 'demo-place-' + id, type: 'place', title: tr(zh, en), place_label: tr(zh, en), lng, lat, sort_order,
+        day_date: shiftDate(start, offset), body: null, time: null, cost_estimate: null, currency: null, meta: {},
+      })),
       { id: 'demo-schedule', type: 'timeline', title: tr('抵达后一起吃晚餐', 'Meet for dinner after arrival'),
         body: null, day_date: start, time: '18:30', cost_estimate: null, currency: null, meta: {} },
     ],
@@ -85,6 +95,7 @@ export function applyDemoDiscussion(snapshot: DiscussionSnapshot, action: Discus
         id, status: 'open', type: entry.type, title: entry.title, body: entry.body ?? null,
         day_date: entry.day_date ?? null, time: entry.time ?? null,
         cost_estimate: entry.cost_estimate ?? null, currency: entry.currency ?? null, as_proposal: entry.as_proposal,
+        ...(entry.type === 'place' ? { lat: entry.lat, lng: entry.lng, place_label: entry.title, sort_order: now } : {}),
         created_by: memberId, created_at: new Date(now).toISOString(), deadline_at: new Date(now + ttl).toISOString(),
       }
       if (entry.type === 'timeline' && !entry.as_proposal) return { ...latest, items: [...latest.items, toItem(proposal)] }

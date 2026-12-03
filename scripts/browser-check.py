@@ -291,6 +291,38 @@ def check_postcard_lightbox(page, width, language, screenshots=None, fallback=Fa
     print(f"{language} {width}px: postcard overlay fits, keeps layout stable and restores focus")
 
 
+def check_map(page, width, language):
+    local = {
+        "zh": ("全程地图", "当天地图", "查看当天行程", "旅行待办", "当天时间线", "地图标记", "里斯本", "贝伦塔"),
+        "en": ("Trip map", "Day map", "View this day", "Checklist", "Timeline for this day", "Map marker", "Lisbon", "Belém Tower"),
+    }[language]
+    all_map, day_map, jump, task, timeline, label, first, second = local
+    route_map = page.get_by_role("region", name=all_map)
+    route_map.scroll_into_view_if_needed()
+    visual = route_map.locator(".route-map-visual")
+    expect(visual).to_have_attribute("data-state", "offline", timeout=12000)
+    expect(visual.locator(".route-country-shape").first).to_be_visible()
+    expect(visual.locator(".route-map-dashed")).to_be_visible()
+    expect(route_map.get_by_role("button", name=re.compile(r"^" + label))).to_have_count(4)
+    expect(page.locator(".photo-slots")).to_have_count(0)
+    marker = route_map.get_by_role("button", name=re.compile(r"^" + label + ".*" + first))
+    assert min(marker.bounding_box()["width"], marker.bounding_box()["height"]) >= 44
+    marker.press("Enter")
+    expect(route_map.get_by_role("button", name=jump)).to_be_visible()
+    route_map.get_by_role("button", name=jump).press("Enter")
+    day = page.get_by_role("region", name=day_map)
+    expect(day).to_be_visible()
+    expect(page.locator('.day-picker button').nth(1)).to_have_attribute("aria-pressed", "true")
+    expect(page.get_by_role("region", name=task)).to_have_count(0)
+    expect(day.locator(".route-map-list").get_by_role("button")).to_have_count(2)
+    expect(day.locator(".route-map-list").get_by_role("button", name=re.compile(second))).to_be_visible()
+    expect(page.get_by_role("heading", name=timeline)).to_be_visible()
+    check_layout(page, width)
+    page.locator(".day-picker button").first.click()
+    expect(route_map).to_be_visible()
+    print(f"{language} {width}px: offline map, outline, first-place All route, complete day route, marker jump and timeline passed")
+
+
 def check_discussion(page, width, language, screenshots=None):
     local = {
         "zh": ("旅行待办", "预算清单", "新增提议", "类型", "标题", "作为提议送交投票", "直接加入时间线",
@@ -389,7 +421,7 @@ def check_language(page, width, language, args):
     expect(page.locator('.day-picker [aria-pressed="true"]')).to_have_text(copy["all"])
     expect(page.get_by_text(copy["sample"], exact=True)).to_be_visible()
     expect(page.get_by_text(copy["stop"])).to_be_visible()
-    page.get_by_role("button", name=copy["day"], exact=False).first.click()
+    page.locator(".day-picker button").nth(1).click()
     expect(page.get_by_text(copy["stop"])).to_have_count(0)
     page.get_by_role("button", name=copy["all"], exact=True).click()
     expect(page.get_by_text(copy["stop"])).to_be_visible()
@@ -401,6 +433,7 @@ def check_language(page, width, language, args):
         check_layout(page, width)
     nav.get_by_role("button", name=copy["tabs"][0]).click()
     expect(page.get_by_text(copy["stop"])).to_be_visible()
+    check_map(page, width, language)
     check_discussion(page, width, language, args.screenshots)
     if args.screenshots:
         if width in (360, 768, 1280):
@@ -700,6 +733,7 @@ def main():
         for width, height in [(320, 720), (345, 780), (360, 800), (768, 900), (1280, 900)]:
             page = browser.new_page(viewport={"width": width, "height": height}, locale="en-US", has_touch=width < 400,
                                     reduced_motion="reduce" if width == 360 else "no-preference")
+            page.route("https://tiles.openfreemap.org/**", lambda route: route.abort())
             errors = []
             calls = []
             page.on("pageerror", lambda error: errors.append(str(error)))
@@ -708,7 +742,7 @@ def main():
             page.get_by_role("button", name=COPY["zh"]["toggle"]).click()
             check_language(page, width, "en", args)
             assert not errors, errors
-            assert not calls, calls
+            assert all("country-outlines" in url or "tiles.openfreemap.org" in url for url in calls), calls
             page.close()
             if args.check_country:
                 for language in COPY:

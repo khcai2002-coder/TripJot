@@ -16,8 +16,12 @@ export type ProposalEntry = {
   cost_estimate?: number | null
   currency?: string | null
   as_proposal: boolean
+  lat?: number | null
+  lng?: number | null
+  place_label?: string | null
+  sort_order?: number | null
 }
-export type DiscussionProposal = Omit<Required<ProposalEntry>, 'as_proposal'> & {
+export type DiscussionProposal = Omit<Required<ProposalEntry>, 'as_proposal' | 'lat' | 'lng' | 'place_label' | 'sort_order'> & Pick<ProposalEntry, 'lat' | 'lng' | 'place_label' | 'sort_order'> & {
   id: string; created_by: string; created_at: string; deadline_at: string; status: ProposalStatus; as_proposal: boolean
 }
 export type DiscussionVote = { proposal_id: string; member_id: string; choice: DiscussionVoteChoice }
@@ -25,7 +29,7 @@ export type DiscussionComment = { id: string; proposal_id: string; member_id: st
 export type ChecklistItem = { id: string; text: string; created_by: string; ticked_by: string | null; ticked_at: string | null }
 export type BudgetEntry = { title: string; category: BudgetKind; amount: number; currency: string }
 export type BudgetItem = BudgetEntry & { id: string }
-export type Phase4Item = Omit<Item, 'type'> & { type: ProposalType | 'budget'; time: string | null }
+export type Phase4Item = Omit<Item, 'type'> & { type: ProposalType | 'budget'; time: string | null } & Pick<ProposalEntry, 'lat' | 'lng' | 'place_label' | 'sort_order'>
 export type DiscussionData = {
   proposals: DiscussionProposal[]; votes: DiscussionVote[]; comments: DiscussionComment[]
   checklist: ChecklistItem[]; budget: BudgetItem[]; items: Phase4Item[]
