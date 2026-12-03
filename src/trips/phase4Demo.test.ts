@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest'
 import { applyDemoDiscussion, evaluateDemoDiscussion, makeDemoDiscussion } from './phase4Demo'
 import type { DiscussionSnapshot } from './phase4'
+import { isTimelineItem } from './phase4'
 
 const time = Date.UTC(2026, 11, 3, 12)
 const first = 'demo-ming'
@@ -38,4 +39,22 @@ test('offline demo timelining is direct unless explicitly proposed', () => {
   const voted = applyDemoDiscussion(direct, { kind: 'add', entry: { ...entry, title: 'Museum', as_proposal: true } }, time)
   expect(voted.items.some(i => i.title === 'Museum')).toBe(false)
   expect(voted.proposals.find(i => i.title === 'Museum')?.status).toBe('open')
+})
+
+test('a unified arrangement keeps its time and original place when adopted and joins the same timeline as a direct entry', () => {
+  const entry = {
+    title: 'Coffee followed by a walk', type: 'place' as const, day_date: '2026-12-15', time: '10:20',
+    location_name: '  Lisbon  ', lat: 38.72, lng: -9.14, simple_proposal: true, arrangement: true,
+  }
+  const direct = applyDemoDiscussion(seed(), { kind: 'add', entry: { ...entry, as_proposal: false } }, time, 'direct')
+  expect(direct.proposals.find(p => p.id === 'direct')).toBeUndefined()
+  expect(direct.items.find(i => i.id === 'direct')).toMatchObject(entry)
+  let voted = applyDemoDiscussion(direct, { kind: 'add', entry: { ...entry, as_proposal: true } }, time, 'voted')
+  voted = vote(vote(voted, 'voted', first, 'adopt'), 'voted', 'demo-jia', 'adopt')
+  expect(voted.items.filter(i => i.id === 'voted')).toHaveLength(0)
+  voted = vote(voted, 'voted', 'demo-wei', 'adopt')
+  expect(evaluateDemoDiscussion(voted, time).items.filter(i => i.id === 'voted')).toEqual([expect.objectContaining(entry)])
+  const timeline = voted.items.filter(isTimelineItem)
+  expect(timeline.map(i => i.id)).toEqual(expect.arrayContaining(['direct', 'voted', 'demo-schedule']))
+  expect(timeline.some(i => i.id === 'demo-place-lisbon')).toBe(false)
 })

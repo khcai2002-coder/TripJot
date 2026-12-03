@@ -6,6 +6,7 @@ import './direct-trip-lists.css'
 type Props = {
   snapshot: DiscussionSnapshot
   perform: (action: DiscussionAction) => Promise<boolean>
+  manage?: boolean
 }
 
 type BudgetCategory = DiscussionSnapshot['budget'][number]['category']
@@ -14,9 +15,10 @@ type Copy = typeof dictionary.en | typeof dictionary.zh
 const dictionary = {
   zh: {
     checklist: '旅行待办', addTask: '添加待办', task: '待办事项', noTasks: '还没有待办事项。',
-    tick: '勾选', untick: '取消勾选', tickedBy: '已勾选：', unknown: '成员',
+    tick: '勾选', untick: '取消勾选', tickedBy: '已勾选：', pendingMigration: '群组尚未升级多人勾选。', unknown: '成员',
     budget: '预算清单', addBudget: '添加预算', noBudget: '还没有预算项目。',
     entry: '项目名称', category: '类别', amount: '金额', currency: '货币代码',
+    arrangement: '来自行程安排', missingCurrency: '未填写货币，不计入合计',
     total: '合计', noTotal: '—', estimates: '仅供估算，不作分账。',
     notes: '已采纳的预算备注', notesInfo: '备注不计入直接预算合计。',
     save: '保存', cancel: '取消', edit: '编辑', remove: '删除',
@@ -27,9 +29,10 @@ const dictionary = {
   },
   en: {
     checklist: 'Checklist', addTask: 'Add checklist item', task: 'Checklist item', noTasks: 'No checklist items yet.',
-    tick: 'Tick', untick: 'Untick', tickedBy: 'Ticked by ', unknown: 'Member',
+    tick: 'Tick', untick: 'Untick', tickedBy: 'Ticked by ', pendingMigration: 'This group has not enabled member-by-member checks yet.', unknown: 'Member',
     budget: 'Estimated budget', addBudget: 'Add budget entry', noBudget: 'No budget entries yet.',
     entry: 'Entry name', category: 'Category', amount: 'Amount', currency: 'Currency code',
+    arrangement: 'From trip arrangement', missingCurrency: 'No currency set; not included in totals',
     total: 'Total', noTotal: '—', estimates: 'Estimates only. No expense splitting.',
     notes: 'Adopted budget notes', notesInfo: 'Notes are not included in the direct budget total.',
     save: 'Save', cancel: 'Cancel', edit: 'Edit', remove: 'Delete',
@@ -98,7 +101,7 @@ function FormActions({ copy, busy, cancel }: { copy: Copy; busy: boolean; cancel
   </div>
 }
 
-function Checklist({ snapshot, perform, copy }: Props & { copy: Copy }) {
+function Checklist({ snapshot, perform, copy, manage = false }: Props & { copy: Copy }) {
   const heading = useId()
   const { busy, error, setError, run } = useMutation(perform, copy.failed)
   const [editor, setEditor] = useState<{ id?: string; text: string } | null>(null)
@@ -115,9 +118,9 @@ function Checklist({ snapshot, perform, copy }: Props & { copy: Copy }) {
   return <section className="direct-trip-card trip-checklist" aria-labelledby={heading}>
     <header className="direct-trip-heading">
       <h2 id={heading}>{copy.checklist}</h2>
-      {!editor && <button type="button" disabled={busy} onClick={() => open({ text: '' })}>{copy.addTask}</button>}
+      {manage && !editor && <button type="button" disabled={busy} onClick={() => open({ text: '' })}>{copy.addTask}</button>}
     </header>
-    {editor && <form className="direct-trip-form" onSubmit={event => void save(event)}>
+    {manage && editor && <form className="direct-trip-form" onSubmit={event => void save(event)}>
       <label>{copy.task}<input required maxLength={200} value={editor.text} disabled={busy} autoFocus
         onChange={event => setEditor({ ...editor, text: event.target.value })} /></label>
       <FormActions copy={copy} busy={busy} cancel={() => open(null)} />
@@ -126,36 +129,56 @@ function Checklist({ snapshot, perform, copy }: Props & { copy: Copy }) {
     {!snapshot.checklist.length && <p className="direct-trip-muted">{copy.noTasks}</p>}
     <ul className="direct-trip-rows">
       {snapshot.checklist.map(row => {
-        const ticker = row.ticked_by && (snapshot.members.find(member => member.id === row.ticked_by)?.display_name || copy.unknown)
-        const canToggle = !row.ticked_by || row.ticked_by === snapshot.memberId
-        const label = !row.ticked_by ? copy.tick : canToggle ? copy.untick : copy.tickedBy + ticker
-        return <li key={row.id} className="direct-trip-row direct-trip-task">
-          <button type="button" className="direct-trip-tick" aria-pressed={!!row.ticked_by}
-            aria-label={label + ': ' + row.text} disabled={busy || !canToggle} onClick={() => {
-              if (canToggle) void run({ kind: 'tickChecklist', id: row.id, ticked: !row.ticked_by })
+        const tickers = row.ticked_members ?? (row.ticked_by ? [row.ticked_by] : [])
+        const mine = tickers.includes(snapshot.memberId)
+        const legacyLocked = row.ticked_members === undefined && !mine && tickers.length > 0
+        const avatars = tickers.filter(id => id !== snapshot.memberId).map(id => ({
+          id, name: snapshot.members.find(member => member.id === id)?.display_name || copy.unknown,
+        }))
+        return <li key={row.id} className={'direct-trip-row direct-trip-task ' + (manage ? 'direct-trip-task-manage' : 'direct-trip-task-personal')}>
+          {!manage && <button type="button" className="direct-trip-tick" aria-pressed={mine}
+            aria-label={(mine ? copy.untick : copy.tick) + ': ' + row.text} disabled={busy || legacyLocked}
+            title={legacyLocked ? copy.pendingMigration : undefined} onClick={() => {
+              void run({ kind: 'tickChecklist', id: row.id, ticked: !mine })
             }}>
-            {ticker
-              ? <span className="direct-trip-ticked" aria-hidden="true">{Array.from(ticker.trim())[0]?.toLocaleUpperCase() || '?'}</span>
+            {mine ? <span className="direct-trip-ticked" aria-hidden="true">✓</span>
               : <span className="direct-trip-unticked" aria-hidden="true"><span /></span>}
-          </button>
-          <span className="direct-trip-row-name">{row.text}</span>
-          <RowActions name={row.text} copy={copy} busy={busy} edit={() => open({ id: row.id, text: row.text })}
-            remove={() => { void run({ kind: 'removeChecklist', id: row.id }) }} />
+          </button>}
+          <div className="direct-trip-task-label">
+            <span className="direct-trip-row-name">{row.text}</span>
+            {!!avatars.length && <span className="direct-trip-members">
+              {avatars.map(({ id, name }) => <span key={id} className="direct-trip-member" role="img"
+                title={copy.tickedBy + name} aria-label={copy.tickedBy + name}>
+                {Array.from(name.trim())[0]?.toLocaleUpperCase() || '?'}
+              </span>)}
+            </span>}
+          </div>
+          {manage && <RowActions name={row.text} copy={copy} busy={busy} edit={() => open({ id: row.id, text: row.text })}
+            remove={() => { void run({ kind: 'removeChecklist', id: row.id }) }} />}
         </li>
       })}
     </ul>
   </section>
 }
 
-function Budget({ snapshot, perform, copy, language }: Props & { copy: Copy; language: 'zh' | 'en' }) {
+function Budget({ snapshot, perform, copy, language, manage = false }: Props & { copy: Copy; language: 'zh' | 'en' }) {
   const heading = useId()
   const { busy, error, setError, run } = useMutation(perform, copy.failed)
   const [editor, setEditor] = useState<{ id?: string; title: string; category: BudgetCategory; amount: string; currency: string } | null>(null)
   const open = (next: typeof editor) => { setError(''); setEditor(next) }
 
+  // The itinerary snapshot contains only accepted items. Derive estimates
+  // from it so direct and voted arrangements share the same budget behavior
+  // without adding another database row or showing pending/rejected proposals.
+  const arrangements = snapshot.items.flatMap(item =>
+    item.arrangement === true && item.cost_estimate != null
+      ? [{ id: item.id, title: item.title, amount: Number(item.cost_estimate), currency: item.currency }]
+      : [])
   const totals = new Map<string, number>()
-  for (const row of snapshot.budget) {
-    totals.set(row.currency, (totals.get(row.currency) ?? 0) + Math.round(Number(row.amount) * 100))
+  for (const row of [...snapshot.budget, ...arrangements]) {
+    if (row.currency) {
+      totals.set(row.currency, (totals.get(row.currency) ?? 0) + Math.round(Number(row.amount) * 100))
+    }
   }
   const notes = snapshot.items.filter(item => item.type === 'budget_note')
 
@@ -179,11 +202,11 @@ function Budget({ snapshot, perform, copy, language }: Props & { copy: Copy; lan
   return <section className="direct-trip-card trip-budget" aria-labelledby={heading}>
     <header className="direct-trip-heading">
       <h2 id={heading}>{copy.budget}</h2>
-      {!editor && <button type="button" disabled={busy}
+      {manage && !editor && <button type="button" disabled={busy}
         onClick={() => open({ title: '', category: 'other', amount: '', currency: snapshot.budget[0]?.currency ?? '' })}>{copy.addBudget}</button>}
     </header>
     <p className="direct-trip-muted">{copy.estimates}</p>
-    {editor && <form className="direct-trip-form direct-trip-budget-form" onSubmit={event => void save(event)}>
+    {manage && editor && <form className="direct-trip-form direct-trip-budget-form" onSubmit={event => void save(event)}>
       <label className="direct-trip-full">{copy.entry}
         <input required maxLength={100} value={editor.title} disabled={busy} autoFocus
           onChange={event => setEditor({ ...editor, title: event.target.value })} />
@@ -205,16 +228,25 @@ function Budget({ snapshot, perform, copy, language }: Props & { copy: Copy; lan
       <FormActions copy={copy} busy={busy} cancel={() => open(null)} />
     </form>}
     {error && <p className="direct-trip-error" role="alert">{error}</p>}
-    {!snapshot.budget.length && <p className="direct-trip-muted">{copy.noBudget}</p>}
+    {!snapshot.budget.length && !arrangements.length && <p className="direct-trip-muted">{copy.noBudget}</p>}
     <ul className="direct-trip-rows">
-      {snapshot.budget.map(row => <li key={row.id} className="direct-trip-row">
+      {snapshot.budget.map(row => <li key={'manual-' + row.id} className={manage ? "direct-trip-row" : "direct-trip-row direct-trip-budget-result"}>
         <div className="direct-trip-row-name">
           <strong>{row.title}</strong>
           <span className="direct-trip-subtitle">{copy.categories[row.category]} · {presentAmount(Number(row.amount), row.currency, language)}</span>
         </div>
-        <RowActions name={row.title} copy={copy} busy={busy}
+        {manage && <RowActions name={row.title} copy={copy} busy={busy}
           edit={() => open({ id: row.id, title: row.title, category: row.category, amount: String(row.amount), currency: row.currency })}
-          remove={() => { void run({ kind: 'removeBudget', id: row.id }) }} />
+          remove={() => { void run({ kind: 'removeBudget', id: row.id }) }} />}
+      </li>)}
+      {arrangements.map(row => <li key={'arrangement-' + row.id}
+        className="direct-trip-row direct-trip-budget-result direct-trip-arrangement-estimate">
+        <div className="direct-trip-row-name">
+          <strong>{row.title}</strong>
+          <span className="direct-trip-subtitle">{copy.arrangement} · {row.currency
+            ? presentAmount(row.amount, row.currency, language)
+            : <>{new Intl.NumberFormat(language, { maximumFractionDigits: 2 }).format(row.amount)} · {copy.missingCurrency}</>}</span>
+        </div>
       </li>)}
     </ul>
     <div className="direct-trip-total" role="status" aria-label={copy.total}>

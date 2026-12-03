@@ -16,13 +16,13 @@ export function validCoordinates(lng: unknown, lat: unknown): [number, number] |
 }
 
 export function mapPlaces(items: readonly Phase4Item[], days: readonly MapDay[], selected: string): RoutePlace[] {
-  const sorted = items.filter(item => item.type === 'place').slice().sort((a, b) =>
+  const sorted = items.filter(item => item.type === 'place' && (!item.simple_proposal || validCoordinates(item.lng, item.lat))).slice().sort((a, b) =>
     (a.sort_order ?? Number.MAX_SAFE_INTEGER) - (b.sort_order ?? Number.MAX_SAFE_INTEGER) || a.id.localeCompare(b.id))
   return days.filter(day => !selected || selected === day.date).flatMap(day => {
     const dated = sorted.filter(item => item.day_date === day.date)
     const places = (selected ? dated : dated.slice(0, 1)).flatMap(item => {
       const coordinates = validCoordinates(item.lng, item.lat)
-      return coordinates ? [{ id: item.id, date: day.date, label: item.place_label ?? item.title, coordinates }] : []
+      return coordinates ? [{ id: item.id, date: day.date, label: item.location_name ?? item.place_label ?? item.title, coordinates }] : []
     })
     return places.map((place, index) =>
       ({ ...place, number: selected ? index + 1 : day.day }))

@@ -1,4 +1,4 @@
--- Run against a local Supabase database after applying migrations 0001–0005.
+-- Run against a local Supabase database after applying migrations 0001–0007.
 begin;
 
 create function pg_temp.check_result(ok boolean, label text) returns void
@@ -353,10 +353,27 @@ begin
       'another member can edit direct budget item');
   perform set_config('request.jwt.claim.sub', proposer_user, true);
   perform public.checklist_tick(trip, task, true);
+  perform public.checklist_tick(trip, task, true);
+  snapshot := public.discussion_read(trip);
   perform pg_temp.check_result(
-    (select ticked_by = second_member from public.checklist_items where id = task), 'stale tick cannot steal the original ticker');
+    exists (select 1 from jsonb_array_elements(snapshot->'checklist') entry where entry->>'id' = task::text
+      and jsonb_array_length(entry->'ticked_members') = 2
+      and (entry->'ticked_members') @> jsonb_build_array(first_member, second_member)),
+    'both members are recorded and a repeated tick is idempotent');
+  perform public.checklist_tick(trip, task, false);
+  perform pg_temp.check_result(
+    (select count(*) = 1 and bool_and(member_id = second_member) from public.checklist_member_ticks where item_id = task),
+    'first member unticks only their own row, preserving the second member');
   perform pg_temp.expect_error(format(
-      'select public.checklist_tick(%L,%L,false)',trip,task), '42501', 'only ticker can untick');
+      'select public.checklist_tick(%L,%L,false)',trip,task), '42501', 'a member cannot untick someone else');
+  perform pg_temp.expect_error(format(
+      'delete from public.checklist_member_ticks where item_id = %L',task), '42501', 'raw tick deletes denied');
+  perform set_config('request.jwt.claim.sub', outside_user, true);
+  perform pg_temp.check_result(not exists (select 1 from public.checklist_member_ticks where item_id = task), 'outside member cannot read personal check rows');
+  perform pg_temp.expect_error(format(
+      'insert into public.checklist_member_ticks (group_id,item_id,member_id) values (%L,%L,%L)',
+      trip, task, first_member), '42501', 'outside member cannot forge a tick');
+  perform set_config('request.jwt.claim.sub', proposer_user, true);
   perform public.discussion_remove_comment(trip, note);
   perform pg_temp.check_result(not exists (select 1 from public.comments where id = note), 'comment author can delete their own');
   perform set_config('request.jwt.claim.sub', second_user, true);
@@ -364,9 +381,11 @@ begin
   snapshot := public.discussion_read(trip);
   perform pg_temp.check_result(
       exists (select 1 from jsonb_array_elements(snapshot->'checklist') entry where entry->>'id' = task::text
-        and entry->>'ticked_by' is null and entry->>'ticked_at' is null),
+        and entry->>'ticked_by' is null and entry->>'ticked_at' is null and entry->'ticked_members' = '[]'::jsonb),
       'ticker can untick and both ticker fields clear');
+  perform public.checklist_tick(trip, task, true);
   perform public.checklist_remove(trip, task);
+  perform pg_temp.check_result(not exists (select 1 from public.checklist_member_ticks where item_id = task), 'removing checklist entry cascades ticks');
   perform public.budget_remove(trip, spend);
   snapshot := public.discussion_read(trip);
   perform pg_temp.check_result(
@@ -480,6 +499,92 @@ begin
   perform set_config('request.jwt.claim.sub', '10000000-0000-4000-8000-000000000003', true);
   perform pg_temp.check_result(not exists (select id from public.items where source_proposal_id = place), 'RLS hides adopted pin from other groups');
   perform pg_temp.expect_error(format('select public.discussion_read(%L)',trip), '42501', 'other groups cannot read pins through RPC');
+end;
+$$;
+
+set local request.jwt.claim.sub = 'a4000000-0000-4000-8000-000000000001';
+do $$
+declare
+  trip constant uuid := 'b4000000-0000-4000-8000-000000000001';
+  basic uuid;
+  located uuid;
+  snapshot jsonb;
+begin
+  perform pg_temp.expect_error(format('select public.discussion_add(%L,%L::jsonb)', trip,
+    '{"type":"place","title":"No day","simple_proposal":true}'), '22023', 'simple proposal day is required');
+  perform pg_temp.expect_error(format('select public.discussion_add(%L,%L::jsonb)', trip,
+    '{"type":"place","title":"Wrong day","simple_proposal":true,"day_date":"2030-03-05"}'), '22023', 'simple proposal day must be inside the trip');
+  perform pg_temp.expect_error(format('select public.discussion_add(%L,%L::jsonb)', trip,
+    '{"type":"place","title":"   ","simple_proposal":true,"day_date":"2030-03-03"}'), '22023', 'simple proposal title is required');
+  basic := public.discussion_add(trip, '{"type":"place","title":"Walk after lunch","simple_proposal":true,"day_date":"2030-03-02"}');
+  located := public.discussion_add(trip,
+    '{"type":"place","title":"Group meetup","simple_proposal":true,"day_date":"2030-03-03","location_name":"  Belém   Tower  ","lat":38.691,"lng":-9.216,"cost_estimate":12.5,"raw":{"not":"stored"}}');
+  snapshot := public.discussion_read(trip);
+  perform pg_temp.check_result(exists (select 1 from jsonb_array_elements(snapshot->'proposals') entry
+    where entry->>'id'=basic::text and entry->>'title'='Walk after lunch' and entry->>'day_date'='2030-03-02'
+      and entry->>'location_name' is null and entry->>'body' is null and entry->>'cost_estimate' is null and entry->>'currency' is null),
+    'date and title alone are enough');
+  perform pg_temp.check_result(exists (select 1 from jsonb_array_elements(snapshot->'proposals') entry
+    where entry->>'id'=located::text and entry->>'title'='Group meetup' and entry->>'location_name'='  Belém   Tower  '
+      and (entry->>'cost_estimate')::numeric=12.5 and entry->>'currency' is null and not (entry ? 'raw')),
+    'location is verbatim and estimate needs no currency');
+  perform public.discussion_vote(trip, located, 'adopt');
+  perform set_config('request.jwt.claim.sub','a4000000-0000-4000-8000-000000000002',true);
+  perform public.discussion_vote(trip, located, 'adopt');
+  perform set_config('request.jwt.claim.sub','a4000000-0000-4000-8000-000000000003',true);
+  perform pg_temp.check_result(public.discussion_vote(trip, located, 'adopt')='adopted', 'simple proposals still require the existing majority');
+  snapshot := public.discussion_read(trip);
+  perform pg_temp.check_result(exists (select 1 from jsonb_array_elements(snapshot->'items') entry
+    where entry->>'title'='Group meetup' and entry->>'location_name'='  Belém   Tower  '
+      and (entry->>'simple_proposal')::boolean and (entry->>'lat')::numeric=38.691 and (entry->>'lng')::numeric=-9.216),
+    'adopted proposal keeps its title, location and map coordinates separate');
+end;
+$$;
+
+-- Unified arrangements use the same data for a direct entry and an adopted vote.
+set local request.jwt.claim.sub = 'a4000000-0000-4000-8000-000000000001';
+do $$
+declare
+  trip constant uuid := 'b4000000-0000-4000-8000-000000000001';
+  direct_id uuid;
+  minimal_id uuid;
+  vote_id uuid;
+  snap jsonb;
+  direct_entry constant jsonb := '{"type":"place","title":"Lunch","day_date":"2030-03-01","time":"12:30","simple_proposal":true,"arrangement":true,"location_name":"  Local cafe  ","lat":38.7,"lng":-9.1,"currency":"EUR","as_proposal":false}';
+begin
+  perform pg_temp.expect_error(format('select public.discussion_add(%L,%L::jsonb)', trip,
+    direct_entry - 'day_date'), '22023', 'direct arrangement requires a trip day');
+  direct_id := public.discussion_add(trip, direct_entry);
+  minimal_id := public.discussion_add(trip, '{"type":"place","title":"Free time","day_date":"2030-03-01","simple_proposal":true,"arrangement":true}');
+  vote_id := public.discussion_add(trip, direct_entry || '{"title":"Group lunch","as_proposal":true}');
+  snap := public.discussion_read(trip);
+  perform pg_temp.check_result(exists (select 1 from jsonb_array_elements(snap->'items') e
+      where e->>'id' = direct_id::text and e->>'arrangement' = 'true' and e->>'time' = '12:30:00'
+        and e->>'location_name' = '  Local cafe  ' and e->>'lat' = '38.7' and e->>'currency' = 'EUR')
+    and not exists (select 1 from jsonb_array_elements(snap->'proposals') e where e->>'title' = 'Lunch'),
+    'direct arrangement keeps time, label, coordinates and never enters voting');
+  perform pg_temp.check_result(exists (select 1 from jsonb_array_elements(snap->'items') e
+    where e->>'id' = minimal_id::text and e->>'time' is null and e->>'location_name' is null),
+    'a direct arrangement also accepts only the date and title');
+  perform pg_temp.check_result(not exists (select 1 from public.items where source_proposal_id = vote_id)
+    and exists (select 1 from jsonb_array_elements(snap->'proposals') e where e->>'id' = vote_id::text
+      and e->>'time' = '12:30:00' and e->>'arrangement' = 'true'), 'voted arrangement stays out of the itinerary until adopted');
+  perform public.discussion_vote(trip, vote_id, 'adopt');
+  perform set_config('request.jwt.claim.sub','a4000000-0000-4000-8000-000000000002',true);
+  perform public.discussion_vote(trip, vote_id, 'adopt');
+  perform set_config('request.jwt.claim.sub','a4000000-0000-4000-8000-000000000003',true);
+  perform pg_temp.check_result(public.discussion_vote(trip, vote_id, 'adopt')='adopted', 'unified arrangement uses the existing vote threshold');
+  perform public.discussion_read(trip);
+  snap := public.discussion_read(trip);
+  perform pg_temp.check_result((select count(*) from jsonb_array_elements(snap->'items') e
+    where e->>'title' = 'Group lunch' and e->>'arrangement' = 'true' and e->>'time' = '12:30:00'
+      and e->>'location_name' = '  Local cafe  ' and e->>'lat' = '38.7') = 1,
+    'adopted arrangement appears once and keeps time, location and coordinates');
+  perform set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000003',true);
+  perform pg_temp.expect_error(format('select public.discussion_add(%L,%L::jsonb)', trip, direct_entry),
+    '42501', 'nonmember cannot add a direct arrangement');
+  perform pg_temp.check_result(not exists (select 1 from public.items where id = direct_id),
+    'nonmember cannot read a direct arrangement');
 end;
 $$;
 

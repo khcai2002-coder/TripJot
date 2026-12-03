@@ -25,6 +25,15 @@ test('All takes first ordered mapped place per trip day and Day includes all its
   expect(mapPlaces([...input, missingFirst], days, days[0].date).map(row => row.id)).toEqual(['first', 'second'])
 })
 
+test('unlocated ordinary proposals do not hide a mapped place; pins show the separate name', () => {
+  const days = [{ date: '2026-12-15', day: 1 }]
+  const input = [
+    { ...item('without-pin', days[0].date, 1), lat: null, lng: null, simple_proposal: true },
+    { ...item('meet', days[0].date, 2, 'Meet for lunch'), location_name: '  Lisbon  ', simple_proposal: true },
+  ]
+  expect(mapPlaces(input, days, '')).toEqual([{ id: 'meet', date: days[0].date, label: '  Lisbon  ', number: 1, coordinates: [-9.1, 38.7] }])
+})
+
 test('accessible text place opens selected day card and keyboard button jumps', () => {
   const places: RoutePlace[] = [{ id: 's', date: '2026-12-16', number: 2, label: 'Sintra', coordinates: [-9.39, 38.79] }]
   const picked: string[] = []

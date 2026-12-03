@@ -1,3 +1,4 @@
+import { shiftDate } from '../dates'
 import { useEffect, useId, useRef, useState, type ChangeEvent, type KeyboardEvent } from 'react'
 import { Icon } from '../../components/Icon'
 import { useT } from '../../i18n/Language'
@@ -25,7 +26,7 @@ type Props = {
 
 const labels = {
   zh: {
-    gallery: '旅行相册', close: '关闭相册', empty: '当天还没有照片。', openPhoto: '查看照片',
+    gallery: '旅行相册', openDayGallery: '打开当天相册', close: '关闭相册', empty: '当天还没有照片。', openPhoto: '查看照片',
     photo: '照片', library: '从相册选择照片', camera: '拍照上传', libraryInput: '相册文件输入',
     cameraInput: '相机文件输入', uploadDay: '上传到哪一天', back: '返回照片列表', prev: '上一张',
     next: '下一张', delete: '删除照片', download: '下载照片', cancel: '取消',
@@ -40,7 +41,7 @@ const labels = {
     partial: (done: number, total: number) => '已上传 ' + done + ' / ' + total + ' 张。',
   },
   en: {
-    gallery: 'Trip photo gallery', close: 'Close photo gallery', empty: 'No photos for this day yet.', openPhoto: 'Open photo',
+    gallery: 'Trip photo gallery', openDayGallery: 'Open day gallery', close: 'Close photo gallery', empty: 'No photos for this day yet.', openPhoto: 'Open photo',
     photo: 'Photo', library: 'Choose photo files', camera: 'Take a photo', libraryInput: 'Photo library file input',
     cameraInput: 'Camera file input', uploadDay: 'Upload to day', back: 'Back to photo grid', prev: 'Previous photo',
     next: 'Next photo', delete: 'Delete photo', download: 'Download photo', cancel: 'Cancel',
@@ -56,7 +57,8 @@ const labels = {
   },
 }
 type Copy = (typeof labels)[keyof typeof labels]
-const slots = ['dreamPhoto', 'stayPhoto', 'viewPhoto'] as const
+const slots = [0, 1, 2] as const
+const frameInterval = 6_000
 const stateKey = '__tripmatePhotoGallery'
 const gapProperty = '--trip-photo-scrollbar-gap'
 const acceptedFormats = 'image/*,.heic,.heif'
@@ -71,9 +73,39 @@ function hash(value: string) {
   return (result ^ (result >>> 16)) >>> 0
 }
 
-export function selectPhotoFrames(photos: readonly PhotoView[], visitSeed: string) {
-  return [...photos].sort((a, b) => hash(visitSeed + ':' + a.id) - hash(visitSeed + ':' + b.id)
-    || a.id.localeCompare(b.id)).slice(0, slots.length)
+export function selectPhotoFrames(photos: readonly PhotoView[], visitSeed: string, offset = 0) {
+  const ordered = photos
+    .map(photo => ({ photo, rank: hash(visitSeed + ':' + photo.id) }))
+    .sort((a, b) => a.rank - b.rank || a.photo.id.localeCompare(b.photo.id))
+  return slots.slice(0, ordered.length).map(index => ordered[(index + offset) % ordered.length].photo)
+}
+
+function usePhotoRotation(visit: string, imageCount: number, galleryOpen: boolean) {
+  const [position, setPosition] = useState({ visit: '', offset: 0 })
+  useEffect(() => {
+    if (galleryOpen || imageCount < 2) return
+    const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)')
+    let interval: number | undefined
+    const updateTimer = () => {
+      window.clearInterval(interval)
+      if (document.visibilityState === 'hidden' || reducedMotion?.matches) return
+      interval = window.setInterval(() => {
+        setPosition(previous => ({
+          visit,
+          offset: ((previous.visit === visit ? previous.offset : 0) + 1) % imageCount,
+        }))
+      }, frameInterval)
+    }
+    updateTimer()
+    document.addEventListener('visibilitychange', updateTimer)
+    reducedMotion?.addEventListener('change', updateTimer)
+    return () => {
+      window.clearInterval(interval)
+      document.removeEventListener('visibilitychange', updateTimer)
+      reducedMotion?.removeEventListener('change', updateTimer)
+    }
+  }, [visit, imageCount, galleryOpen])
+  return position.visit === visit ? position.offset : 0
 }
 
 const postcard = countryImage('PT')
@@ -97,8 +129,24 @@ function sampleArtwork(index: number) {
   return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(artwork)
 }
 
-function demoPhotos(dayDate: string): PhotoView[] {
-  return [...(postcard ? [postcard] : []), ...palettes.map((_, i) => sampleArtwork(i))]
+function coastalArtwork(index: number) {
+  const subject = [
+    '<path d="M112 187h45l10-83 32 0 7 83h60l40 13 31 40H61Z" fill="#e9c786"/><path d="M182 184h24l-5-91h-15z" fill="#fff1cf"/><path d="m182 93 12-14 12 14z" fill="#d96048"/><path d="M192 110h6m-8 33h10" stroke="#543d34" stroke-width="3"/>',
+    '<path d="m116 215 31-48 13 13 31-53 36 56 24 4 27 37Z" fill="#bf976b"/><path d="m156 186 33-46 26 43m27 11 13-2 12 10" fill="none" stroke="#f4d6a1" stroke-width="5"/>',
+    '<path d="M99 205h184v-20h-29v-21h-27v-18h-25v35h-35v-20h-37v20H99z" fill="#f7cf87"/><path d="m97 181 19-17 17 17m-6-20 20-16 21 16m-5 19 22-19 22 19m-9-35 16-15 14 15m-6 20 17-15 18 15m-9 18 17-13 19 13" fill="#ce694b" stroke="#965e44" stroke-width="2"/><path d="M115 186v8m30-26v10m34 6v8m35-39v12m24 7v10m26 6v9" stroke="#588b9a" stroke-width="4"/>',
+  ][index]
+  return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 250"><rect width="360" height="250" fill="#9fd7ed"/>'
+    + '<path d="M0 126q105-10 190 3l170-9v130H0Z" fill="#5ea8c5"/><circle cx="70" cy="62" r="25" fill="#ffe2a1"/>'
+    + '<path d="M18 99q22-12 35-5 4-11 19-8 8 1 11 8m145-25q17-10 29-4 6-11 20-8 8 2 13 8" fill="none" stroke="#fff7de" stroke-width="5" stroke-linecap="round"/>'
+    + '<path d="M0 231q52-12 103-2t106-1 151-7v29H0Z" fill="#72c3d6"/>'
+    + subject + '<path d="M12 210q13-4 28 0m253-6q15-4 32-1m-6 25q12-5 26-2M49 235q15-4 28 0" fill="none" stroke="#d1f1e8" stroke-width="3" stroke-linecap="round"/></svg>')
+}
+
+function demoPhotos(dayDate: string, start: string): PhotoView[] {
+  const sources = dayDate === shiftDate(start, 2) ? [0,1,2].map(coastalArtwork)
+    : [...(postcard ? [postcard] : []), ...palettes.map((_, i) => sampleArtwork(i))]
+  return sources
     .map((url, i) => ({
       id: 'photo-demo-' + i, group_id: 'demo', day_date: dayDate, uploader_member_id: 'photo-demo-member',
       storage_path: 'demo/sample-' + i + (url.startsWith('data:image/svg+xml') ? '.svg' : '.webp'), width: 640, height: 480, created_at: dayDate + 'T12:00:00Z', url,
@@ -149,8 +197,11 @@ export function PhotoGallery({ dayDate, start, end, photos, members, memberId, c
   const [success, setSuccess] = useState<string | null>(null)
 
   const dayPhotos = photos.filter(photo => photo.day_date === dayDate)
-  const displayed = demo && !dayPhotos.length ? demoPhotos(dayDate) : dayPhotos
-  const frames = selectPhotoFrames(displayed.filter(photo => photo.url), visitSeed + ':' + dayDate)
+  const displayed = demo && !dayPhotos.length ? demoPhotos(dayDate, start) : dayPhotos
+  const available = displayed.filter(photo => photo.url)
+  const frameVisit = visitSeed + ':' + dayDate
+  const frameOffset = usePhotoRotation(frameVisit, available.length, opened)
+  const frames = selectPhotoFrames(available, frameVisit, frameOffset)
   const days = isIsoDate(start) && isIsoDate(end) ? dayTabs(start, end) : []
   const number = days.find(day => day.date === dayDate)?.day
   const focusIndex = displayed.findIndex(photo => photo.id === focused)
@@ -316,11 +367,11 @@ export function PhotoGallery({ dayDate, start, end, photos, members, memberId, c
 
   return <>
     <section className="photo-slots trip-photo-wall" aria-label={t('photos')}>
-      {slots.map((slot, index) => <button className="trip-photo-frame" key={slot} type="button"
+      {slots.map(index => <button className="trip-photo-frame" key={index} type="button"
+        aria-label={l.openDayGallery + ' ' + (index + 1)}
         data-photo-frame={frames[index]?.id ?? ''} aria-haspopup="dialog" onClick={event => open(event.currentTarget)}>
         {frames[index]?.url ? <img src={frames[index].url} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" draggable={false} />
           : <Icon name="scraps" />}
-        <span>{t(slot)}</span>
       </button>)}
     </section>
     <dialog className="trip-photo-dialog" ref={activeDialog} aria-label={l.gallery} aria-modal="true"

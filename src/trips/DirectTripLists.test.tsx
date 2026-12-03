@@ -5,15 +5,16 @@ import { afterEach, expect, test, vi } from 'vitest'
 import { LanguageProvider } from '../i18n/Language'
 import { DirectTripLists } from './DirectTripLists'
 import type { DiscussionAction, DiscussionSnapshot } from './phase4'
+import { applyDemoDiscussion } from './phase4Demo'
 
 const snapshot: DiscussionSnapshot = {
   memberId: 'ming',
   members: [{ id: 'ming', display_name: 'Ming' }, { id: 'jia', display_name: 'Jia' }],
   proposals: [], votes: [], comments: [], items: [],
   checklist: [
-    { id: 'pack', text: 'Pack', created_by: 'jia', ticked_by: null, ticked_at: null },
-    { id: 'tickets', text: 'Get tickets', created_by: 'ming', ticked_by: 'jia', ticked_at: '2026-12-03T00:00:00Z' },
-    { id: 'rooms', text: 'Book rooms', created_by: 'jia', ticked_by: 'ming', ticked_at: '2026-12-03T00:00:00Z' },
+    { id: 'pack', text: 'Pack', created_by: 'jia', ticked_by: null, ticked_at: null, ticked_members: [] },
+    { id: 'tickets', text: 'Get tickets', created_by: 'ming', ticked_by: 'jia', ticked_at: '2026-12-03T00:00:00Z', ticked_members: ['jia'] },
+    { id: 'rooms', text: 'Book rooms', created_by: 'jia', ticked_by: 'ming', ticked_at: '2026-12-03T00:00:00Z', ticked_members: ['ming','jia'] },
   ],
   budget: [
     { id: 'flight', title: 'Plane', category: 'flight', amount: 2.1, currency: 'EUR' },
@@ -27,22 +28,24 @@ afterEach(() => {
   localStorage.clear()
 })
 
-function setup(language: 'zh' | 'en' = 'en') {
+function setup(language: 'zh' | 'en' = 'en', manage = false) {
   localStorage.setItem('tripmate-language', language)
   const perform = vi.fn<(action: DiscussionAction) => Promise<boolean>>().mockResolvedValue(true)
-  render(<LanguageProvider><DirectTripLists snapshot={snapshot} perform={perform} /></LanguageProvider>)
+  render(<LanguageProvider><DirectTripLists snapshot={snapshot} perform={perform} manage={manage} /></LanguageProvider>)
   return perform
 }
 
-test('shows a ticker avatar and only lets the current ticker undo their tick', async () => {
+test('shows a personal toggle independently of the other member avatars', async () => {
   const perform = setup()
   const list = within(screen.getByRole('region', { name: 'Checklist' }))
   const mark = list.getByRole('button', { name: 'Tick: Pack', pressed: false })
-  const theirs = list.getByRole('button', { name: 'Ticked by Jia: Get tickets', pressed: true })
-  expect(theirs).toBeDisabled()
-  expect(within(theirs).getByText('J')).toBeVisible()
+  const theirs = list.getByRole('button', { name: 'Tick: Get tickets', pressed: false })
+  expect(theirs).toBeEnabled()
+  expect(within(theirs).queryByRole('img')).not.toBeInTheDocument()
+  expect(list.getAllByRole('img', { name: 'Ticked by Jia' })).toHaveLength(2)
   fireEvent.click(theirs)
-  expect(perform).not.toHaveBeenCalled()
+  await waitFor(() => expect(theirs).toBeEnabled())
+  expect(perform).toHaveBeenCalledWith({ kind: 'tickChecklist', id: 'tickets', ticked: true })
   fireEvent.click(mark)
   await waitFor(() => expect(mark).toBeEnabled())
   expect(perform).toHaveBeenCalledWith({ kind: 'tickChecklist', id: 'pack', ticked: true })
@@ -50,8 +53,8 @@ test('shows a ticker avatar and only lets the current ticker undo their tick', a
   await waitFor(() => expect(perform).toHaveBeenCalledWith({ kind: 'tickChecklist', id: 'rooms', ticked: false }))
 })
 
-test('adds, edits, and removes checklist entries directly', async () => {
-  const perform = setup()
+test('adds, edits, and removes checklist entries directly in the management view', async () => {
+  const perform = setup('en', true)
   const list = within(screen.getByRole('region', { name: 'Checklist' }))
   fireEvent.click(list.getByRole('button', { name: 'Add checklist item' }))
   fireEvent.change(list.getByRole('textbox', { name: 'Checklist item' }), { target: { value: '  Bring a charger  ' } })
@@ -68,8 +71,8 @@ test('adds, edits, and removes checklist entries directly', async () => {
   await waitFor(() => expect(perform).toHaveBeenCalledWith({ kind: 'removeChecklist', id: 'pack' }))
 })
 
-test('keeps estimated budget totals separate by currency and writes budget without a vote', async () => {
-  const perform = setup()
+test('keeps estimates separate by currency and manages budget without a vote', async () => {
+  const perform = setup('en', true)
   const list = within(screen.getByRole('region', { name: 'Estimated budget' }))
   const total = list.getByRole('status', { name: 'Total' })
   expect(total).toHaveTextContent('EUR 5.30')
@@ -97,7 +100,7 @@ test('keeps estimated budget totals separate by currency and writes budget witho
 })
 
 test('uses Chinese copy by default without replacing the member text', () => {
-  setup('zh')
+  setup('zh', true)
   const list = within(screen.getByRole('region', { name: '旅行待办' }))
   expect(list.getByRole('button', { name: '添加待办' })).toBeVisible()
   expect(list.getByText('Pack')).toBeVisible()
@@ -125,4 +128,45 @@ test('recomputes live totals while keeping adopted budget notes out of direct es
   }] }))
   expect(total).toHaveTextContent('EUR 12.55')
   expect(total).toHaveTextContent('USD 4.05')
+})
+
+test('budgets approved and direct arrangements once, excluding pending and rejected estimates', () => {
+  localStorage.setItem('tripmate-language', 'en')
+  const now = Date.UTC(2026, 11, 3)
+  const entry = { type: 'place', title: 'Museum for everyone', day_date: '2026-12-15', arrangement: true,
+    simple_proposal: true, cost_estimate: 7.25, currency: 'EUR', as_proposal: true } as const
+  let data = applyDemoDiscussion(snapshot, { kind: 'add', entry }, now, 'museum')
+  data = applyDemoDiscussion(data, { kind: 'add', entry: { ...entry, title: 'Rejected show' } }, now, 'rejected')
+  data = applyDemoDiscussion(data, { kind: 'vote', proposalId: 'rejected', choice: 'reject' }, now)
+  data = applyDemoDiscussion(data, { kind: 'add', entry: { ...entry, title: 'Direct ride', as_proposal: false, cost_estimate: 1, currency: 'USD' } }, now, 'ride')
+  data = applyDemoDiscussion(data, { kind: 'add', entry: { ...entry, title: 'Free concert', as_proposal: false, cost_estimate: 0, currency: 'EUR' } }, now, 'free')
+  data = applyDemoDiscussion(data, { kind: 'add', entry: { ...entry, title: 'Coffee without currency', as_proposal: false, cost_estimate: 12.5, currency: null } }, now, 'coffee')
+  data = applyDemoDiscussion(data, { kind: 'add', entry: { ...entry, title: 'No price listed', as_proposal: false, cost_estimate: null } }, now, 'unpriced')
+  const perform = vi.fn<(action: DiscussionAction) => Promise<boolean>>().mockResolvedValue(true)
+  const draw = (value: DiscussionSnapshot) => <LanguageProvider><DirectTripLists snapshot={value} perform={perform} manage /></LanguageProvider>
+  const { rerender } = render(draw(data))
+  const list = within(screen.getByRole('region', { name: 'Estimated budget' }))
+  const total = list.getByRole('status', { name: 'Total' })
+  expect(list.queryByText('Museum for everyone')).not.toBeInTheDocument()
+  expect(list.queryByText('Rejected show')).not.toBeInTheDocument()
+  expect(list.queryByText('No price listed')).not.toBeInTheDocument()
+  expect(list.getByText('Direct ride')).toBeVisible()
+  expect(list.getByText(/EUR\s+0\.00/)).toBeVisible()
+  expect(list.getByText(/12\.5.*No currency set; not included in totals/)).toBeVisible()
+  expect(total).toHaveTextContent('EUR 5.30')
+  expect(total).toHaveTextContent('USD 5.05')
+
+  data = applyDemoDiscussion(data, { kind: 'vote', proposalId: 'museum', choice: 'adopt' }, now)
+  rerender(draw(data))
+  expect(list.queryByText('Museum for everyone')).not.toBeInTheDocument()
+  data = applyDemoDiscussion({ ...data, memberId: 'jia' }, { kind: 'vote', proposalId: 'museum', choice: 'adopt' }, now)
+  rerender(draw(data))
+  rerender(draw(data))
+  expect(list.getAllByText('Museum for everyone')).toHaveLength(1)
+  expect(list.getByText('Museum for everyone')).toBeVisible()
+  expect(list.queryByRole('button', { name: /Museum for everyone|Direct ride/ })).not.toBeInTheDocument()
+  expect(total).toHaveTextContent('EUR 12.55')
+  expect(total).toHaveTextContent('USD 5.05')
+  expect(data.budget).toEqual(snapshot.budget)
+  expect(perform).not.toHaveBeenCalled()
 })

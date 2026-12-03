@@ -6,8 +6,8 @@ const ttl = 24 * 60 * 60 * 1000
 let sequence = 0
 
 function toItem(proposal: DiscussionProposal): Phase4Item {
-  const { id, type, title, body, day_date, time, cost_estimate, currency, lat, lng, place_label, sort_order } = proposal
-  return { id, type, title, body, day_date, time, cost_estimate, currency, ...(type === 'place' ? { lat, lng, place_label: place_label ?? title, sort_order } : {}), meta: {} }
+  const { id, type, title, body, day_date, time, cost_estimate, currency, lat, lng, place_label, sort_order, location_name, simple_proposal, arrangement } = proposal
+  return { id, type, title, body, day_date, time, cost_estimate, currency, ...(type === 'place' ? { lat, lng, location_name, simple_proposal, arrangement, place_label: place_label ?? title, sort_order } : {}), meta: {} }
 }
 
 export function makeDemoDiscussion(language: 'zh' | 'en', now: number, start: string, baseline: Item[]): DiscussionSnapshot {
@@ -19,15 +19,21 @@ export function makeDemoDiscussion(language: 'zh' | 'en', now: number, start: st
     deadline_at: new Date(now + (status === 'open' ? 7 * ttl / 8 : -2 * ttl)).toISOString(),
   })
   const open = seed('demo-open', tr('参观热罗尼莫斯修道院', 'Visit Jerónimos Monastery'), 'open')
+  const cruise: DiscussionProposal = {
+    ...seed('demo-douro-cruise', tr('乘坐杜罗河游船', 'Take a Douro River cruise'), 'open'),
+    type: 'place', simple_proposal: true, arrangement: true, cost_estimate: 28, currency: 'EUR',
+    day_date: shiftDate(start, 6), time: '16:00',
+  }
   const adopted = seed('demo-adopted', tr('到河畔散步', 'Take a riverside walk'), 'adopted')
   const rejected = seed('demo-rejected', tr('改成深夜散步', 'Switch to a late-night walk'), 'rejected')
   return {
     memberId: 'demo-ming',
     members: [{ id: 'demo-ming', display_name: tr('小明', 'Ming') }, { id: 'demo-jia', display_name: tr('佳怡', 'Jia') },
       { id: 'demo-wei', display_name: tr('伟杰', 'Wei') }, { id: 'demo-lin', display_name: tr('林莉', 'Lin') }],
-    proposals: [open, adopted, rejected],
+    proposals: [open, cruise, adopted, rejected],
     votes: [
       { proposal_id: open.id, member_id: 'demo-jia', choice: 'adopt' },
+      ...['demo-jia', 'demo-wei'].map(member_id => ({ proposal_id: cruise.id, member_id, choice: 'adopt' as const })),
       ...['demo-jia', 'demo-ming', 'demo-lin'].map((member_id) => ({
         proposal_id: adopted.id, member_id, choice: 'adopt' as const,
       })),
@@ -36,9 +42,9 @@ export function makeDemoDiscussion(language: 'zh' | 'en', now: number, start: st
     comments: [{ id: 'demo-comment', proposal_id: open.id, member_id: 'demo-jia',
       body: tr('可以和贝伦塔安排在同一天。', 'We could visit Bélem Tower the same day.'), created_at: open.created_at }],
     checklist: [
-      { id: 'demo-pack-passport', text: tr('检查护照', 'Check passports'), created_by: 'demo-ming', ticked_by: null, ticked_at: null },
+      { id: 'demo-pack-passport', text: tr('检查护照', 'Check passports'), created_by: 'demo-ming', ticked_by: null, ticked_at: null, ticked_members: [] },
       { id: 'demo-pack-booking', text: tr('保存住宿确认单', 'Save accommodation confirmation'),
-        created_by: 'demo-jia', ticked_by: 'demo-jia', ticked_at: open.created_at },
+        created_by: 'demo-jia', ticked_by: 'demo-jia', ticked_at: open.created_at, ticked_members: ['demo-jia'] },
     ],
     budget: [
       { id: 'demo-budget-room', title: tr('住宿估算', 'Accommodation estimate'), category: 'stay', amount: 270, currency: 'EUR' },
@@ -51,11 +57,24 @@ export function makeDemoDiscussion(language: 'zh' | 'en', now: number, start: st
         ['lisbon', '里斯本', 'Lisbon', -9.140, 38.722, 0],
         ['belem', '贝伦塔', 'Belém Tower', -9.216, 38.691, 0],
         ['sintra', '辛特拉', 'Sintra', -9.385, 38.797, 1],
-        ['coimbra', '科英布拉', 'Coimbra', -8.428, 40.205, 2],
-        ['porto', '波尔图', 'Porto', -8.611, 41.150, 4],
+        ['cascais', '卡斯凯什', 'Cascais', -9.422, 38.698, 2],
+        ['roca', '罗卡角', 'Cabo da Roca', -9.500, 38.780, 2],
+        ['obidos', '奥比杜什', 'Óbidos', -9.157, 39.360, 3],
+        ['nazare', '纳扎雷', 'Nazaré', -9.070, 39.601, 4],
+        ['coimbra', '科英布拉', 'Coimbra', -8.428, 40.205, 5],
+        ['porto', '波尔图', 'Porto', -8.611, 41.150, 6],
       ] as const).map(([id, zh, en, lng, lat, offset], sort_order): Phase4Item => ({
         id: 'demo-place-' + id, type: 'place', title: tr(zh, en), place_label: tr(zh, en), lng, lat, sort_order,
         day_date: shiftDate(start, offset), body: null, time: null, cost_estimate: null, currency: null, meta: {},
+      })),
+      ...([
+        ['09:00', '从里斯本出发', 'Depart from Lisbon'],
+        ['13:00', '抵达罗卡角', 'Arrive at Cabo da Roca'],
+        ['14:30', '逛卡斯凯什海边', 'Explore the Cascais seafront'],
+        ['17:30', '返回里斯本', 'Return to Lisbon'],
+      ] as const).map(([time, zh, en], i): Phase4Item => ({
+        id: 'demo-cascais-time-' + i, type: 'timeline', title: tr(zh, en), time,
+        day_date: shiftDate(start, 2), body: null, cost_estimate: null, currency: null, meta: {},
       })),
       { id: 'demo-schedule', type: 'timeline', title: tr('抵达后一起吃晚餐', 'Meet for dinner after arrival'),
         body: null, day_date: start, time: '18:30', cost_estimate: null, currency: null, meta: {} },
@@ -95,10 +114,10 @@ export function applyDemoDiscussion(snapshot: DiscussionSnapshot, action: Discus
         id, status: 'open', type: entry.type, title: entry.title, body: entry.body ?? null,
         day_date: entry.day_date ?? null, time: entry.time ?? null,
         cost_estimate: entry.cost_estimate ?? null, currency: entry.currency ?? null, as_proposal: entry.as_proposal,
-        ...(entry.type === 'place' ? { lat: entry.lat, lng: entry.lng, place_label: entry.title, sort_order: now } : {}),
+        ...(entry.type === 'place' ? { lat: entry.lat, lng: entry.lng, location_name: entry.location_name, simple_proposal: entry.simple_proposal, arrangement: entry.arrangement, place_label: entry.title, sort_order: now } : {}),
         created_by: memberId, created_at: new Date(now).toISOString(), deadline_at: new Date(now + ttl).toISOString(),
       }
-      if (entry.type === 'timeline' && !entry.as_proposal) return { ...latest, items: [...latest.items, toItem(proposal)] }
+      if ((entry.type === 'timeline' || entry.arrangement) && !entry.as_proposal) return { ...latest, items: [...latest.items, toItem(proposal)] }
       return { ...latest, proposals: [proposal, ...latest.proposals] }
     }
     case 'vote': {
@@ -114,13 +133,14 @@ export function applyDemoDiscussion(snapshot: DiscussionSnapshot, action: Discus
       comment.id !== action.commentId || comment.member_id !== memberId) }
     case 'saveChecklist': return { ...latest, checklist: action.id ?
       latest.checklist.map(item => item.id === action.id ? { ...item, text: action.text } : item)
-      : [...latest.checklist, { id, text: action.text, created_by: memberId, ticked_by: null, ticked_at: null }] }
+      : [...latest.checklist, { id, text: action.text, created_by: memberId, ticked_by: null, ticked_at: null, ticked_members: [] }] }
     case 'removeChecklist': return { ...latest, checklist: latest.checklist.filter(item => item.id !== action.id) }
     case 'tickChecklist': return { ...latest, checklist: latest.checklist.map(item => {
       if (item.id !== action.id) return item
-      if (action.ticked && !item.ticked_by) return { ...item, ticked_by: memberId, ticked_at: new Date(now).toISOString() }
-      if (!action.ticked && item.ticked_by === memberId) return { ...item, ticked_by: null, ticked_at: null }
-      return item
+      const members = item.ticked_members ?? (item.ticked_by ? [item.ticked_by] : [])
+      const next = action.ticked ? [...new Set([...members, memberId])] : members.filter(id => id !== memberId)
+      return { ...item, ticked_members: next, ticked_by: next[0] ?? null,
+        ticked_at: next.length ? item.ticked_at ?? new Date(now).toISOString() : null }
     }) }
     case 'saveBudget': return { ...latest, budget: action.id ?
       latest.budget.map(item => item.id === action.id ? { ...action.entry, id: item.id } : item)

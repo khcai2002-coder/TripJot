@@ -18,18 +18,21 @@ export type ProposalEntry = {
   as_proposal: boolean
   lat?: number | null
   lng?: number | null
+  simple_proposal?: boolean
+  arrangement?: boolean
+  location_name?: string | null
   place_label?: string | null
   sort_order?: number | null
 }
-export type DiscussionProposal = Omit<Required<ProposalEntry>, 'as_proposal' | 'lat' | 'lng' | 'place_label' | 'sort_order'> & Pick<ProposalEntry, 'lat' | 'lng' | 'place_label' | 'sort_order'> & {
+export type DiscussionProposal = Omit<Required<ProposalEntry>, 'as_proposal' | 'lat' | 'lng' | 'place_label' | 'sort_order' | 'location_name' | 'simple_proposal' | 'arrangement'> & Pick<ProposalEntry, 'lat' | 'lng' | 'place_label' | 'sort_order' | 'location_name' | 'simple_proposal' | 'arrangement'> & {
   id: string; created_by: string; created_at: string; deadline_at: string; status: ProposalStatus; as_proposal: boolean
 }
 export type DiscussionVote = { proposal_id: string; member_id: string; choice: DiscussionVoteChoice }
 export type DiscussionComment = { id: string; proposal_id: string; member_id: string; body: string; created_at: string }
-export type ChecklistItem = { id: string; text: string; created_by: string; ticked_by: string | null; ticked_at: string | null }
+export type ChecklistItem = { id: string; text: string; created_by: string; ticked_by: string | null; ticked_at: string | null; ticked_members?: string[] }
 export type BudgetEntry = { title: string; category: BudgetKind; amount: number; currency: string }
 export type BudgetItem = BudgetEntry & { id: string }
-export type Phase4Item = Omit<Item, 'type'> & { type: ProposalType | 'budget'; time: string | null } & Pick<ProposalEntry, 'lat' | 'lng' | 'place_label' | 'sort_order'>
+export type Phase4Item = Omit<Item, 'type'> & { type: ProposalType | 'budget'; time: string | null } & Pick<ProposalEntry, 'lat' | 'lng' | 'place_label' | 'sort_order' | 'location_name' | 'simple_proposal' | 'arrangement'>
 export type DiscussionData = {
   proposals: DiscussionProposal[]; votes: DiscussionVote[]; comments: DiscussionComment[]
   checklist: ChecklistItem[]; budget: BudgetItem[]; items: Phase4Item[]
@@ -49,4 +52,8 @@ export type DiscussionAction =
 export type DiscussionController = {
   snapshot: DiscussionSnapshot
   perform: (action: DiscussionAction) => Promise<boolean>
+}
+
+export function isTimelineItem(item: Phase4Item): boolean {
+  return item.type === 'timeline' || item.arrangement === true
 }
