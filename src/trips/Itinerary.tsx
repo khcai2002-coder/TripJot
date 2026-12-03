@@ -3,7 +3,7 @@ import { Icon } from '../components/Icon'
 import { PageTitle } from '../components/Shell'
 import { useT } from '../i18n/Language'
 import { itemTypes, type Item } from './api'
-import { countdown, dayTabs, inclusiveDays, localDate, shiftDate } from './dates'
+import { countdown, dayTabs, inclusiveDays, isIsoDate, localDate, shiftDate } from './dates'
 import { countryImage } from './countries'
 import { Postcard } from './Postcard'
 import './itinerary.css'
@@ -51,6 +51,15 @@ function Airplane() {
   </svg>
 }
 
+function TicketDirection() {
+  return <span className="ticket-direction" aria-hidden="true">
+    <span className="ticket-direction-tail" />
+    <svg viewBox="0 0 12 12" aria-hidden="true" focusable="false">
+      <path d="M1 6h9m-4-4 4 4-4 4" />
+    </svg>
+  </span>
+}
+
 export function BoardingPass({ country, start, end, items }: Ticket) {
   const { t } = useT()
   const labels = useDateLabels(true)
@@ -88,7 +97,7 @@ export function BoardingPass({ country, start, end, items }: Ticket) {
 
   return <article className="boarding-pass" aria-label={t('boardingPass')}>
     <div className="ticket-main" ref={ticketMain}>
-      <h2><Icon name="plane" />{t('boardingPass')}</h2>
+      <h2><Airplane />{t('boardingPass')}</h2>
       <div className="ticket-dates">
         {([['from', start], ['to', end]] as const).map(([key, iso], index) => {
           const label = labels(iso)
@@ -100,7 +109,7 @@ export function BoardingPass({ country, start, end, items }: Ticket) {
             </time>
           </div>
         })}
-        <Airplane />
+        <TicketDirection />
       </div>
       <dl className={fields.some(({ value }) => (value?.length ?? 0) > 12) ? 'ticket-fields ticket-fields-long' : 'ticket-fields'}>
         <div className="ticket-duration"><dt>{t('duration')}</dt>
@@ -113,16 +122,18 @@ export function BoardingPass({ country, start, end, items }: Ticket) {
   </article>
 }
 
-function Countdown({ start, end, confirmed }: TripDates & { confirmed: string }) {
+function Countdown({ start, end, confirmed, demoToday }: TripDates & { confirmed: string; demoToday?: string }) {
   const { t } = useT()
   const [today, setToday] = useState(localDate)
   useEffect(() => {
+    if (demoToday) return
     const timer = window.setInterval(() => setToday(localDate()), 30_000)
     return () => window.clearInterval(timer)
-  }, [])
-  const { days, percent, phase } = countdown(start, end, localDate(new Date(confirmed)), today)
-  const [daysLeftPrefix, daysLeftSuffix] = t('daysLeft').split('{n}')
-  return <section className="countdown" aria-label={t('countdown')}>
+  }, [demoToday])
+  const { days, percent, phase } = countdown(start, end, localDate(new Date(confirmed)), demoToday ?? today)
+  const countdownLabel = t(phase === 'before' ? 'countdown' : 'returnCountdown')
+  const [daysLeftPrefix, daysLeftSuffix] = t(days === 1 ? 'oneDayLeft' : 'daysLeft').split('{n}')
+  return <section className="countdown" aria-label={countdownLabel}>
     <svg className="countdown-sparks" viewBox="0 0 20 20" aria-hidden="true"><path d="M2 9l5 2M8 2l3 5m5-3-1 5" /></svg>
     <div className={phase === 'during' ? 'countdown-label countdown-days-left' : 'countdown-label'}>
       {phase === 'before' ? <><strong>{days}</strong><span>{t('daysToGo')}</span></> :
@@ -130,7 +141,7 @@ function Countdown({ start, end, confirmed }: TripDates & { confirmed: string })
         t(phase === 'return-today' ? 'returnToday' : 'ended')}
     </div>
     <div className="progress-row">
-      <div className="countdown-track" role="progressbar" aria-label={t('countdown')}
+      <div className="countdown-track" role="progressbar" aria-label={countdownLabel}
         aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}>
         <span className="countdown-fill" style={{ width: percent + '%' }} />
         <span className="countdown-marker" style={{ left: percent + '%' }}>
@@ -212,8 +223,8 @@ function ItemCards({ items }: { items: readonly Item[] }) {
   })}</div>
 }
 
-export function Itinerary({ title, start, end, country, confirmed, items, sample = false, actions }: Ticket & {
-  title: string; confirmed: string; sample?: boolean; actions?: ReactNode
+export function Itinerary({ title, start, end, country, confirmed, items, sample = false, actions, demoToday }: Ticket & {
+  title: string; confirmed: string; sample?: boolean; actions?: ReactNode; demoToday?: string
 }) {
   const { t } = useT()
   const [section, setSection] = useState<typeof sections[number]['key']>('plan')
@@ -240,7 +251,7 @@ export function Itinerary({ title, start, end, country, confirmed, items, sample
     {section === 'plan' ? <>
       <BoardingPass country={country} start={start} end={end} items={items} />
       <div className="itinerary-controls">
-        <Countdown start={start} end={end} confirmed={confirmed} />
+        <Countdown start={start} end={end} confirmed={confirmed} demoToday={demoToday} />
         <DayPicker start={start} end={end} selected={selected} onSelect={setSelected} />
       </div>
       <section className="photo-slots" aria-label={t('photos')}>{photos.map(photo => <figure key={photo}>
@@ -260,8 +271,9 @@ export function Itinerary({ title, start, end, country, confirmed, items, sample
 
 export function DemoPage() {
   const { t } = useT()
-  const [today] = useState(localDate)
-  const start = shiftDate(today, 12)
+  const requestedToday = new URLSearchParams(window.location.search).get('today')
+  const demoToday = requestedToday && isIsoDate(requestedToday) ? requestedToday : undefined
+  const start = '2026-12-15'
   const items: Item[] = [
     { id: 'stay', type: 'stay', title: t('demoStay'), day_date: start, cost_estimate: 270, currency: 'EUR', body: null, meta: {} },
     { id: 'see', type: 'see', title: t('demoSee'), day_date: shiftDate(start, 1), cost_estimate: 15, currency: 'EUR', body: null, meta: {} },
@@ -271,5 +283,5 @@ export function DemoPage() {
     { id: 'food', type: 'budget', title: t('demoFood'), day_date: shiftDate(start, 2), cost_estimate: 20, currency: 'EUR', body: null, meta: { category: 'food' } },
   ]
   return <Itinerary title={t('demoTitle')} country="PT" start={start} end={shiftDate(start, 6)}
-    confirmed={shiftDate(today, -12) + 'T12:00:00'} items={items} sample />
+    confirmed="2026-11-21T12:00:00" items={items} sample demoToday={demoToday} />
 }

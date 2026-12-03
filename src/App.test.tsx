@@ -17,6 +17,7 @@ vi.stubEnv('VITE_SUPABASE_ANON_KEY', 'test-placeholder')
 afterEach(() => {
   cleanup()
   localStorage.clear()
+  vi.useRealTimers()
   vi.restoreAllMocks()
   window.history.replaceState(null, '', '/')
 })
@@ -118,6 +119,7 @@ test.each(['PT', 'NZ'])('renders the decorative footer for %s', country => {
 })
 
 test('shows the computed demo countdown percentage above the suitcase', () => {
+  vi.setSystemTime(new Date(2026, 11, 3, 12))
   window.location.hash = '/demo'
   render(<App />)
   const track = screen.getByRole('progressbar')
@@ -137,4 +139,61 @@ test('moves the selected navigation state between sections', () => {
     fireEvent.click(button)
     expect(nav.getAllByRole('button', { current: 'page' })).toEqual([button])
   }
+})
+
+
+test.each([
+  ['zh', 2, '还剩 1 天'], ['en', 2, '1 day left'], ['en', 1, '2 days left'],
+])('localizes the days remaining in %s on March %s', (language, day, label) => {
+  vi.setSystemTime(new Date(2028, 2, day, 12))
+  try {
+    localStorage.setItem('tripmate-language', language)
+    const { container } = render(<LanguageProvider><Itinerary title="Trip" country="PT"
+      start="2028-03-01" end="2028-03-03" confirmed="2028-02-02T12:00:00Z" items={[]} /></LanguageProvider>)
+    expect(container.querySelector('.countdown-label')).toHaveTextContent(label)
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+
+test.each([
+  ['', '12' + zh.daysToGo, false],
+  ['2026-12-18', '还剩 3 天', true],
+  ['2026-12-21', '今天返程', true],
+  ['2026-12-25', '旅程已结束', true],
+  ['2026-02-30', '12' + zh.daysToGo, false],
+  ['2026-12-18T00:00:00Z', '12' + zh.daysToGo, false],
+  ['2026-12-8', '12' + zh.daysToGo, false],
+])('applies only valid local calendar overrides on the demo: %s', (today, label, returning) => {
+  vi.setSystemTime(new Date(2026, 11, 3, 12))
+  window.history.replaceState(null, '', (today ? '/?today=' + encodeURIComponent(today) : '/') + '#/demo')
+  const { container } = render(<App />)
+  expect(container.querySelector('.countdown-label')).toHaveTextContent(label)
+  const name = returning ? '返程倒计时' : '出发倒计时'
+  expect(screen.getByRole('region', { name })).toBeVisible()
+  expect(screen.getByRole('progressbar', { name })).toBeVisible()
+  expect(container.querySelector('.countdown-flight .home') !== null).toBe(returning)
+  expect(container.querySelector('.ticket-start time')).toHaveAttribute('datetime', '2026-12-15')
+  expect(container.querySelector('.ticket-end time')).toHaveAttribute('datetime', '2026-12-21')
+})
+
+test('a real trip does not read or use the demo query override', () => {
+  vi.setSystemTime(new Date(2026, 11, 3, 12))
+  localStorage.setItem('tripmate-language', 'en')
+  window.history.replaceState(null, '', '/?today=2026-12-25#/groups/example')
+  const search = vi.spyOn(window, 'URLSearchParams')
+  const { container } = render(<LanguageProvider><Itinerary title="Real trip" country="PT"
+    start="2026-12-15" end="2026-12-21" confirmed="2026-11-21T12:00:00" items={[]} /></LanguageProvider>)
+  expect(screen.getByRole('region', { name: 'Departure countdown' })).toBeVisible()
+  expect(container.querySelector('.countdown-label')).toHaveTextContent('12' + en.daysToGo)
+  expect(search).not.toHaveBeenCalled()
+})
+
+test('uses a small side-view heading airplane and a hidden dashed arrow between the dates', () => {
+  const { container } = render(<LanguageProvider><BoardingPass country="PT" start="2026-12-15" end="2026-12-21" items={[]} /></LanguageProvider>)
+  expect(container.querySelector('.ticket-main h2 .airplane')).toHaveAttribute('aria-hidden', 'true')
+  expect(container.querySelector('.ticket-dates .airplane')).toBeNull()
+  expect(container.querySelector('.ticket-direction')).toHaveAttribute('aria-hidden', 'true')
+  expect(container.querySelector('.ticket-direction path')).toBeInTheDocument()
 })

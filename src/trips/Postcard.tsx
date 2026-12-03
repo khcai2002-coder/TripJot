@@ -1,16 +1,53 @@
+import { useRef } from 'react'
 import { countryImage, countryName } from './countries'
 import { useT } from '../i18n/Language'
 
 export function Postcard({ code }: { code: string }) {
-  const { language } = useT()
+  const { language, t } = useT()
   const image = countryImage(code)
   const name = countryName(code, language)
-  return <div className="postcard">
-    {image ? <img src={image} alt={name} /> : <>
+  const trigger = useRef<HTMLButtonElement>(null)
+  const dialog = useRef<HTMLDialogElement>(null)
+  const closeButton = useRef<HTMLButtonElement>(null)
+
+  function open() {
+    const overlay = dialog.current
+    if (!overlay || overlay.open) return
+    // Keep any existing classic scrollbar space while the modal locks scrolling.
+    overlay.toggleAttribute('data-preserve-gutter', window.innerWidth > document.documentElement.clientWidth)
+    overlay.showModal()
+    closeButton.current?.focus({ preventScroll: true })
+  }
+
+  function close() {
+    dialog.current?.close()
+    trigger.current?.focus({ preventScroll: true })
+  }
+
+  function artwork() {
+    return image ? <img src={image} alt={name} /> : <>
       <DefaultPostcard />
       <strong className="postcard-country">{name}</strong>
-    </>}
-  </div>
+    </>
+  }
+
+  return <>
+    <button ref={trigger} type="button" className="postcard" aria-haspopup="dialog"
+      aria-label={t('enlargePostcard')} onClick={open}>
+      {artwork()}
+    </button>
+    <dialog className="postcard-dialog" ref={dialog} aria-modal="true" aria-label={name}
+      onCancel={event => { event.preventDefault(); close() }}
+      onClick={event => { if (event.target === event.currentTarget) close() }}>
+      <div className="postcard-dialog-panel">
+        <button type="button" className="postcard-dialog-close" ref={closeButton}
+          aria-label={t('closePostcard')} onClick={close}><span aria-hidden="true">×</span></button>
+        <button type="button" className="postcard-dialog-image" aria-label={t('closePostcardImage')} onClick={close}>
+          {artwork()}
+        </button>
+      </div>
+    </dialog>
+  </>
 }
 
 function DefaultPostcard() {

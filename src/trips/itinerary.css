@@ -111,18 +111,46 @@
   text-transform: uppercase;
   letter-spacing: .055em;
 }
-.ticket-main h2 svg { color: #634737; width: .95em; height: .95em; }
+.ticket-main h2 .airplane {
+  flex: none;
+  width: .95em;
+  height: .95em;
+  fill: #8b5e3c;
+}
+.ticket-main h2 .airplane-windows { stroke: #fffdf7; }
 .ticket-dates {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(29px, .65fr) minmax(0, 1fr);
+  grid-template-columns: max-content minmax(0, 1fr) max-content;
   align-items: center;
-  grid-template-areas: 'start plane end';
-  gap: 3px;
+  grid-template-areas: 'start direction end';
+  column-gap: clamp(2px, .45vw, 6px);
 }
 .ticket-start { grid-area: start; }
 .ticket-end { grid-area: end; text-align: right; }
-.ticket-dates > .airplane { grid-area: plane; justify-self: center; width: clamp(44px, calc(36px + 2.2vw), 64px); fill: #8b5e3c; }
-.ticket-dates .airplane-windows { stroke: #fffdf7; }
+.ticket-direction {
+  grid-area: direction;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  color: #8b5e3c;
+}
+.ticket-direction-tail {
+  flex: 1 1 0;
+  min-width: 0;
+  border-top: 2px dashed currentColor;
+}
+.ticket-direction svg {
+  display: block;
+  flex: none;
+  width: clamp(8px, 1.25vw, 16px);
+  height: auto;
+  aspect-ratio: 1;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
 .ticket-dates :is(.ticket-start, .ticket-end) { display: grid; gap: 2px; }
 .ticket-dates span, .ticket-fields dt {
   font: 500 clamp(.58rem, 1.35vw, .74rem)/1.1 var(--heading);
@@ -130,7 +158,7 @@
 }
 .ticket-dates time { font: 700 clamp(.78rem, 2.25vw, 1.2rem)/1.14 var(--heading); }
 .ticket-dates strong { display: inline-flex; align-items: center; gap: 3px; max-width: 100%; }
-.ticket-dates b { min-width: 0; }
+.ticket-dates b { min-width: 0; white-space: nowrap; }
 .ticket-dates time svg, .ticket-duration svg { width: .85em; height: .85em; }
 .ticket-dates small { display: block; font: 400 clamp(.66rem, 1.45vw, .83rem)/1.1 var(--hand); }
 .ticket-fields { display: flex; margin: 0; white-space: nowrap; }
@@ -153,6 +181,10 @@
   height: 100%;
   aspect-ratio: 3 / 4;
   contain: size;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: zoom-in;
   display: grid;
   place-items: center;
   min-width: 0;
@@ -161,8 +193,14 @@
   border-radius: 0 calc(var(--ticket-radius) - 2px) calc(var(--ticket-radius) - 2px) 0;
   overflow: hidden;
 }
-.postcard :is(img, .postcard-art) { position: absolute; inset: 0; width: 100%; height: 100%; z-index: -1; }
-.postcard img { object-fit: contain; }
+:is(.postcard, .postcard-dialog-image) :is(img, .postcard-art) { position: absolute; inset: 0; width: 100%; height: 100%; z-index: -1; }
+:is(.postcard, .postcard-dialog-image) img { object-fit: contain; }
+/* Stay inside the curved frame without rounding the artwork's own corners. */
+.postcard :is(img, .postcard-art) {
+  inset: 6px 4.5px;
+  width: calc(100% - 9px);
+  height: calc(100% - 12px);
+}
 .postcard-country {
   min-width: 0;
   max-width: calc(100% - 8px);
@@ -174,6 +212,56 @@
   text-shadow: 0 1px 2px #112b21;
   text-align: center;
   font: italic 700 clamp(.95rem, 4vw, 1.8rem)/1.15 "URW Chancery L", var(--hand);
+}
+.postcard:focus-visible { outline-offset: -4px; }
+html:has(.postcard-dialog[open]) { overflow: hidden; overscroll-behavior: none; }
+html:has(.postcard-dialog[open][data-preserve-gutter]) { scrollbar-gutter: stable; }
+dialog.postcard-dialog {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  overscroll-behavior: none;
+  overflow: hidden;
+}
+.postcard-dialog[open] { display: grid; place-items: center; }
+.postcard-dialog::backdrop { background: #171412c9; }
+.postcard-dialog-panel { display: grid; justify-items: end; gap: 8px; pointer-events: none; }
+.postcard-dialog-panel > button { pointer-events: auto; }
+.postcard-dialog-close {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 2px solid #1e1e1e;
+  border-radius: 12px;
+  background: #fffdf7;
+  box-shadow: 3px 3px 0 #1e1e1e;
+  font-size: 25px;
+  line-height: 1;
+  cursor: pointer;
+}
+.postcard-dialog-image {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  place-items: center;
+  width: min(90vw, 63.75dvh, calc((100dvh - 76px) * .75));
+  aspect-ratio: 3 / 4;
+  padding: 0;
+  border: 2px solid #1e1e1e;
+  background: #fffdf7;
+  box-shadow: 4px 4px 0 #1e1e1e;
+  cursor: zoom-out;
 }
 .itinerary-controls { display: grid; gap: 8px; }
 .countdown {
@@ -360,22 +448,8 @@ body { container-type: inline-size; }
 }
 .finished-nav button[aria-current] { border-color: var(--ink); }
 @media (max-width: 400px) {
-  .ticket-dates {
-    position: relative;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    grid-template-areas: 'start end';
-    column-gap: 0;
-    margin-inline: -5px;
-  }
-  .ticket-dates > .airplane {
-    position: absolute;
-    grid-area: auto;
-    top: -28px;
-    right: 3px;
-  }
+  .ticket-dates { margin-inline: -5px; }
   .ticket-main:has(.ticket-fields-long) { gap: 3px; padding-block: 5px; }
-  .ticket-main:has(.ticket-fields-long) h2 { padding-right: 38px; }
-  .ticket-main:has(.ticket-fields-long) h2 svg { display: none; }
   .ticket-main:has(.ticket-fields-long) .ticket-dates { margin-inline: -8px; }
   .ticket-dates time { font-size: clamp(.59rem, 2.9vw, .65rem); }
   .ticket-dates b { white-space: nowrap; }
