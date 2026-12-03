@@ -1,4 +1,4 @@
--- Run against a local Supabase database after applying migrations 0001–0004.
+-- Run against a local Supabase database after applying migrations 0001–0005.
 begin;
 
 create function pg_temp.check_result(ok boolean, label text) returns void
@@ -482,5 +482,182 @@ begin
   perform pg_temp.expect_error(format('select public.discussion_read(%L)',trip), '42501', 'other groups cannot read pins through RPC');
 end;
 $$;
+
+-- Phase 4c: stock Storage grants can be shared with other buckets. A broad
+-- permissive policy must not widen access to this private bucket.
+reset role;
+create policy tripmate_test_other_storage on storage.objects
+  as permissive for all to anon, authenticated using (true) with check (true);
+
+insert into auth.users (id)
+select ('aa500000-0000-4000-8000-00000000000' || n)::uuid from generate_series(1, 4) n;
+insert into public.groups (id,title,invite_code) values
+  ('bb500000-0000-4000-8000-000000000001','Photo fixture A',repeat('d',32)),
+  ('bb500000-0000-4000-8000-000000000002','Photo fixture B',repeat('e',32)),
+  ('bb500000-0000-4000-8000-000000000003','Photo fixture planning',repeat('f',31)||'0');
+insert into public.members (id,group_id,user_id,display_name) values
+  ('cc500000-0000-4000-8000-000000000001','bb500000-0000-4000-8000-000000000001','aa500000-0000-4000-8000-000000000001','Creator'),
+  ('cc500000-0000-4000-8000-000000000002','bb500000-0000-4000-8000-000000000001','aa500000-0000-4000-8000-000000000002','Uploader'),
+  ('cc500000-0000-4000-8000-000000000003','bb500000-0000-4000-8000-000000000001','aa500000-0000-4000-8000-000000000003','Another member'),
+  ('cc500000-0000-4000-8000-000000000004','bb500000-0000-4000-8000-000000000002','aa500000-0000-4000-8000-000000000004','Outside creator'),
+  ('cc500000-0000-4000-8000-000000000005','bb500000-0000-4000-8000-000000000003','aa500000-0000-4000-8000-000000000002','Planning member');
+insert into public.proposals (id,group_id,member_id,destination,country_code,start_date,end_date) values
+  ('dd500000-0000-4000-8000-000000000001','bb500000-0000-4000-8000-000000000001','cc500000-0000-4000-8000-000000000001','Lisbon','PT','2030-04-01','2030-04-03'),
+  ('dd500000-0000-4000-8000-000000000002','bb500000-0000-4000-8000-000000000002','cc500000-0000-4000-8000-000000000004','Porto','PT','2030-04-01','2030-04-03');
+update public.groups as g
+  set creator_member_id = p.member_id, confirmed_proposal_id = p.id, status = 'confirmed', confirmed_at = now()
+  from public.proposals as p
+  where g.id = p.group_id and g.id in ('bb500000-0000-4000-8000-000000000001','bb500000-0000-4000-8000-000000000002');
+
+select pg_temp.check_result(
+  (select not public and file_size_limit = 1000000
+    and allowed_mime_types @> array['image/jpeg','image/webp']
+    and allowed_mime_types <@ array['image/jpeg','image/webp']
+    from storage.buckets where id = 'trip-photos'),
+  'trip photos bucket is private with exact byte limit and JPEG/WebP only');
+
+insert into storage.buckets (id,name,public) values ('tripmate-test-other','tripmate-test-other',false);
+insert into storage.objects (bucket_id,name) values ('tripmate-test-other','not-a-trip-photo');
+set local role authenticated;
+set local request.jwt.claim.sub = 'aa500000-0000-4000-8000-000000000002';
+
+do $$
+declare
+  bucket constant text := 'trip-photos';
+  trip constant uuid := 'bb500000-0000-4000-8000-000000000001';
+  foreign_trip constant uuid := 'bb500000-0000-4000-8000-000000000002';
+  planning_trip constant uuid := 'bb500000-0000-4000-8000-000000000003';
+  creator constant uuid := 'cc500000-0000-4000-8000-000000000001';
+  uploader constant uuid := 'cc500000-0000-4000-8000-000000000002';
+  outsider constant uuid := 'cc500000-0000-4000-8000-000000000004';
+  planning_member constant uuid := 'cc500000-0000-4000-8000-000000000005';
+  creator_user constant text := 'aa500000-0000-4000-8000-000000000001';
+  uploader_user constant text := 'aa500000-0000-4000-8000-000000000002';
+  peer_user constant text := 'aa500000-0000-4000-8000-000000000003';
+  outsider_user constant text := 'aa500000-0000-4000-8000-000000000004';
+  photo_a constant uuid := 'ee500000-0000-4000-8000-000000000001';
+  photo_b constant uuid := 'ee500000-0000-4000-8000-000000000002';
+  photo_c constant uuid := 'ee500000-0000-4000-8000-000000000003';
+  photo_d constant uuid := 'ee500000-0000-4000-8000-000000000004';
+  path_a constant text := format('%s/%s/%s.webp',trip,uploader,photo_a);
+  path_b constant text := format('%s/%s/%s.jpg',trip,uploader,photo_b);
+  path_c constant text := format('%s/%s/%s.jpeg',foreign_trip,outsider,photo_c);
+  path_d constant text := format('%s/%s/%s.webp',trip,uploader,photo_d);
+  raw_upload constant text := 'insert into storage.objects (bucket_id,name) values (''trip-photos'',%L)';
+  raw_metadata constant text := 'insert into public.photos (id,group_id,day_date,uploader_member_id,storage_path,width,height) values (%L,%L,%L,%L,%L,%L,%L)';
+begin
+  perform pg_temp.check_result(
+    exists (select 1 from storage.objects where bucket_id = 'tripmate-test-other'),
+    'trip-photo restrictive policy does not affect unrelated buckets');
+  perform pg_temp.expect_error(format(raw_upload,format('%s/%s/%s.webp',foreign_trip,uploader,photo_a)),
+    '42501','member cannot upload under a different group');
+  perform pg_temp.expect_error(format(raw_upload,format('%s/%s/%s.webp',trip,creator,photo_a)),
+    '42501','member cannot upload as a peer');
+  perform pg_temp.expect_error(format(raw_upload,format('%s/%s/%s.webp',planning_trip,planning_member,photo_a)),
+    '42501','member cannot upload to an unconfirmed trip');
+  perform pg_temp.expect_error(format(raw_upload,format('%s/%s/not-a-uuid.webp',trip,uploader)),
+    '42501','Storage rejects a malformed photo ID');
+  perform pg_temp.expect_error(format(raw_upload,format('%s/%s/%s.png',trip,uploader,photo_a)),
+    '42501','Storage path rejects unapproved extension');
+  perform pg_temp.expect_error(format(raw_upload,format('%s/%s/%s.webp/nested',trip,uploader,photo_a)),
+    '42501','Storage rejects an extra path segment');
+  perform pg_temp.expect_error(format(raw_upload,format('not-a-group/%s/%s.webp',uploader,photo_a)),
+    '42501','Storage rejects malformed group without a cast error');
+  perform pg_temp.expect_error(format(raw_upload,format('%s/not-a-member/%s.webp',trip,photo_a)),
+    '42501','Storage rejects malformed member without a cast error');
+
+  perform pg_temp.expect_error(format(raw_metadata,photo_a,trip,'2030-04-01',uploader,path_a,900,1200),
+    '42501','metadata cannot be created before the object');
+  insert into storage.objects (bucket_id,name) values (bucket,path_a),(bucket,path_b),(bucket,path_d);
+  perform pg_temp.expect_error(format(raw_metadata,photo_a,trip,'2030-03-31',uploader,path_a,900,1200),
+    '42501','metadata rejects date before departure');
+  perform pg_temp.expect_error(format(raw_metadata,photo_a,trip,'2030-04-04',uploader,path_a,900,1200),
+    '42501','metadata rejects date after return');
+  perform pg_temp.expect_error(format(raw_metadata,photo_a,trip,'2030-04-01',creator,path_a,900,1200),
+    '42501','metadata cannot spoof uploader identity');
+  perform pg_temp.expect_error(format(raw_metadata,photo_b,trip,'2030-04-01',uploader,path_a,900,1200),
+    '42501','metadata ID must exactly match the object filename');
+  perform pg_temp.expect_error(format(raw_metadata,photo_a,trip,'2030-04-01',uploader,path_a,1601,1200),
+    '23514','metadata rejects a dimension over 1600px');
+  perform pg_temp.expect_error(format(raw_metadata,photo_a,trip,'2030-04-01',uploader,path_a,900,0),
+    '23514','metadata rejects a zero dimension');
+  insert into public.photos (id,group_id,day_date,uploader_member_id,storage_path,width,height)
+    values (photo_a,trip,'2030-04-01',uploader,path_a,900,1200),
+           (photo_b,trip,'2030-04-03',uploader,path_b,1600,900),
+           (photo_d,trip,'2030-04-02',uploader,path_d,860,1000);
+  perform pg_temp.check_result(
+    (select count(*) from public.photos where group_id = trip) = 3
+    and (select count(*) from storage.objects where bucket_id = bucket and name = path_a) = 1,
+    'uploader can read metadata and request exact object; both trip boundaries are valid');
+  perform pg_temp.expect_error(format('update public.photos set day_date = ''2030-04-02'' where id = %L',photo_a),
+    '42501','metadata cannot be moved with UPDATE');
+  update storage.objects set name = format('%s/%s/%s.jpg',trip,uploader,photo_a)
+    where bucket_id = bucket and name = path_a;
+  perform pg_temp.check_result(not found,'Storage rejects renames and overwrites of trip photos even for the uploader');
+  update storage.objects set bucket_id = 'tripmate-test-other'
+    where bucket_id = bucket and name = path_a;
+  perform pg_temp.check_result(not found,'Storage rejects moving a photo out of the private bucket');
+  perform pg_temp.expect_error(format(
+    'update storage.objects set bucket_id = ''trip-photos'', name = %L where bucket_id = ''tripmate-test-other''',
+    format('%s/%s/ee500000-0000-4000-8000-000000000009.jpg',trip,uploader)),
+    '42501','Storage rejects moving another object into the private bucket');
+  update storage.objects set name = 'still-not-a-trip-photo' where bucket_id = 'tripmate-test-other';
+  perform pg_temp.check_result(found,'trip-photo restrictive policies do not prevent unrelated Storage updates');
+
+  perform set_config('request.jwt.claim.sub', peer_user, true);
+  perform pg_temp.check_result(
+    (select count(*) from public.photos where group_id = trip) = 3
+    and (select count(*) from storage.objects where bucket_id = bucket and name = path_b) = 1,
+    'same-group peer can list metadata and select the exact object for a signed URL');
+  delete from public.photos where id = photo_a;
+  perform pg_temp.check_result(not found,'ordinary peer cannot delete another uploader metadata');
+  delete from storage.objects where bucket_id = bucket and name = path_a;
+  perform pg_temp.check_result(not found,'ordinary peer cannot delete another uploader object');
+
+  perform set_config('request.jwt.claim.sub', outsider_user, true);
+  insert into storage.objects (bucket_id,name) values (bucket,path_c);
+  insert into public.photos (id,group_id,day_date,uploader_member_id,storage_path,width,height)
+    values (photo_c,foreign_trip,'2030-04-02',outsider,path_c,1000,1000);
+  perform pg_temp.check_result(
+    not exists (select 1 from public.photos where group_id = trip)
+    and not exists (select 1 from storage.objects where bucket_id = bucket and name like trip::text || '/%')
+    and not exists (select 1 from storage.objects where bucket_id = bucket and name = path_a),
+    'nonmember cannot list photos or select the exact path for signing');
+  perform pg_temp.expect_error(format(raw_upload,format('%s/%s/%s.webp',trip,outsider,photo_c)),
+    '42501','nonmember cannot upload under claimed group');
+  perform pg_temp.expect_error(format(raw_metadata,photo_c,trip,'2030-04-02',outsider,path_c,1000,1000),
+    '42501','nonmember cannot insert metadata for the claimed group');
+  delete from public.photos where id = photo_a;
+  perform pg_temp.check_result(not found,'another group creator cannot delete metadata across groups');
+  delete from storage.objects where bucket_id = bucket and name = path_a;
+  perform pg_temp.check_result(not found,'another group creator cannot delete Storage across groups');
+
+  perform set_config('request.jwt.claim.sub', uploader_user, true);
+  delete from storage.objects where bucket_id = bucket and name = path_a;
+  perform pg_temp.check_result(found,'uploader can delete own Storage object');
+  delete from public.photos where id = photo_a;
+  perform pg_temp.check_result(found,'uploader can delete own metadata after object');
+  perform set_config('request.jwt.claim.sub', creator_user, true);
+  delete from storage.objects where bucket_id = bucket and name = path_b;
+  perform pg_temp.check_result(found,'group creator can delete another uploader object');
+  delete from public.photos where id = photo_b;
+  perform pg_temp.check_result(found,'group creator can delete another uploader metadata');
+  perform pg_temp.check_result(exists (select 1 from public.photos where id = photo_d),'leave one private fixture for anon test');
+end;
+$$;
+
+reset role;
+set local role anon;
+set local request.jwt.claim.sub = '';
+select pg_temp.check_result(
+  not exists (select 1 from storage.objects where bucket_id = 'trip-photos'),
+  'anonymous Storage listing and object lookup are denied even with broad permissive policy');
+select pg_temp.expect_error(
+  'select id from public.photos','42501','anonymous metadata read denied');
+select pg_temp.expect_error(
+  'insert into storage.objects (bucket_id,name) values (''trip-photos'',
+    ''bb500000-0000-4000-8000-000000000001/cc500000-0000-4000-8000-000000000002/ee500000-0000-4000-8000-000000000005.webp'')',
+  '42501','anonymous Storage upload denied even with broad permissive policy');
+reset role;
 
 rollback;

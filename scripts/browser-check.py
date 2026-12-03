@@ -3,6 +3,11 @@
 import argparse
 import os
 import re
+import struct
+import zlib
+from email import policy
+from email.parser import BytesParser
+from urllib.parse import parse_qs, quote, urlparse
 import time
 from pathlib import Path
 from datetime import datetime, timezone
@@ -29,8 +34,8 @@ def check_layout(page, width):
     assert page.evaluate("document.documentElement.scrollWidth === innerWidth"), page.url
     if width == 1280:
         expect(page.locator(".app-shell")).to_have_css("max-width", "820px")
-        assert page.get_by_role("main").bounding_box()["width"] == 820
-    for control in page.locator("a:visible, button:visible, input:visible:not(.discussion-check input), select:visible, textarea:visible").all():
+        assert page.locator("main").bounding_box()["width"] == 820
+    for control in page.locator("a:visible, button:visible, input:visible:not(.discussion-check input):not([type=\"file\"]), select:visible, textarea:visible").all():
         box = control.bounding_box()
         assert box and box["width"] >= 44 and box["height"] >= 44, (control, box)
         if control.evaluate("el => !el.closest('.day-picker')"):
@@ -317,6 +322,16 @@ def check_map(page, width, language):
     expect(day.locator(".route-map-list").get_by_role("button")).to_have_count(2)
     expect(day.locator(".route-map-list").get_by_role("button", name=re.compile(second))).to_be_visible()
     expect(page.get_by_role("heading", name=timeline)).to_be_visible()
+    frames = page.locator(".trip-photo-frame")
+    expect(frames).to_have_count(3)
+    frames.first.click()
+    gallery = page.get_by_role("dialog", name="旅行相册" if language == "zh" else "Trip photo gallery")
+    expect(gallery).to_be_visible()
+    gallery.press("Escape")
+    expect(gallery).not_to_be_visible()
+    expect(frames.first).to_be_focused()
+    expect(day).to_be_visible()
+    expect(page.locator('.day-picker button').nth(1)).to_have_attribute("aria-pressed", "true")
     check_layout(page, width)
     page.locator(".day-picker button").first.click()
     expect(route_map).to_be_visible()
@@ -373,6 +388,170 @@ def check_discussion(page, width, language, screenshots=None):
     nav.get_by_role("button", name=copy["tabs"][0]).click()
     expect(checklist_panel).to_be_visible()
     print(f"{language} {width}px: discussion, checklist, budget and direct/voted timeline flows passed")
+
+
+def check_photo_demo(page, width, language, screenshots):
+    name = "旅行相册" if language == "zh" else "Trip photo gallery"
+    frames = page.locator(".trip-photo-frame")
+    expect(frames).to_have_count(0)
+    page.locator(".day-picker button").nth(1).click()
+    expect(frames).to_have_count(3)
+    frame = frames.first
+    assert frame.bounding_box()["width"] >= 44 and frame.bounding_box()["height"] >= 44
+    frame.scroll_into_view_if_needed()
+    ticket_before = page.locator(".boarding-pass").bounding_box()
+    scroll_before = page.evaluate("scrollY")
+    frame.click()
+    gallery = page.get_by_role("dialog", name=name)
+    expect(gallery).to_be_visible()
+    assert page.locator(".boarding-pass").bounding_box() == ticket_before
+    assert page.evaluate("scrollY") == scroll_before
+    check_layout(page, width)
+    expect(gallery.locator('input[type="file"]:enabled')).to_have_count(0)
+    expect(gallery.get_by_role("button", name="从相册选择照片" if language == "zh" else "Choose photo files")).to_be_disabled()
+    gallery.get_by_role("button", name=re.compile(r"^(?:Open photo|查看照片)")).first.click()
+    page.keyboard.press("ArrowRight")
+    if screenshots and width in (360, 1280):
+        page.screenshot(path=screenshots / f"photos-{width}-{language}.png")
+    page.keyboard.press("Escape")
+    expect(gallery).not_to_be_visible()
+    expect(frame).to_be_focused()
+    frame.click()
+    expect(gallery).to_be_visible()
+    page.evaluate("history.back()")
+    expect(gallery).not_to_be_visible()
+    expect(frame).to_be_focused()
+    page.locator(".day-picker button").first.click()
+    expect(frames).to_have_count(0)
+    print(f"{language} {width}px: three Day frames, offline gallery, no All wall, focus/scroll/back passed")
+
+
+def fixture_png():
+    width, height = 180, 110
+
+    def chunk(name, data):
+        return struct.pack(">I", len(data)) + name + data + struct.pack(">I", zlib.crc32(name + data))
+
+    raw = b"".join(b"\x00" + bytes(
+        n for x in range(width) for n in ((x + y) % 256, (x * 3) % 256, (y * 2) % 256)
+    ) for y in range(height))
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b""))
+
+
+def check_authenticated_photo_flow(browser, base_url):
+    group = "20000000-0000-4000-8000-000000000001"
+    member = "30000000-0000-4000-8000-000000000001"
+    seed = fixture_png()
+    rows, blobs, downloads = [], {}, []
+    state = {"sign_calls": 0, "deleted_rows": 0, "uploaded": 0}
+    context = browser.new_context(viewport={"width": 360, "height": 800}, has_touch=True, accept_downloads=True)
+    context.add_init_script("localStorage.setItem('tripmate-language', 'en')")
+    page = context.new_page()
+    cors = {"access-control-allow-origin": "*", "access-control-allow-methods": "GET,POST,DELETE,OPTIONS",
+            "access-control-allow-headers": "*"}
+
+    def respond(route):
+        req = route.request
+        url = urlparse(req.url)
+        path = url.path
+        params = parse_qs(url.query)
+        endpoint = path.rsplit("/", 1)[-1]
+        method = req.method
+        if method == "OPTIONS":
+            return route.fulfill(status=204, headers=cors)
+        if path.startswith("/storage/v1/"):
+            sign = "/storage/v1/object/sign/trip-photos"
+            upload = "/storage/v1/object/trip-photos"
+            if path == sign and method == "POST":
+                req_json = req.post_data_json
+                assert req_json["expiresIn"] == 300
+                state["sign_calls"] += 1
+                return route.fulfill(json=[{"path": p, "error": None, "signedURL":
+                    f"/object/sign/trip-photos/{p}?token=local-test"}
+                    for p in req_json["paths"]], headers=cors)
+            if path.startswith(sign + "/"):
+                key = path[len(sign) + 1:]
+                assert key in blobs
+                if method == "POST":
+                    assert req.post_data_json["expiresIn"] == 300
+                    return route.fulfill(json={"signedURL": f"/object/sign/trip-photos/{key}?token=local-test"}, headers=cors)
+                filename = params.get("download", [""])[0]
+                headers = {**cors, "content-type": "image/jpeg"}
+                if filename:
+                    downloads.append(filename)
+                    headers["content-disposition"] = "attachment; filename*=UTF-8''" + quote(filename)
+                return route.fulfill(body=blobs[key], headers=headers)
+            if path.startswith(upload + "/") and method == "POST":
+                key = path[len(upload) + 1:]
+                assert key.startswith(f"{group}/{member}/") and key.endswith(".jpg")
+                raw = req.post_data_buffer
+                typ = req.headers.get("content-type", "")
+                if typ.startswith("multipart/"):
+                    marker = f"Content-Type: {typ}\r\nMIME-Version: 1.0\r\n\r\n".encode()
+                    parts = BytesParser(policy=policy.default).parsebytes(marker + raw).iter_parts()
+                    raw = next(part.get_payload(decode=True) for part in parts if part.get_content_type() == "image/jpeg")
+                assert raw[:2] == b"\xff\xd8" and raw != seed and len(raw) <= 205_000
+                state["uploaded"] += 1
+                blobs[key] = raw
+                return route.fulfill(json={"Key": key}, headers=cors)
+            if path == upload and method == "DELETE":
+                keys = req.post_data_json["prefixes"]
+                for key in keys:
+                    assert key in blobs
+                    del blobs[key]
+                return route.fulfill(json=[{"name": key} for key in keys], headers=cors)
+            raise AssertionError(f"Unexpected storage request: {method} {path}")
+        if endpoint == "photos":
+            if method == "POST":
+                row = req.post_data_json
+                assert row["storage_path"] in blobs and row["day_date"] == "2026-12-16" and row["width"] == 180 and row["height"] == 110
+                rows.append({**row, "created_at": "2026-12-03T00:00:00Z"})
+                return route.fulfill(status=201, body="", headers=cors)
+            if method == "DELETE":
+                photo_id = params["id"][0].removeprefix("eq.")
+                found = [row for row in rows if row["id"] == photo_id]
+                assert found and found[0]["storage_path"] not in blobs
+                state["deleted_rows"] += 1
+                rows[:] = [row for row in rows if row["id"] != photo_id]
+                return route.fulfill(json=[{"id": photo_id}], headers=cors)
+            return route.fulfill(json=[row for row in rows if "eq." + row["day_date"] in params["day_date"]], headers=cors)
+        response = {
+            "signup": {"access_token": "local-test", "refresh_token": "local-test-refresh",
+                       "expires_at": int(time.time()) + 3600, "user": {"id": "local-device"}},
+            "groups": [{"id": group, "title": "Photo test trip", "status": "confirmed", "creator_member_id": member,
+                        "invite_code": "e" * 32, "confirmed_proposal_id": "plan", "confirmed_at": "2026-12-01T12:00:00Z"}],
+            "proposals": [{"id": "plan", "country_code": "PT", "start_date": "2026-12-15", "end_date": "2026-12-17"}],
+            "my_member": member, "members": [{"id": member, "display_name": "Ming"}], "votes": [],
+            "discussion_read": {key: [] for key in ("proposals", "votes", "comments", "checklist", "budget", "items")},
+        }
+        return route.fulfill(json=response[endpoint], headers=cors)
+
+    for glob in ("**/auth/v1/**", "**/rest/v1/**", "**/storage/v1/**"):
+        context.route(glob, respond)
+    page.goto(base_url + "#/groups/" + group)
+    expect(page.get_by_role("heading", name="Photo test trip", level=1)).to_be_visible()
+    page.locator(".day-picker button").nth(2).click()
+    page.locator(".trip-photo-frame").first.click()
+    gallery = page.get_by_role("dialog", name="Trip photo gallery")
+    expect(gallery).to_be_visible()
+    library = gallery.locator('input[type=file][multiple]')
+    camera = gallery.locator('input[type=file][capture=environment]')
+    expect(camera).to_have_count(1)
+    library.set_input_files({"name": "original.png", "mimeType": "image/png", "buffer": seed})
+    expect(gallery.get_by_role("button", name="Open photo 1")).to_be_visible()
+    assert state["uploaded"] == 1 and state["sign_calls"] > 0
+    assert len(rows) == 1 and len(blobs) == 1
+    with page.expect_download() as captured:
+        gallery.get_by_role("button", name=re.compile("^Download")).first.click()
+    assert captured.value.suggested_filename == "旅伴-day2-1.jpg", captured.value.suggested_filename
+    assert downloads == ["旅伴-day2-1.jpg"]
+    gallery.get_by_role("button", name=re.compile("^Delete")).first.click()
+    gallery.get_by_role("button", name=re.compile("^(?:Confirm delete)$")).last.click()
+    expect(gallery.get_by_role("button", name="Open photo 1")).to_have_count(0)
+    assert not rows and not blobs and state["deleted_rows"] == 1
+    context.close()
+    print("Authenticated Storage HTTP mock: Canvas-only upload, Day 2 metadata, signed 300s download filename, and delete passed")
 
 
 def check_language(page, width, language, args):
@@ -435,6 +614,7 @@ def check_language(page, width, language, args):
     expect(page.get_by_text(copy["stop"])).to_be_visible()
     check_map(page, width, language)
     check_discussion(page, width, language, args.screenshots)
+    check_photo_demo(page, width, language, args.screenshots)
     if args.screenshots:
         if width in (360, 768, 1280):
             page.locator(".boarding-pass").screenshot(path=args.screenshots / f"postcard-pt-{width}-{language}.png")
@@ -748,6 +928,8 @@ def main():
                 for language in COPY:
                     check_country_picker(browser, width, height, language, args.base_url)
                     check_country_postcards(browser, width, height, language, args.base_url, args.screenshots)
+        if args.check_country:
+            check_authenticated_photo_flow(browser, args.base_url)
         browser.close()
 
 

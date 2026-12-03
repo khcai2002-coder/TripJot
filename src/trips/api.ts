@@ -2,6 +2,8 @@ import { isCountry } from './countries'
 import { inclusiveDays, isIsoDate, maxTripDays } from './dates'
 import { createClient } from '@supabase/supabase-js'
 import type { DiscussionAction, DiscussionData, DiscussionSnapshot, DiscussionVoteChoice } from './phase4'
+import type { PhotoGroup, PhotoRecord, PhotoUploadProgress, PhotoView } from './photos/photoTypes'
+import { photoError, uploadDayPhotos } from './photos/photoUpload'
 
 function createConfiguredClient() {
   const url = import.meta.env.VITE_SUPABASE_URL?.trim()
@@ -236,4 +238,76 @@ export async function confirmTrip(groupId: string, proposalId: string) {
 
 export async function reopenTrip(groupId: string) {
   unwrap(await database().rpc('reopen_trip', { group_id: groupId }))
+}
+
+
+const photoBucket = 'trip-photos'
+const photoUrlSeconds = 300
+const photoColumns = 'id,group_id,day_date,uploader_member_id,storage_path,width,height,created_at'
+
+export async function loadPhotoDay(groupId: string, date: string): Promise<PhotoView[]> {
+  await ensureSession()
+  const db = database()
+  const rows = await readPages<PhotoRecord>((start, end) => db.from('photos').select(photoColumns)
+    .eq('group_id', groupId).eq('day_date', date).order('created_at').order('id').range(start, end)
+    .returns<PhotoRecord[]>())
+  const links = new Map<string, string>()
+  for (let i = 0; i < rows.length; i += 50) {
+    const batch = rows.slice(i, i + 50)
+    const signed = unwrap(await db.storage.from(photoBucket)
+      .createSignedUrls(batch.map(photo => photo.storage_path), photoUrlSeconds))
+    for (const link of signed ?? []) {
+      if (link.path && link.signedUrl && !link.error) links.set(link.path, link.signedUrl)
+    }
+  }
+  return rows.map(row => ({ ...row, url: links.get(row.storage_path) ?? null }))
+}
+
+export async function uploadTripPhotos(group: PhotoGroup, files: File[], day: string, progress: (p: PhotoUploadProgress) => void) {
+  if (navigator.onLine === false) throw new Error('offline')
+  try { await ensureSession() } catch (cause) { throw new Error(photoError(cause, navigator.onLine)) }
+  const db = database()
+  const bucket = db.storage.from(photoBucket)
+  await uploadDayPhotos({
+    compress: async file => (await import('./photos/compressPhoto')).compressPhoto(file),
+    put: async (path, data, contentType) => {
+      unwrap(await bucket.upload(path, data, { contentType, upsert: false, cacheControl: '60' }))
+    },
+    record: async photo => { unwrap(await db.from('photos').insert(photo)) },
+    remove: async path => { unwrap(await bucket.remove([path])) },
+    online: () => navigator.onLine,
+    makeId: () => crypto.randomUUID(),
+  }, group, files, day, progress)
+}
+
+export async function downloadTripPhoto(photo: PhotoRecord, filename: string) {
+  try {
+    const data = unwrap(await database().storage.from(photoBucket)
+      .createSignedUrl(photo.storage_path, photoUrlSeconds))
+    if (!data?.signedUrl) throw new Error('generic')
+    // Encode Unicode filenames exactly once, preserving the short-lived token.
+    const url = new URL(data.signedUrl)
+    url.searchParams.set('download', filename)
+    const link = document.createElement('a')
+    link.href = url.href
+    link.download = filename
+    link.rel = 'noopener'
+    document.body.append(link)
+    try { link.click() } finally { link.remove() }
+  } catch (cause) {
+    throw new Error(photoError(cause, navigator.onLine))
+  }
+}
+
+export async function deleteTripPhoto(photo: PhotoRecord) {
+  try {
+    const db = database()
+    // Remove the storage object first so a failed delete cannot orphan visible data.
+    unwrap(await db.storage.from(photoBucket).remove([photo.storage_path]))
+    const removed = unwrap(await db.from('photos').delete().eq('id', photo.id)
+      .eq('group_id', photo.group_id).select('id'))
+    if (!removed?.length) throw new Error('generic')
+  } catch (cause) {
+    throw new Error(photoError(cause, navigator.onLine))
+  }
 }
