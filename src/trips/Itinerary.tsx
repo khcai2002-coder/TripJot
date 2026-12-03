@@ -1,3 +1,5 @@
+import { RouteMap } from './RouteMap'
+import { mapPlaces } from './map4b'
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { Icon } from '../components/Icon'
 import { PageTitle } from '../components/Shell'
@@ -8,6 +10,8 @@ import { countryImage } from './countries'
 import { Postcard } from './Postcard'
 import { DiscussionPanel } from './DiscussionPanel'
 import { DirectTripLists } from './DirectTripLists'
+import { PhotoSection } from './photos/PhotoSection'
+import type { PhotoGroup } from './photos/photoTypes'
 import type { DiscussionAction, DiscussionController, Phase4Item } from './phase4'
 import { applyDemoDiscussion, evaluateDemoDiscussion, makeDemoDiscussion } from './phase4Demo'
 import './itinerary.css'
@@ -18,7 +22,6 @@ const sections = [
   { key: 'timeline', icon: 'timeline' },
 ] as const
 
-const photos = ['dreamPhoto', 'stayPhoto', 'viewPhoto'] as const
 const ticketFields = ['flight', 'seat', 'gate'] as const
 const budgetRows = ['flights', 'stayCost', 'food', 'fun', 'total'] as const
 const icons = { stay: 'stay', transport: 'plane', budget: 'budget', see: 'pin', eat: 'eat', book: 'book' } as const
@@ -251,16 +254,22 @@ function TimelineEntries({ items, heading }: { items: readonly Phase4Item[]; hea
   </section>
 }
 
-export function Itinerary({ title, start, end, country, confirmed, items, sample = false, actions, demoToday, discussion }: Ticket & {
-  title: string; confirmed: string; sample?: boolean; actions?: ReactNode; demoToday?: string; discussion?: DiscussionController
+export function Itinerary({ title, start, end, country, confirmed, items, sample = false, actions, demoToday, discussion, photoGroup }: Ticket & {
+  title: string; confirmed: string; sample?: boolean; actions?: ReactNode; demoToday?: string; discussion?: DiscussionController; photoGroup?: PhotoGroup
 }) {
   const { t } = useT()
   const [section, setSection] = useState<typeof sections[number]['key']>('plan')
   const [selected, setSelected] = useState('')
+  const [photoVisit] = useState(() => Math.random().toString(36).slice(2))
   const image = countryImage(country)
   const displayItems = discussion ? noteItems(discussion.snapshot.items) : items
   const selectedItems = selected ? displayItems.filter(item => item.day_date === selected) : displayItems
   const selectedTimeline = discussion?.snapshot.items.filter(item => item.type === 'timeline' && item.day_date === selected) ?? []
+  const places = mapPlaces(discussion?.snapshot.items ?? [], dayTabs(start, end), selected)
+  const selectMapDay = (date: string) => {
+    setSelected(date)
+    requestAnimationFrame(() => document.querySelector<HTMLButtonElement>('.day-picker [aria-pressed=true]')?.focus())
+  }
   return <div className="itinerary">
     <header className="itinerary-heading">
       <div className="itinerary-title-row">
@@ -285,14 +294,14 @@ export function Itinerary({ title, start, end, country, confirmed, items, sample
         <Countdown start={start} end={end} confirmed={confirmed} demoToday={demoToday} />
         <DayPicker start={start} end={end} selected={selected} onSelect={setSelected} />
       </div>
-      <section className="photo-slots" aria-label={t('photos')}>{photos.map(photo => <figure key={photo}>
-        <Icon name="scraps" /><figcaption>{t(photo)}</figcaption>
-      </figure>)}</section>
+      <RouteMap key={'map:' + (selected || 'all')} country={country} places={places} all={!selected} onDay={selectMapDay} />
+      {selected && <PhotoSection key={'photos:' + selected} dayDate={selected} start={start} end={end} group={photoGroup}
+        visitSeed={photoVisit} demo={sample} />}
       {!selected && discussion && <DirectTripLists snapshot={discussion.snapshot} perform={discussion.perform} />}
+      {selected && <TimelineEntries items={selectedTimeline} heading={t('phaseTimelineForDay')} />}
       <ItemCards items={selectedItems} direct={!!discussion} />
-      {selected && !!selectedTimeline.length && <TimelineEntries items={selectedTimeline} heading={t('phaseTimelineForDay')} />}
     </> : section === 'notes' ?
-      (discussion ? <DiscussionPanel snapshot={discussion.snapshot} start={start} end={end} perform={discussion.perform} />
+      (discussion ? <DiscussionPanel snapshot={discussion.snapshot} start={start} end={end} perform={discussion.perform} country={country} demo={sample} />
         : <section className="card itinerary-placeholder"><h2>{t('notes')}</h2><p>{t('phaseDiscussionUnavailable')}</p></section>)
       : <TimelineEntries items={discussion?.snapshot.items ?? []} heading={t('timeline')} />}
     <footer className="trip-footer" aria-hidden="true">{image && <img src={image} alt="" />}</footer>
