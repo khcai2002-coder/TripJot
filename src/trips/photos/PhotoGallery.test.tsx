@@ -115,11 +115,17 @@ test('reports upload progress and errors, exposes separate camera and multi-sele
   expect(within(dialog).getByLabelText('Upload to day')).toHaveValue(dayDate)
   const files = [new File(['1'], 'a.jpg', { type: 'image/jpeg' }), new File(['2'], 'b.png', { type: 'image/png' })]
   fireEvent.change(libraryInput, { target: { files } })
-  expect(uploader).toHaveBeenCalledWith(files, dayDate, expect.any(Function))
+  expect(uploader).not.toHaveBeenCalled()
+  fireEvent.change(within(dialog).getByRole('textbox', { name: 'Caption for a.jpg (optional)' }), { target: { value: '  Dream photo  ' } })
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Upload photos' }))
+  expect(uploader).toHaveBeenCalledWith([{ file: files[0], caption: 'Dream photo' }, { file: files[1], caption: null }], dayDate, expect.any(Function))
   await waitFor(() => expect(within(dialog).getByRole('alert')).toHaveTextContent(/1 of 2.*capacity/i))
+  expect(within(dialog).queryByRole('textbox', { name: 'Caption for a.jpg (optional)' })).not.toBeInTheDocument()
+  expect(within(dialog).getByRole('textbox', { name: 'Caption for b.png (optional)' })).toBeVisible()
   fireEvent.change(within(dialog).getByLabelText('Upload to day'), { target: { value: '2026-12-17' } })
   fireEvent.change(camera, { target: { files: [files[0]] } })
-  await waitFor(() => expect(uploader).toHaveBeenLastCalledWith([files[0]], '2026-12-17', expect.any(Function)))
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Upload photos' }))
+  await waitFor(() => expect(uploader).toHaveBeenLastCalledWith([{ file: files[0], caption: null }], '2026-12-17', expect.any(Function)))
 })
 
 test('validates uploader permissions, confirms deletion, and downloads with a safe name', async () => {
@@ -196,4 +202,34 @@ test('frames do not rotate during reduced motion, in a hidden tab, or while the 
   fireEvent.keyDown(dialog, { key: 'Escape' })
   act(() => vi.advanceTimersByTime(6_000))
   expect(ids()).not.toEqual(first)
+})
+
+test('the uploaded caption sits inside its frame, follows rotation and is shown in the large photo view', () => {
+  vi.useFakeTimers()
+  const entries = [photo(1), photo(2), photo(3), photo(4), photo(5)]
+  const photoRows = entries.map(item => item.id === '2' ? { ...item, caption: 'Dream photo' } : item)
+  setup({ photos: photoRows })
+  const frames = screen.getAllByRole('button', { name: /^Open day gallery [123]$/ })
+  for (let step = 0; step < 5; step += 1) {
+    for (const frame of frames) {
+      expect(frame.textContent).toBe(frame.getAttribute('data-photo-frame') === '2' ? 'Dream photo' : '')
+    }
+    act(() => vi.advanceTimersByTime(6_000))
+  }
+  const { dialog } = open()
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Open photo 2' }))
+  expect(within(dialog).getByText('Dream photo')).toBeVisible()
+})
+
+test('a private demo adapter enables the real caption composer with a local-only notice', async () => {
+  const onUpload = vi.fn().mockResolvedValue(undefined)
+  setup({ photos: [], demo: true, onUpload })
+  const { dialog } = open()
+  expect(within(dialog).getByText(/stay in this page/)).toBeVisible()
+  expect(within(dialog).getByRole('button', { name: 'Choose photo files' })).toBeEnabled()
+  const file = new File(['photo'], 'preview.png', { type: 'image/png' })
+  fireEvent.change(within(dialog).getByLabelText('Photo library file input'), { target: { files: [file] } })
+  fireEvent.change(within(dialog).getByRole('textbox', { name: 'Caption for preview.png (optional)' }), { target: { value: 'Testing photos' } })
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Upload photos' }))
+  await waitFor(() => expect(onUpload).toHaveBeenCalledWith([{ file, caption: 'Testing photos' }], dayDate, expect.any(Function)))
 })

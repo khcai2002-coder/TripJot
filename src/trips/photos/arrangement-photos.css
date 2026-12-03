@@ -1,0 +1,48 @@
+.arrangement-photos { min-width: 0; width: 100%; }
+.arrangement-photo-stack {
+  position: relative; display: block; width: 100%; aspect-ratio: 1.1; min-height: 56px;
+  padding: 0; border: 0; background: transparent; cursor: zoom-in; touch-action: pan-y pinch-zoom;
+}
+.arrangement-photo-layer {
+  position: absolute; inset: 4% 16%; width: 68%; height: 88%; object-fit: cover;
+  border: 2px solid #fffdf4; border-radius: 5px; box-shadow: 0 0 0 1px #342b22, 2px 3px #342b2240;
+  background: #e9dfca; pointer-events: none; user-select: none;
+}
+.arrangement-photo-stack[data-multiple=false] .arrangement-photo-layer { inset-inline: 4%; width: 92%; }
+.arrangement-photo-layer-0 { z-index: 2; }
+.arrangement-photo-layer-1 { transform: translate(-16%, 5%) rotate(-9deg); }
+.arrangement-photo-layer-2 { transform: translate(16%, 5%) rotate(9deg); }
+.arrangement-photo-counter {
+  position: absolute; z-index: 3; right: 0; bottom: 0; border: 1px solid #30271d;
+  padding: .08rem .28rem; border-radius: 5px; background: #fff8e3; color: #241e18;
+  white-space: nowrap; font-size: .7rem; font-weight: 700;
+}
+.arrangement-photo-dialog {
+  box-sizing: border-box; width: min(92vw, 680px); max-width: none; max-height: 92dvh; padding: 0;
+  color: #211b16; background: #fff9e9; border: 2px solid #1e1e1e; border-radius: 12px; box-shadow: 4px 4px #1e1e1e;
+}
+.arrangement-photo-dialog::backdrop { background: #201b19ba; }
+.arrangement-photo-dialog-inner { display: grid; gap: .45rem; padding: .55rem; }
+.arrangement-photo-dialog header, .arrangement-photo-controls { display: flex; align-items: center; gap: .55rem; justify-content: space-between; }
+.arrangement-photo-dialog header h3 { overflow-wrap: anywhere; margin: 0; }
+.arrangement-photo-dialog button {
+  min-width: 44px; min-height: 44px; flex: none; border: 2px solid #1e1e1e; border-radius: 8px;
+  font: 700 1.4rem/1 system-ui; color: inherit; background: #fce493; cursor: pointer;
+}
+.arrangement-photo-full {
+  display: block; width: 100%; height: auto; max-height: 66dvh; object-fit: contain;
+  touch-action: pan-y pinch-zoom; background: #f2e9d4; border-radius: 6px;
+}
+html:has(.arrangement-photo-dialog[open]) { overflow: hidden; overscroll-behavior: none; }
+html:has(.arrangement-photo-dialog[open][data-preserve-gutter]) { scrollbar-gutter: stable; }
+.sketch-itinerary-side .phase4-timeline-compact li.has-arrangement-photos {
+  grid-template-columns: 2.6rem minmax(0,1fr) clamp(64px, 23%, 95px);
+  align-items: start; column-gap: .45rem;
+}
+.has-arrangement-photos .arrangement-timeline-text { grid-column: 2; min-width: 0; overflow-wrap: anywhere; }
+.has-arrangement-photos .arrangement-photos { grid-column: 3; align-self: center; }
+.has-arrangement-photos .phase4-timeline-date { grid-column: 1; }
+.proposal-arrangement-photos { width: min(132px, 100%); }
+.arrangement-file-list { display: grid; list-style: none; padding: 0; margin: .35rem 0; gap: .3rem; }
+.arrangement-file-list li { display: flex; gap: .4rem; justify-content: space-between; align-items: center; overflow-wrap: anywhere; }
+.arrangement-file-list button { min-width: 44px; min-height: 44px; flex: none; }

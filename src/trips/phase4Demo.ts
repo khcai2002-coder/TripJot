@@ -23,6 +23,7 @@ export function makeDemoDiscussion(language: 'zh' | 'en', now: number, start: st
     ...seed('demo-douro-cruise', tr('乘坐杜罗河游船', 'Take a Douro River cruise'), 'open'),
     type: 'place', simple_proposal: true, arrangement: true, cost_estimate: 28, currency: 'EUR',
     day_date: shiftDate(start, 6), time: '16:00',
+    body: tr('葡萄牙旅行资料：', 'Portugal travel information: ') + 'https://www.visitportugal.com/en',
   }
   const adopted = seed('demo-adopted', tr('到河畔散步', 'Take a riverside walk'), 'adopted')
   const rejected = seed('demo-rejected', tr('改成深夜散步', 'Switch to a late-night walk'), 'rejected')

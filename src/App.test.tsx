@@ -283,3 +283,33 @@ test('opening a bookmarked historical itinerary also has a working in-site retur
   fireEvent.click(screen.getByRole('link', { name: '返回历史旅行' }))
   expect(await screen.findByRole('heading', { name: '历史旅行' })).toBeVisible()
 })
+
+test('pasted share links remain tappable in both direct and voted arrangements', async () => {
+  vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
+  vi.setSystemTime(new Date(2026, 11, 3, 12))
+  window.location.hash = '/demo'
+  render(<App />)
+  fireEvent.click(screen.getByRole('button', { name: zh.notes }))
+  const form = within(screen.getByRole('form', { name: '新增安排' }))
+  const share = '小红书分享： https://xhslink.com/a/abc，收藏后见！\n另看（https://www.instagram.com/p/demo/?a=1&b=2）。'
+  fireEvent.change(form.getByLabelText('标题'), { target: { value: '分享口袋清单' } })
+  fireEvent.change(form.getByLabelText('行程日期'), { target: { value: '2026-12-15' } })
+  fireEvent.change(form.getByLabelText('说明'), { target: { value: share } })
+  fireEvent.click(form.getByRole('button', { name: '直接加入' }))
+  await form.findByRole('status')
+  const vote = screen.getByRole('article', { name: '乘坐杜罗河游船' })
+  const example = 'https://www.visitportugal.com/en'
+  expect(within(vote).getByRole('link', { name: example })).toHaveAttribute('href', example)
+  fireEvent.click(within(vote).getByRole('button', { name: '采纳 (2)' }))
+  fireEvent.click(screen.getByRole('button', { name: zh.plan }))
+  const day = within(screen.getByRole('group', { name: zh.tripDays }))
+  fireEvent.click(day.getByRole('button', { name: /^第1天/ }))
+  const xhs = await screen.findByRole('link', { name: 'https://xhslink.com/a/abc' })
+  expect(xhs).toHaveAttribute('href', 'https://xhslink.com/a/abc')
+  expect(xhs).toHaveAttribute('rel', 'noopener noreferrer')
+  expect(xhs).toHaveAttribute('target', '_blank')
+  expect(xhs.closest('p')?.textContent).toBe(share)
+  expect(screen.getByRole('link', { name: 'https://www.instagram.com/p/demo/?a=1&b=2' })).toBeVisible()
+  fireEvent.click(day.getByRole('button', { name: /^第7天/ }))
+  expect(screen.getByRole('link', { name: example })).toHaveAttribute('href', example)
+})

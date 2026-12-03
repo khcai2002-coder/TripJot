@@ -1,0 +1,23 @@
+.arrangement-note {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.arrangement-note a {
+  display: inline-block;
+  box-sizing: border-box;
+  min-width: 44px;
+  max-width: 100%;
+  min-height: 44px;
+  padding-block: .55rem;
+  color: #245642;
+  font-weight: 650;
+  text-decoration: underline;
+  text-underline-offset: .14em;
+  overflow-wrap: anywhere;
+}
+.arrangement-note a:focus-visible {
+  outline: 2px solid #245642;
+  outline-offset: 2px;
+  border-radius: .2rem;
+}
