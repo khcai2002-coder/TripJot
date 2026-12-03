@@ -26,7 +26,15 @@ export function localDate(date = new Date()) {
 
 export function countdown(start: string, end: string, confirmed: string, today: string) {
   if (today > end) return { phase: 'after', days: 0, percent: 100 } as const
-  if (today >= start) return { phase: 'during', days: inclusiveDays(start, today), percent: 100 } as const
+  if (today === end) return { phase: 'return-today', days: 0, percent: 100 } as const
+  if (today >= start) {
+    const elapsed = dateDifference(start, today)
+    return {
+      phase: 'during',
+      days: dateDifference(today, end),
+      percent: Math.round(elapsed / inclusiveDays(start, end) * 100),
+    } as const
+  }
   const wait = dateDifference(confirmed, start)
   const elapsed = dateDifference(confirmed, today)
   const percent = wait > 0 ? Math.max(0, Math.min(100, Math.round(elapsed / wait * 100))) : 0
