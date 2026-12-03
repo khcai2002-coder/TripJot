@@ -38,7 +38,7 @@ test('direct invite route asks only for a display name', () => {
   expect(screen.getAllByRole('textbox')).toEqual([screen.getByLabelText(zh.displayName)])
 })
 
-test('demo renders the Portuguese sample offline and filters adopted items by day', () => {
+test('demo renders the Portuguese sample offline and shows sample stops only on a selected day', () => {
   window.location.hash = '/demo'
   const fetch = vi.spyOn(window, 'fetch')
   render(<App />)
@@ -46,12 +46,14 @@ test('demo renders the Portuguese sample offline and filters adopted items by da
   expect(screen.getByRole('img', { name: '葡萄牙' })).toBeVisible()
   expect(screen.queryByText('葡萄牙')).not.toBeInTheDocument()
   expect(screen.getByText('7 天')).toBeVisible()
-  expect(screen.getByText(zh.demoSee)).toBeVisible()
+  expect(screen.getByRole('region', { name: '全程路线地图' })).toBeVisible()
   fireEvent.click(screen.getByRole('button', { name: /^第1天/ }))
-  expect(screen.getByText(zh.demoStay)).toBeVisible()
-  expect(screen.queryByText(zh.demoSee)).not.toBeInTheDocument()
+  const agenda = screen.getByRole('list', { name: '当天时间表' })
+  expect(within(agenda).getByText('商业广场')).toBeVisible()
+  expect(within(agenda).queryByText('贝伦塔')).not.toBeInTheDocument()
   fireEvent.click(screen.getByRole('button', { name: zh.all }))
-  expect(screen.getByText(zh.demoSee)).toBeVisible()
+  expect(screen.queryByRole('list', { name: '当天时间表' })).not.toBeInTheDocument()
+  expect(screen.getByRole('region', { name: '全程路线地图' })).toBeVisible()
   expect(fetch).not.toHaveBeenCalled()
 })
 
