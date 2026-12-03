@@ -1,3 +1,4 @@
+import { addArrangementWithPhotos } from './photos/arrangementPhotos'
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { Link, Navigate, useNavigate, useParams } from 'react-router'
 import { Card, PageTitle, PillButton } from '../components/Shell'
@@ -266,7 +267,9 @@ function GroupRoute({ id, archive }: { id: string; archive: boolean }) {
       discussionRunning.current = true
       setDiscussionError(undefined)
       try {
-        const saved = await performDiscussionAction(id, action)
+        const saved = action.kind === 'add' && action.files?.length
+          ? (await addArrangementWithPhotos(id, memberId, action.entry, action.files), true)
+          : await performDiscussionAction(id, action)
         if (!saved) setDiscussionError('phaseVoteClosed')
         refresh()
         return saved

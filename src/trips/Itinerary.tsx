@@ -1,3 +1,8 @@
+import { ArrangementPhotoStack } from './photos/ArrangementPhotoStack'
+import type { ArrangementPhoto } from './photos/arrangementPhotos'
+import { useArrangementPhotos, type ArrangementPhotoIndex } from './photos/useArrangementPhotos'
+import { demoPhotos } from './photos/PhotoGallery'
+import { ArrangementNote } from './ArrangementNote'
 import { RouteMap } from './RouteMap'
 import { Link } from 'react-router'
 import { useArchiveBack, useHistoryTab } from './historyNavigation'
@@ -15,6 +20,7 @@ import { Postcard } from './Postcard'
 import { DiscussionPanel } from './DiscussionPanel'
 import { DirectTripLists } from './DirectTripLists'
 import { PhotoSection } from './photos/PhotoSection'
+import { usePreviewPhotoWall, type PreviewPhotoWall } from './photos/usePreviewPhotoWall'
 import type { PhotoGroup } from './photos/photoTypes'
 import type { DiscussionAction, DiscussionController, Phase4Item } from './phase4'
 import { isTimelineItem } from './phase4'
@@ -199,7 +205,9 @@ function noteItems(items: readonly Phase4Item[]): Item[] {
   })
 }
 
-function TimelineEntries({ items, heading, compact = false }: { items: readonly Phase4Item[]; heading: string; compact?: boolean }) {
+function TimelineEntries({ items, heading, compact = false, photosByItem }: {
+  items: readonly Phase4Item[]; heading: string; compact?: boolean; photosByItem?: Record<string, ArrangementPhoto[]>
+}) {
   const { t } = useT()
   const label = useDateLabels(true)
   const timeline = items.filter(isTimelineItem).sort((a, b) =>
@@ -207,21 +215,30 @@ function TimelineEntries({ items, heading, compact = false }: { items: readonly 
     || (a.time ?? '24:00').localeCompare(b.time ?? '24:00'))
   return <section className={'card phase4-timeline' + (compact ? ' phase4-timeline-compact' : '')}>
     <h2>{heading}</h2>
-    {timeline.length ? <ol aria-label={heading}>{timeline.map(item => <li key={item.id}>
-      {(!compact || item.time) && <p className="phase4-timeline-date">{compact ? (item.time && <time dateTime={item.time}>{item.time.slice(0, 5)}</time>) : <>
-        {item.day_date ? <time dateTime={item.day_date}>{label(item.day_date).date}</time>
-          : t('phaseAnyDay')}{item.time && <> · <time dateTime={item.time}>{item.time.slice(0, 5)}</time></>}
-      </>}</p>}
-      <strong>{item.title}</strong>
-      {item.location_name && <p className="trip-note">{item.location_name}</p>}
-      {item.body && <p className="trip-note">{item.body}</p>}
-    </li>)}</ol> : <p>{t('timelineEmpty')}</p>}
+    {timeline.length ? <ol aria-label={heading}>{timeline.map(item => {
+      const photos = photosByItem?.[item.id]
+      const text = <>
+        <strong>{item.title}</strong>
+        {item.location_name && <p className="trip-note">{item.location_name}</p>}
+        {item.body && <ArrangementNote className="trip-note" body={item.body} />}
+      </>
+      return <li key={item.id} className={photos?.length ? 'has-arrangement-photos' : undefined}>
+        {(!compact || item.time) && <p className="phase4-timeline-date">{compact ? (item.time && <time dateTime={item.time}>{item.time.slice(0, 5)}</time>) : <>
+          {item.day_date ? <time dateTime={item.day_date}>{label(item.day_date).date}</time>
+            : t('phaseAnyDay')}{item.time && <> · <time dateTime={item.time}>{item.time.slice(0, 5)}</time></>}
+        </>}</p>}
+        {photos?.length ? <>
+          <div className="arrangement-timeline-text">{text}</div>
+          <ArrangementPhotoStack title={item.title} photos={photos} />
+        </> : text}
+      </li>
+    })}</ol> : <p>{t('timelineEmpty')}</p>}
   </section>
 }
 
-export function Itinerary({ title, start, end, country, confirmed, items, sample = false, actions, demoToday, discussion, photoGroup, historyTab, archiveBack }: Ticket & {
+export function Itinerary({ title, start, end, country, confirmed, items, sample = false, actions, demoToday, discussion, photoGroup, historyTab, archiveBack, demoArrangementPhotos, photoPreview }: Ticket & {
   title: string; confirmed: string; sample?: boolean; actions?: ReactNode; demoToday?: string; discussion?: DiscussionController; photoGroup?: PhotoGroup
-  historyTab?: ReturnType<typeof useHistoryTab>; archiveBack?: string
+  historyTab?: ReturnType<typeof useHistoryTab>; archiveBack?: string; demoArrangementPhotos?: ArrangementPhotoIndex; photoPreview?: PreviewPhotoWall
 }) {
   const { t } = useT()
   const [activeSection, setActiveSection] = useState<typeof sections[number]['key']>('plan')
@@ -230,6 +247,8 @@ export function Itinerary({ title, start, end, country, confirmed, items, sample
   const [photoVisit] = useState(() => Math.random().toString(36).slice(2))
   const image = countryImage(country)
   const displayItems = discussion ? noteItems(discussion.snapshot.items) : items
+  const realArrangementPhotos = useArrangementPhotos(sample ? undefined : photoGroup?.groupId, discussion?.snapshot)
+  const arrangementPhotos = sample ? demoArrangementPhotos : realArrangementPhotos
   const selectedTimeline = discussion?.snapshot.items.filter(item => isTimelineItem(item) && item.day_date === selected) ?? []
   const dayNumber = dayTabs(start, end).find(day => day.date === selected)?.day
   const places = mapPlaces(discussion?.snapshot.items ?? [], dayTabs(start, end), selected)
@@ -274,14 +293,14 @@ export function Itinerary({ title, start, end, country, confirmed, items, sample
         <div className="sketch-itinerary-side">
           {selected ? <>
             <PhotoSection key={'photos:' + selected} dayDate={selected} start={start} end={end} group={photoGroup}
-              visitSeed={photoVisit} demo={sample} />
-            <TimelineEntries items={selectedTimeline} heading={t('phaseTimelineForDay')} compact />
+              visitSeed={photoVisit} demo={sample} preview={photoPreview} />
+            <TimelineEntries items={selectedTimeline} heading={t('phaseTimelineForDay')} photosByItem={arrangementPhotos?.byItem} compact />
           </> : discussion && <DirectTripLists snapshot={discussion.snapshot} perform={discussion.perform} />}
         </div>
       </div>
     </> : section === 'notes' ?
       (discussion ? <>
-        <DiscussionPanel snapshot={discussion.snapshot} start={start} end={end} perform={discussion.perform} demo={sample} />
+        <DiscussionPanel snapshot={discussion.snapshot} start={start} end={end} perform={discussion.perform} demo={sample} photosByProposal={arrangementPhotos?.byProposal} />
         <DirectTripLists snapshot={discussion.snapshot} perform={discussion.perform} manage />
       </>
         : <section className="card itinerary-placeholder"><h2>{t('notes')}</h2><p>{t('phaseDiscussionUnavailable')}</p></section>)
@@ -300,19 +319,34 @@ export function Itinerary({ title, start, end, country, confirmed, items, sample
 
 export function DemoPage({ past = false }: { past?: boolean }) {
   const { t, language } = useT()
+  const photoPreview = usePreviewPhotoWall(!past && import.meta.env.VITE_TRIPMATE_PRIVATE_PHOTO_PREVIEW === 'true')
   const archiveBack = useArchiveBack('/demo')
   const historyTab = useHistoryTab()
   const [started] = useState(Date.now)
   const [now, setNow] = useState(started)
-  const [actions, setActions] = useState<{ action: DiscussionAction; at: number }[]>([])
+  const previewPhotoUrls = useRef(new Set<string>())
+  useEffect(() => {
+    const urls = previewPhotoUrls.current
+    return () => { for (const url of urls) URL.revokeObjectURL(url); urls.clear() }
+  }, [])
+  const [actions, setActions] = useState<{ action: DiscussionAction; at: number; photos: ArrangementPhoto[] }[]>([])
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 1000)
     return () => window.clearInterval(timer)
   }, [])
   async function perform(action: DiscussionAction) {
     const at = Date.now()
-    setActions(current => [...current, { action, at }])
-    setNow(at)
+    const photos = action.kind === 'add' && action.files?.length
+      ? await Promise.all(action.files.map(async file => {
+        const { inspectOriginalPhoto } = await import('./photos/originalPhoto')
+        const { blob, width, height } = await inspectOriginalPhoto(file)
+        const url = URL.createObjectURL(blob)
+        previewPhotoUrls.current.add(url)
+        return { id: crypto.randomUUID(), url, width, height }
+      })) : []
+    const storedAction = action.kind === 'add' ? { kind: action.kind, entry: action.entry } : action
+    setActions(current => [...current, { action: storedAction, at, photos }])
+    setNow(Date.now())
     return true
   }
   const requestedToday = past ? null : new URLSearchParams(window.location.search).get('today')
@@ -330,7 +364,17 @@ export function DemoPage({ past = false }: { past?: boolean }) {
     applyDemoDiscussion(state, record.action, record.at, 'demo-user-entry-' + index),
   makeDemoDiscussion(language, started, start, items))
   const snapshot = evaluateDemoDiscussion(model, now)
-  return <Itinerary historyTab={historyTab} archiveBack={past ? archiveBack : undefined} title={t(past ? 'demoPastTitle' : 'demoTitle')} country="PT"
+  const sampleImages = demoPhotos(shiftDate(start, 2), start).slice(0, 3).flatMap(photo =>
+    photo.url ? [{ id: photo.id, url: photo.url, width: photo.width, height: photo.height }] : [])
+  const allDemoPhotos: Record<string, ArrangementPhoto[]> = { 'demo-cascais-time-1': sampleImages, 'demo-douro-cruise': sampleImages }
+  actions.forEach((action, index) => {
+    if (action.photos.length) allDemoPhotos['demo-user-entry-' + index] = action.photos
+  })
+  const demoArrangementPhotos = {
+    byItem: Object.fromEntries(snapshot.items.flatMap(item => allDemoPhotos[item.id] ? [[item.id, allDemoPhotos[item.id]]] : [])),
+    byProposal: Object.fromEntries(snapshot.proposals.flatMap(item => allDemoPhotos[item.id] ? [[item.id, allDemoPhotos[item.id]]] : [])),
+  }
+  return <Itinerary historyTab={historyTab} photoPreview={photoPreview} demoArrangementPhotos={demoArrangementPhotos} archiveBack={past ? archiveBack : undefined} title={t(past ? 'demoPastTitle' : 'demoTitle')} country="PT"
     start={start} end={past ? demoPastTrip.end : shiftDate(start, 6)}
     confirmed={past ? demoPastTrip.confirmed : '2026-11-21T12:00:00'} items={items} sample demoToday={demoToday}
     discussion={{ snapshot, perform }} />

@@ -2,7 +2,7 @@ import { isCountry } from './countries'
 import { inclusiveDays, isIsoDate, localDate, maxTripDays } from './dates'
 import { createClient } from '@supabase/supabase-js'
 import type { DiscussionAction, DiscussionData, DiscussionSnapshot, DiscussionVoteChoice } from './phase4'
-import type { PhotoGroup, PhotoRecord, PhotoUploadProgress, PhotoView } from './photos/photoTypes'
+import type { PhotoDraft, PhotoGroup, PhotoRecord, PhotoUploadProgress, PhotoView } from './photos/photoTypes'
 import { completedTrips } from './tripHistory'
 import { photoError, uploadDayPhotos } from './photos/photoUpload'
 
@@ -58,7 +58,7 @@ type JoinResult =
 
 let sessionRequest: Promise<void> | undefined
 
-function database() {
+export function database() {
   const client = getClient()
   if (!client) throw new Error('Supabase configuration is missing')
   return client
@@ -74,7 +74,7 @@ async function establishSession() {
   }
 }
 
-function ensureSession() {
+export function ensureSession() {
   sessionRequest ??= establishSession().finally(() => { sessionRequest = undefined })
   return sessionRequest
 }
@@ -264,9 +264,15 @@ const photoColumns = 'id,group_id,day_date,uploader_member_id,storage_path,width
 export async function loadPhotoDay(groupId: string, date: string): Promise<PhotoView[]> {
   await ensureSession()
   const db = database()
-  const rows = await readPages<PhotoRecord>((start, end) => db.from('photos').select(photoColumns)
+  const read = (columns: string) => readPages<PhotoRecord>((start, end) => db.from('photos').select(columns)
     .eq('group_id', groupId).eq('day_date', date).order('created_at').order('id').range(start, end)
     .returns<PhotoRecord[]>())
+  let rows: PhotoRecord[]
+  try { rows = await read(photoColumns + ',caption') }
+  catch (error) {
+    if (errorCode(error) !== '42703' && errorCode(error) !== 'PGRST204') throw error
+    rows = await read(photoColumns)
+  }
   const links = new Map<string, string>()
   for (let i = 0; i < rows.length; i += 50) {
     const batch = rows.slice(i, i + 50)
@@ -279,13 +285,13 @@ export async function loadPhotoDay(groupId: string, date: string): Promise<Photo
   return rows.map(row => ({ ...row, url: links.get(row.storage_path) ?? null }))
 }
 
-export async function uploadTripPhotos(group: PhotoGroup, files: File[], day: string, progress: (p: PhotoUploadProgress) => void) {
+export async function uploadTripPhotos(group: PhotoGroup, drafts: readonly PhotoDraft[], day: string, progress: (p: PhotoUploadProgress) => void) {
   if (navigator.onLine === false) throw new Error('offline')
   try { await ensureSession() } catch (cause) { throw new Error(photoError(cause, navigator.onLine)) }
   const db = database()
   const bucket = db.storage.from(photoBucket)
   await uploadDayPhotos({
-    compress: async file => (await import('./photos/compressPhoto')).compressPhoto(file),
+    inspect: async file => (await import('./photos/originalPhoto')).inspectOriginalPhoto(file),
     put: async (path, data, contentType) => {
       unwrap(await bucket.upload(path, data, { contentType, upsert: false, cacheControl: '60' }))
     },
@@ -293,7 +299,7 @@ export async function uploadTripPhotos(group: PhotoGroup, files: File[], day: st
     remove: async path => { unwrap(await bucket.remove([path])) },
     online: () => navigator.onLine,
     makeId: () => crypto.randomUUID(),
-  }, group, files, day, progress)
+  }, group, drafts, day, progress)
 }
 
 export async function downloadTripPhoto(photo: PhotoRecord, filename: string) {

@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react'
 import { deleteTripPhoto, downloadTripPhoto, loadPhotoDay, uploadTripPhotos } from '../api'
 import { PhotoGallery } from './PhotoGallery'
+import type { PreviewPhotoWall } from './usePreviewPhotoWall'
 import type { PhotoGroup, PhotoView } from './photoTypes'
 
 const refreshMillis = 240_000
 
-export function PhotoSection({ dayDate, start, end, group, visitSeed, demo = false }: {
-  dayDate: string; start: string; end: string; group?: PhotoGroup; visitSeed: string; demo?: boolean
+export function PhotoSection({ dayDate, start, end, group, visitSeed, demo = false, preview }: {
+  dayDate: string; start: string; end: string; group?: PhotoGroup; visitSeed: string; demo?: boolean; preview?: PreviewPhotoWall
 }) {
   const [photos, setPhotos] = useState<PhotoView[]>([])
   const [unavailable, setUnavailable] = useState(false)
@@ -45,13 +46,13 @@ export function PhotoSection({ dayDate, start, end, group, visitSeed, demo = fal
     }
   }, [groupId, demo])
 
-  return <PhotoGallery dayDate={dayDate} start={start} end={end} photos={photos}
+  return <PhotoGallery dayDate={dayDate} start={start} end={end} photos={preview?.photos ?? photos}
     members={group?.members ?? []} memberId={group?.memberId ?? ''} creatorMemberId={group?.creatorMemberId ?? null}
     visitSeed={visitSeed} demo={demo} busy={busy} unavailable={unavailable || !group && !demo}
-    onUpload={!group || demo ? undefined : async (files, day, progress) => {
-      try { await uploadTripPhotos(group, files, day, progress) }
+    onUpload={preview?.upload ?? (!group || demo ? undefined : async (drafts, day, progress) => {
+      try { await uploadTripPhotos(group, drafts, day, progress) }
       finally { if (day === dayDate) refresh() }
-    }}
+    })}
     onDownload={!group || demo ? undefined : downloadTripPhoto}
     onDelete={!group || demo ? undefined : async photo => {
       try { await deleteTripPhoto(photo) } finally { refresh() }

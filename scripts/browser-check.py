@@ -425,6 +425,12 @@ def check_discussion(page, width, language, screenshots=None):
     form.get_by_role("button", name=direct).click()
     expect(page.get_by_role("region", name=opened).get_by_text("Easy afternoon walk")).to_have_count(0)
     form.get_by_label(title, exact=True).fill("Try the old town")
+    details = "说明" if language == "zh" else "Details"
+    xhs = "https://xhslink.com/a/copied"
+    instagram = "https://www.instagram.com/p/sample/?igsh=" + "abc123" * 18 + "&from=share"
+    facebook = "https://www.facebook.com/share/r/test/?mibextid=abc"
+    direct_note = f"小红书：{xhs}，收藏后见！\n（{instagram}）。"
+    form.get_by_label(details, exact=True).fill(direct_note)
     form.get_by_role("combobox").select_option(index=1)
     form.get_by_label(time_label, exact=True).fill("08:15")
     cost_label, currency_label = ("预计费用", "货币代码") if language == "zh" else ("Estimated cost", "Currency code")
@@ -439,6 +445,7 @@ def check_discussion(page, width, language, screenshots=None):
     expect(form.get_by_label(title, exact=True)).to_have_value("")
     form.get_by_role("combobox").select_option(index=1)
     form.get_by_label(title, exact=True).fill("Voted museum stop")
+    form.get_by_label(details, exact=True).fill(f"See ({facebook}).")
     form.get_by_label(time_label, exact=True).fill("16:00")
     form.get_by_label(cost_label, exact=True).fill("99")
     form.get_by_label(currency_label, exact=True).fill("EUR")
@@ -447,9 +454,12 @@ def check_discussion(page, width, language, screenshots=None):
     voted = page.get_by_role("article", name="Voted museum stop")
     expect(voted).to_be_visible()
     expect(voted.get_by_text("16:00", exact=False)).to_be_visible()
+    expect(voted.get_by_role("link", name=facebook)).to_have_attribute("href", facebook)
+    check_layout(page, width)
     cruise = "乘坐杜罗河游船" if language == "zh" else "Take a Douro River cruise"
     card = page.get_by_role("article", name=cruise)
     expect(page.get_by_role("region", name=opened).get_by_role("article", name=cruise)).to_be_visible()
+    expect(card.locator(".arrangement-photo-stack img")).to_have_count(3)
     card.get_by_role("button", name="采纳 (2)" if language == "zh" else "Adopt (2)", exact=True).click()
     expect(page.get_by_role("region", name=closed).get_by_role("article", name=cruise)).to_be_visible()
     nav.get_by_role("button", name=copy["tabs"][0]).click()
@@ -468,9 +478,25 @@ def check_discussion(page, width, language, screenshots=None):
     expect(day_timeline.locator("li").first.get_by_text("Try the old town")).to_be_visible()
     expect(day_timeline.get_by_text("08:15")).to_be_visible()
     expect(day_timeline.get_by_text(query, exact=True)).to_be_visible()
+    xhs_link = day_timeline.get_by_role("link", name=xhs)
+    expect(xhs_link).to_have_attribute("href", xhs)
+    expect(xhs_link).to_have_attribute("rel", "noopener noreferrer")
+    expect(day_timeline.get_by_role("link", name=instagram)).to_have_attribute("href", instagram)
+    assert xhs_link.locator("xpath=..").text_content() == direct_note
     check_layout(page, width)
+    if width == 360:
+        page.context.route("https://xhslink.com/**", lambda route: route.fulfill(body="Mock share page"))
+        with page.expect_popup() as popup:
+            xhs_link.tap()
+        expect(popup.value).to_have_url(xhs)
+        popup.value.close()
+        page.context.unroute("https://xhslink.com/**")
+    page.locator(".day-picker button").nth(7).click()
+    approved_link = "https://www.visitportugal.com/en"
+    expect(day_timeline.get_by_role("link", name=approved_link)).to_have_attribute("href", approved_link)
+    expect(day_timeline.locator("li").filter(has_text=cruise).locator(".arrangement-photo-stack img")).to_have_count(3)
     page.locator(".day-picker button").first.click()
-    print(f"{language} {width}px: one arrangement form, optional time/place, direct vs vote, Day layout, checklist and budget passed")
+    print(f"{language} {width}px: one arrangement form, optional time/place, direct vs vote, Day layout, checklist, budget and tappable share links passed")
 
 
 def check_photo_demo(page, width, language, screenshots):
@@ -479,7 +505,14 @@ def check_photo_demo(page, width, language, screenshots):
     expect(frames).to_have_count(0)
     page.locator(".day-picker button").nth(1).click()
     expect(frames).to_have_count(3)
-    assert all(not text.strip() for text in frames.all_inner_texts()), "photo frames must have no visible captions"
+    captions = ["梦想照片", "住宿照片", "旅途风景"] if language == "zh" else ["Dream photo", "Where we stay", "Along the way"]
+    expect(frames.locator(".trip-photo-frame-caption")).to_have_count(3)
+    assert set(frames.all_inner_texts()) == set(captions)
+    for frame in frames.all():
+        assert frame.locator("img").bounding_box()["y"] < frame.locator(".trip-photo-frame-caption").bounding_box()["y"]
+    check_layout(page, width)
+    if screenshots and width in (360, 1280):
+        page.locator(".trip-photo-wall").screenshot(path=screenshots / f"photo-wall-captions-{width}-{language}.png")
     frame = frames.first
     expect(frame).to_have_accessible_name("打开当天相册 1" if language == "zh" else "Open day gallery 1")
     assert frame.bounding_box()["width"] >= 44 and frame.bounding_box()["height"] >= 44
@@ -523,11 +556,17 @@ def check_photo_wall_rotation(browser, base_url, reduced):
     def sources():
         return pictures.evaluate_all("(imgs) => imgs.map(img => img.getAttribute('src'))")
 
+    def captions_by_image():
+        frames = page.locator(".trip-photo-frame")
+        return dict(frames.evaluate_all("rows => rows.map(f => [f.querySelector('img').getAttribute('src'), f.textContent])"))
+
     initial = sources()
-    assert len(set(initial)) == 3
+    original_captions = captions_by_image()
+    assert len(set(initial)) == 3 and len(set(original_captions.values())) == 3
     page.clock.run_for(6_100)
     next_sources = sources()
     assert len(set(next_sources)) == 3
+    assert captions_by_image() == original_captions, "the caption must follow its own photo"
     if reduced:
         assert next_sources == initial
     else:
@@ -595,21 +634,21 @@ def check_authenticated_photo_flow(browser, base_url):
                     assert req.post_data_json["expiresIn"] == 300
                     return route.fulfill(json={"signedURL": f"/object/sign/trip-photos/{key}?token=local-test"}, headers=cors)
                 filename = params.get("download", [""])[0]
-                headers = {**cors, "content-type": "image/jpeg"}
+                headers = {**cors, "content-type": "image/png"}
                 if filename:
                     downloads.append(filename)
                     headers["content-disposition"] = "attachment; filename*=UTF-8''" + quote(filename)
                 return route.fulfill(body=blobs[key], headers=headers)
             if path.startswith(upload + "/") and method == "POST":
                 key = path[len(upload) + 1:]
-                assert key.startswith(f"{group}/{member}/") and key.endswith(".jpg")
+                assert key.startswith(f"{group}/{member}/") and key.endswith(".png")
                 raw = req.post_data_buffer
                 typ = req.headers.get("content-type", "")
                 if typ.startswith("multipart/"):
                     marker = f"Content-Type: {typ}\r\nMIME-Version: 1.0\r\n\r\n".encode()
                     parts = BytesParser(policy=policy.default).parsebytes(marker + raw).iter_parts()
-                    raw = next(part.get_payload(decode=True) for part in parts if part.get_content_type() == "image/jpeg")
-                assert raw[:2] == b"\xff\xd8" and raw != seed and len(raw) <= 205_000
+                    raw = next(part.get_payload(decode=True) for part in parts if part.get_content_type() == "image/png")
+                assert raw == seed, "upload must preserve the original bytes"
                 state["uploaded"] += 1
                 blobs[key] = raw
                 return route.fulfill(json={"Key": key}, headers=cors)
@@ -624,6 +663,7 @@ def check_authenticated_photo_flow(browser, base_url):
             if method == "POST":
                 row = req.post_data_json
                 assert row["storage_path"] in blobs and row["day_date"] == "2026-12-16" and row["width"] == 180 and row["height"] == 110
+                assert row.get("caption") == "Dream photo"
                 rows.append({**row, "created_at": "2026-12-03T00:00:00Z"})
                 return route.fulfill(status=201, body="", headers=cors)
             if method == "DELETE":
@@ -641,6 +681,7 @@ def check_authenticated_photo_flow(browser, base_url):
                         "invite_code": "e" * 32, "confirmed_proposal_id": "plan", "confirmed_at": "2026-12-01T12:00:00Z"}],
             "proposals": [{"id": "plan", "country_code": "PT", "start_date": "2026-12-15", "end_date": "2026-12-17"}],
             "my_member": member, "members": [{"id": member, "display_name": "Ming"}], "votes": [],
+            "read_arrangement_photos": [],
             "discussion_read": {key: [] for key in ("proposals", "votes", "comments", "checklist", "budget", "items")},
         }
         return route.fulfill(json=response[endpoint], headers=cors)
@@ -657,20 +698,77 @@ def check_authenticated_photo_flow(browser, base_url):
     camera = gallery.locator('input[type=file][capture=environment]')
     expect(camera).to_have_count(1)
     library.set_input_files({"name": "original.png", "mimeType": "image/png", "buffer": seed})
+    assert not state["uploaded"], "selecting files must not upload before adding a caption"
+    gallery.get_by_role("textbox", name="Caption for original.png (optional)").fill("Dream photo")
+    gallery.get_by_role("button", name="Upload photos").click()
     expect(gallery.get_by_role("button", name="Open photo 1")).to_be_visible()
+    gallery.get_by_role("button", name="Open photo 1").click()
+    expect(gallery.locator(".trip-photo-caption")).to_have_text("Dream photo")
+    page.keyboard.press("Escape")
+    expect(page.locator(".trip-photo-wall .trip-photo-frame-caption")).to_have_text("Dream photo")
+    page.locator(".trip-photo-frame").first.click()
     assert state["uploaded"] == 1 and state["sign_calls"] > 0
     assert len(rows) == 1 and len(blobs) == 1
     with page.expect_download() as captured:
         gallery.get_by_role("button", name=re.compile("^Download")).first.click()
-    assert captured.value.suggested_filename == "旅伴-day2-1.jpg", captured.value.suggested_filename
-    assert downloads == ["旅伴-day2-1.jpg"]
+    assert captured.value.suggested_filename == "旅伴-day2-1.png", captured.value.suggested_filename
+    assert downloads == ["旅伴-day2-1.png"]
     gallery.get_by_role("button", name=re.compile("^Delete")).first.click()
     gallery.get_by_role("button", name=re.compile("^(?:Confirm delete)$")).last.click()
     expect(gallery.get_by_role("button", name="Open photo 1")).to_have_count(0)
     assert not rows and not blobs and state["deleted_rows"] == 1
     context.close()
-    print("Authenticated Storage HTTP mock: Canvas-only upload, Day 2 metadata, signed 300s download filename, and delete passed")
+    print("Authenticated Storage HTTP mock: byte-identical original upload, Day 2 metadata, signed 300s download filename, and delete passed")
 
+
+def check_arrangement_photos(page, width, language, screenshots):
+    zh = language == "zh"
+    form_name = "新增安排" if zh else "Add arrangement"
+    nav = page.get_by_role("navigation")
+    nav.get_by_role("button", name=COPY[language]["tabs"][0], exact=True).click()
+    day_picker = page.locator(".day-picker button")
+    day_picker.first.click()
+    expect(page.locator(".trip-photo-wall")).to_have_count(0)
+    day_picker.nth(3).click()
+    timeline = page.locator(".phase4-timeline")
+    stack = timeline.locator(".arrangement-photo-stack").first
+    expect(stack.locator("img")).to_have_count(3)
+    assert stack.bounding_box()["x"] > stack.locator("xpath=../..").locator(".arrangement-timeline-text").bounding_box()["x"]
+    stack.evaluate("""el => {
+      function touch(type, x) {
+        const point = new Touch({identifier: 1, target: el, clientX: x, clientY: 14})
+        el.dispatchEvent(new TouchEvent(type, {bubbles: true, touches: type === 'touchstart' ? [point] : [], changedTouches: [point]}))
+      }
+      touch('touchstart', 72); touch('touchend', 6);
+    }""")
+    expect(stack).to_have_attribute("aria-label", re.compile(r"2 / 3"))
+    stack.press("Enter")
+    dialog = page.locator(".arrangement-photo-dialog[open]")
+    expect(dialog).to_be_visible()
+    expect(dialog.get_by_role("img")).to_have_attribute("alt", re.compile(r"2 / 3"))
+    page.keyboard.press("ArrowRight")
+    expect(dialog.get_by_role("img")).to_have_attribute("alt", re.compile(r"3 / 3"))
+    check_layout(page, width)
+    page.keyboard.press("Escape")
+    expect(dialog).to_have_count(0)
+    expect(stack).to_be_focused()
+    if screenshots and width in (360, 1280):
+        page.locator(".sketch-itinerary-side").screenshot(path=screenshots / f"arrangement-and-wall-{width}-{language}.png")
+    nav.get_by_role("button", name=COPY[language]["tabs"][1], exact=True).click()
+    form = page.get_by_role("form", name=form_name)
+    form.get_by_label("标题" if zh else "Title").fill("Photo diary")
+    form.get_by_label("行程日期" if zh else "Trip day").select_option("2026-12-20")
+    form.get_by_label("图片（选填）" if zh else "Photos (optional)").set_input_files(
+        [{"name": "one.png", "mimeType": "image/png", "buffer": fixture_png()},
+         {"name": "two.png", "mimeType": "image/png", "buffer": fixture_png()}])
+    form.get_by_role("button", name="直接加入" if zh else "Add directly").click()
+    expect(form.get_by_role("status")).to_be_visible()
+    nav.get_by_role("button", name=COPY[language]["tabs"][0], exact=True).click()
+    day_picker.nth(6).click()
+    entry = page.locator(".phase4-timeline li").filter(has_text="Photo diary")
+    expect(entry.locator(".arrangement-photo-stack img")).to_have_count(2)
+    check_layout(page, width)
+    print(f"{language} {width}px: right-side photo stack, swipe, enlarge, optional upload passed")
 
 def check_language(page, width, language, args):
     copy = COPY[language]
@@ -734,6 +832,7 @@ def check_language(page, width, language, args):
     check_map(page, width, language, args.screenshots)
     check_discussion(page, width, language, args.screenshots)
     check_photo_demo(page, width, language, args.screenshots)
+    check_arrangement_photos(page, width, language, args.screenshots)
     if args.screenshots:
         if width in (360, 768, 1280):
             page.locator(".boarding-pass").screenshot(path=args.screenshots / f"postcard-pt-{width}-{language}.png")

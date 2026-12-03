@@ -1,3 +1,7 @@
+import { ORIGINAL_PHOTO_ACCEPT } from './photos/originalPhoto'
+import { ArrangementPhotoStack } from './photos/ArrangementPhotoStack'
+import { MAX_ARRANGEMENT_PHOTOS, type ArrangementPhoto } from './photos/arrangementPhotos'
+import { ArrangementNote } from './ArrangementNote'
 import { PlaceBinding } from './PlaceBinding'
 import type { Coordinates } from './map4b'
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
@@ -16,7 +20,8 @@ const copy = {
   zh: {
     heading: '讨论', arrangement: '新增安排', open: '投票中的提议', closed: '已结束的提议',
     noOpen: '目前没有投票中的提议。', noClosed: '还没有已结束的提议。', place: '地点', placeHint: '搜索地名，或直接保留输入的名称', required: '日期和标题必填，其余选填。', missingDay: '请选择行程日期。',
-    title: '标题', description: '说明', day: '行程日期', chooseDay: '请选择日期', time: '时间',
+    photos: '图片（选填）', photoHint: '最多 5 张 JPG、PNG、WebP 或 GIF，每张最多 20 MB。仅本组可见，原图可能含拍摄位置。', tooManyPhotos: '每项安排最多添加 5 张照片。', removePhoto: '移除 ',
+    saving: '正在保存…', title: '标题', description: '说明', day: '行程日期', chooseDay: '请选择日期', time: '时间',
     estimate: '预计费用', currency: '货币代码', voteCheck: '发起投票', publish: '送交投票',
     direct: '直接加入', addedDirect: '已加入时间线，无需投票。', posted: '提议已发布。', error: '未能保存，请重试。', blankTitle: '请输入标题。',
     badPrice: '金额须为有效数字；如填写货币代码，请用三个英文字母。',
@@ -31,7 +36,8 @@ const copy = {
   en: {
     heading: 'Discussion', arrangement: 'Add arrangement', open: 'Open proposals', closed: 'Closed proposals',
     noOpen: 'There are no open proposals.', noClosed: 'There are no closed proposals yet.', place: 'Place', placeHint: 'Search by name, or keep what you type', required: 'Only the trip day and title are required.', missingDay: 'Choose a trip day.',
-    title: 'Title', description: 'Details', day: 'Trip day', chooseDay: 'Choose a trip day', time: 'Time',
+    photos: 'Photos (optional)', photoHint: 'Up to 5 JPG, PNG, WebP or GIF files, 20 MB each. Only this group can view them. Originals may contain location data.', tooManyPhotos: 'Choose up to 5 photos per arrangement.', removePhoto: 'Remove ',
+    saving: 'Saving…', title: 'Title', description: 'Details', day: 'Trip day', chooseDay: 'Choose a trip day', time: 'Time',
     estimate: 'Estimated cost', currency: 'Currency code', voteCheck: 'Start a vote', publish: 'Submit for voting',
     direct: 'Add directly', addedDirect: 'Added to the timeline without a vote.', posted: 'Proposal posted.', error: 'Could not save. Try again.', blankTitle: 'Enter a title.',
     badPrice: 'Use a valid amount and, if entered, a three-letter currency code.',
@@ -97,8 +103,9 @@ function ArrangementForm({ days, perform, demo }: { days: TripDay[]; perform: Pe
   const l = copy[language]
   const formId = useId()
   const [fields, setFields] = useState(freshFields)
+  const [files, setFiles] = useState<File[]>([])
   const [coordinates, setCoordinates] = useState<Coordinates | null>(null)
-  const [inputError, setInputError] = useState<'blankTitle' | 'missingDay' | 'badPrice' | ''>('')
+  const [inputError, setInputError] = useState<'blankTitle' | 'missingDay' | 'badPrice' | 'tooManyPhotos' | ''>('')
   const [success, setSuccess] = useState<'posted' | 'addedDirect' | ''>('')
   const { run, pending, failed } = useAction(perform)
   const asProposal = fields.asProposal
@@ -127,6 +134,7 @@ function ArrangementForm({ days, perform, demo }: { days: TripDay[]; perform: Pe
     }
     const ok = await run({
       kind: 'add',
+      ...(files.length ? { files } : {}),
       entry: {
         type: 'place', title: fields.title.trim(), simple_proposal: true, arrangement: true,
         ...(fields.place.trim() ? { location_name: fields.place } : {}),
@@ -142,6 +150,7 @@ function ArrangementForm({ days, perform, demo }: { days: TripDay[]; perform: Pe
     if (ok) {
       setFields(freshFields)
       setCoordinates(null)
+      setFiles([])
       setSuccess(asProposal ? 'posted' : 'addedDirect')
     }
   }
@@ -159,6 +168,22 @@ function ArrangementForm({ days, perform, demo }: { days: TripDay[]; perform: Pe
           onChange={event => update('title', event.target.value)} required /></label>
         <label className="discussion-span">{l.description}<textarea maxLength={2000} rows={2} value={fields.description}
           onChange={event => update('description', event.target.value)} /></label>
+        <div className="discussion-span">
+          <label>{l.photos}<input type="file" accept={ORIGINAL_PHOTO_ACCEPT} multiple
+            aria-describedby={formId + '-photos-note'} onChange={event => {
+              const selected = Array.from(event.currentTarget.files ?? [])
+              event.currentTarget.value = ''
+              if (!selected.length) return
+              if (files.length + selected.length > MAX_ARRANGEMENT_PHOTOS) { setInputError('tooManyPhotos'); return }
+              setFiles([...files, ...selected]); setInputError(''); setSuccess('')
+            }} /></label>
+          <small id={formId + '-photos-note'}>{l.photoHint}</small>
+          {!!files.length && <ul className="arrangement-file-list">{files.map((file, index) =>
+            <li key={file.name + ':' + index}>{file.name}
+              <button className="discussion-btn" aria-label={l.removePhoto + file.name} type="button"
+                onClick={() => { setFiles(files.filter((_, i) => i !== index)); setInputError('') }}>×</button>
+            </li>)}</ul>}
+        </div>
         <label className="discussion-span">{l.place}<input autoComplete="off" placeholder={l.placeHint}
           maxLength={160} value={fields.place} onChange={event => { update('place', event.target.value); setCoordinates(null) }} /></label>
         <PlaceBinding title={fields.place} demo={demo} coordinates={coordinates} onChoose={setCoordinates} />
@@ -172,15 +197,15 @@ function ArrangementForm({ days, perform, demo }: { days: TripDay[]; perform: Pe
       </div>
       <label className="discussion-check"><input type="checkbox" checked={fields.asProposal}
         onChange={event => update('asProposal', event.target.checked)} />{l.voteCheck}</label>
-      <button className="discussion-btn discussion-primary" disabled={!fields.title.trim() || !fields.day}>{asProposal ? l.publish : l.direct}</button>
+      <button className="discussion-btn discussion-primary" disabled={!fields.title.trim() || !fields.day}>{pending && files.length ? l.saving : asProposal ? l.publish : l.direct}</button>
     </fieldset>
     {success && <p role="status" className="discussion-meta">{l[success]}</p>}
     {(inputError || failed) && <p role="alert" className="discussion-error">{inputError ? l[inputError] : l.error}</p>}
   </form>
 }
 
-function ProposalCard({ proposal, snapshot, days, perform, now }: {
-  proposal: Proposal; snapshot: DiscussionSnapshot; days: TripDay[]; perform: Perform; now: number
+function ProposalCard({ proposal, snapshot, days, perform, now, photos }: {
+  proposal: Proposal; snapshot: DiscussionSnapshot; days: TripDay[]; perform: Perform; now: number; photos?: readonly ArrangementPhoto[]
 }) {
   const { language } = useT()
   const l = copy[language]
@@ -224,7 +249,10 @@ function ProposalCard({ proposal, snapshot, days, perform, now }: {
       {displayCost !== null && <span>{l.estimate}: {displayCost}</span>}
     </div>
     {proposal.location_name && <p className="discussion-message">{l.place}: {proposal.location_name}</p>}
-    {proposal.body && <p className="discussion-message">{proposal.body}</p>}
+    {proposal.body && <ArrangementNote className="discussion-message" body={proposal.body} />}
+    {!!photos?.length && <div className="proposal-arrangement-photos">
+      <ArrangementPhotoStack title={proposal.title} photos={photos} />
+    </div>}
     <div className="discussion-vote-list" role="group" aria-label={l.voters}>
       {choices.map(choice => {
         const voters = votes.filter(vote => vote.choice === choice)
@@ -259,8 +287,8 @@ function ProposalCard({ proposal, snapshot, days, perform, now }: {
   </article>
 }
 
-export function DiscussionPanel({ snapshot, start, end, perform, demo = false }: {
-  snapshot: DiscussionSnapshot; start: string; end: string; perform: Perform; demo?: boolean
+export function DiscussionPanel({ snapshot, start, end, perform, demo = false, photosByProposal }: {
+  snapshot: DiscussionSnapshot; start: string; end: string; perform: Perform; demo?: boolean; photosByProposal?: Record<string, ArrangementPhoto[]>
 }) {
   const { language } = useT()
   const l = copy[language]
@@ -287,7 +315,7 @@ export function DiscussionPanel({ snapshot, start, end, perform, demo = false }:
       return <section key={section} aria-labelledby={titleId} className="discussion-proposals">
         <h3 id={titleId}>{l[section]}</h3>
         {entries.length ? entries.map(proposal => <ProposalCard key={proposal.id} proposal={proposal}
-          snapshot={snapshot} days={days} perform={perform} now={now} />)
+          snapshot={snapshot} days={days} perform={perform} now={now} photos={photosByProposal?.[proposal.id]} />)
           : <p className="discussion-meta">{section === 'open' ? l.noOpen : l.noClosed}</p>}
       </section>
     })}

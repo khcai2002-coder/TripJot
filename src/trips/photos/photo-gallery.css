@@ -166,3 +166,27 @@ dialog.trip-photo-dialog {
 @media (prefers-reduced-motion: reduce) {
   .trip-photo-dialog *, .trip-photo-wall * { scroll-behavior: auto !important; }
 }
+
+.trip-photo-wall .trip-photo-frame { align-content: start; }
+.trip-photo-frame-caption {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  width: 100%;
+  margin-top: .25rem;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  text-align: center;
+  font-weight: 500;
+  font-size: clamp(.72rem, 3vw, .95rem);
+  line-height: 1.15;
+}
+.trip-photo-caption { margin: 0; overflow-wrap: anywhere; text-align: center; }
+.trip-photo-caption-form, .trip-photo-caption-form ul { min-width: 0; display: grid; gap: .55rem; }
+.trip-photo-caption-form ul { list-style: none; margin: 0; padding: 0; }
+.trip-photo-caption-form label { display: grid; gap: .22rem; font-size: .88rem; overflow-wrap: anywhere; }
+.trip-photo-caption-form label span { font-weight: 700; }
+.trip-photo-caption-form input {
+  min-height: 44px; width: 100%; min-width: 0; padding: .5rem;
+  border: 1.5px solid #4e4636; border-radius: 7px; color: inherit; background: #fffcf0; font: inherit;
+}

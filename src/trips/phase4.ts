@@ -39,7 +39,7 @@ export type DiscussionData = {
 }
 export type DiscussionSnapshot = DiscussionData & { memberId: string; members: DiscussionMember[] }
 export type DiscussionAction =
-  | { kind: 'add'; entry: ProposalEntry }
+  | { kind: 'add'; entry: ProposalEntry; files?: readonly File[] }
   | { kind: 'vote'; proposalId: string; choice: DiscussionVoteChoice }
   | { kind: 'comment'; proposalId: string; body: string }
   | { kind: 'removeComment'; commentId: string }

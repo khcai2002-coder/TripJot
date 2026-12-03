@@ -1,10 +1,11 @@
+import { ORIGINAL_PHOTO_ACCEPT } from './originalPhoto'
 import { shiftDate } from '../dates'
 import { useEffect, useId, useRef, useState, type ChangeEvent, type KeyboardEvent } from 'react'
 import { Icon } from '../../components/Icon'
 import { useT } from '../../i18n/Language'
 import { countryImage } from '../countries'
 import { dayTabs, isIsoDate } from '../dates'
-import type { PhotoUploadProgress, PhotoView } from './photoTypes'
+import { PHOTO_CAPTION_LIMIT, type PhotoDraft, type PhotoUploadProgress, type PhotoView } from './photoTypes'
 import './photo-gallery.css'
 
 type Props = {
@@ -19,7 +20,7 @@ type Props = {
   demo?: boolean
   busy?: boolean
   unavailable?: boolean
-  onUpload?: (files: File[], day: string, progress: (state: PhotoUploadProgress) => void) => Promise<void>
+  onUpload?: (drafts: readonly PhotoDraft[], day: string, progress: (state: PhotoUploadProgress) => void) => Promise<void>
   onDownload?: (photo: PhotoView, filename: string) => Promise<void>
   onDelete?: (photo: PhotoView) => Promise<void>
 }
@@ -32,11 +33,13 @@ const labels = {
     next: '下一张', delete: '删除照片', download: '下载照片', cancel: '取消',
     confirm: '确认删除', asking: '确认永久删除这张照片？', uploader: '上传者',
     unknown: '旅行成员', demoUploader: '示例成员', missing: '暂时无法显示这张照片。',
-    privacy: '照片只对本旅行组成员开放。下载后可以转发，请确认照片适合与本组共享。',
-    demo: '示例不支持上传照片。', working: '正在读取照片…', unavailable: '暂时无法读取相册，请稍后再试。',
-    compressing: '正在压缩照片', uploading: '正在上传照片', uploaded: '照片已上传到',
-    removed: '照片已删除。', failed: '操作失败，请重试。', too_large: '照片太大，压缩后仍超出限制。',
-    invalid_type: '不支持这张照片的格式，或文件无法读取。',
+    privacy: '仅本组成员可见。照片按原文件保存，可能含拍摄时间或位置；下载后可以转发。',
+    demo: '示例不支持上传照片。', preview: '仅供测试。照片和配文只留在当前页面，刷新后清空，不会上传。', working: '正在读取照片…', unavailable: '暂时无法读取相册，请稍后再试。',
+    checking: '正在检查原图', uploading: '正在上传照片', uploaded: '照片已上传到', previewSaved: '测试照片已添加到',
+    removed: '照片已删除。', failed: '操作失败，请重试。', too_large: '照片超出大小限制：每张最多 20 MB。',
+    captionFor: (name: string) => name + '的配文（选填）',
+    caption: '配文（选填）', captionHint: '给照片加一句话', upload: '上传照片', caption_too_long: '每张照片的配文最多 80 字。',
+    invalid_type: '无法读取图片。支持 JPG、PNG、WebP 和 GIF。',
     offline: '目前离线。恢复网络连接后再试。', quota: '本组相册容量已满。',
     partial: (done: number, total: number) => '已上传 ' + done + ' / ' + total + ' 张。',
   },
@@ -47,11 +50,13 @@ const labels = {
     next: 'Next photo', delete: 'Delete photo', download: 'Download photo', cancel: 'Cancel',
     confirm: 'Confirm delete', asking: 'Permanently delete this photo?', uploader: 'Uploaded by',
     unknown: 'Group member', demoUploader: 'Demo member', missing: 'This photo is temporarily unavailable.',
-    privacy: 'Only trip members can view photos here. Downloads may be forwarded, so only upload photos suited to this group.',
-    demo: 'Uploads are disabled in the demo.', working: 'Loading photos…', unavailable: 'The photo gallery is temporarily unavailable.',
-    compressing: 'Compressing photos', uploading: 'Uploading photos', uploaded: 'Photos uploaded to',
-    removed: 'Photo deleted.', failed: 'Could not finish. Try again.', too_large: 'This photo is over the size limit after compression.',
-    invalid_type: 'This photo format is not supported, or the file cannot be read.',
+    privacy: 'Only trip members can see these photos. Original files may include capture dates or location; downloaded files can be forwarded.',
+    demo: 'Uploads are disabled in the demo.', preview: 'Test only. Photos and captions stay in this page and clear when refreshed; nothing is uploaded.', working: 'Loading photos…', unavailable: 'The photo gallery is temporarily unavailable.',
+    checking: 'Checking original files', uploading: 'Uploading photos', uploaded: 'Photos uploaded to', previewSaved: 'Test photos added to',
+    removed: 'Photo deleted.', failed: 'Could not finish. Try again.', too_large: 'This photo is over the 20 MB per-file limit.',
+    captionFor: (name: string) => 'Caption for ' + name + ' (optional)',
+    caption: 'Caption (optional)', captionHint: 'Write a line about this photo', upload: 'Upload photos', caption_too_long: 'Keep each caption to 80 characters or fewer.',
+    invalid_type: 'Could not read the image. Use JPG, PNG, WebP or GIF.',
     offline: 'You are offline. Reconnect and try again.', quota: 'This trip has reached its photo capacity.',
     partial: (done: number, total: number) => 'Uploaded ' + done + ' of ' + total + ' photos.',
   },
@@ -61,7 +66,6 @@ const slots = [0, 1, 2] as const
 const frameInterval = 6_000
 const stateKey = '__tripmatePhotoGallery'
 const gapProperty = '--trip-photo-scrollbar-gap'
-const acceptedFormats = 'image/*,.heic,.heif'
 
 function hash(value: string) {
   let result = 2166136261
@@ -143,11 +147,16 @@ function coastalArtwork(index: number) {
     + subject + '<path d="M12 210q13-4 28 0m253-6q15-4 32-1m-6 25q12-5 26-2M49 235q15-4 28 0" fill="none" stroke="#d1f1e8" stroke-width="3" stroke-linecap="round"/></svg>')
 }
 
-function demoPhotos(dayDate: string, start: string): PhotoView[] {
-  const sources = dayDate === shiftDate(start, 2) ? [0,1,2].map(coastalArtwork)
-    : [...(postcard ? [postcard] : []), ...palettes.map((_, i) => sampleArtwork(i))]
+export function demoPhotos(dayDate: string, start: string, language: 'zh' | 'en' = 'zh'): PhotoView[] {
+  const sources = dayDate === start ? [postcard ?? sampleArtwork(0), sampleArtwork(3), sampleArtwork(2)]
+    : dayDate === shiftDate(start, 2) ? [0,1,2].map(coastalArtwork)
+      : [...(postcard ? [postcard] : []), ...palettes.map((_, i) => sampleArtwork(i))]
+  const captions = language === 'zh'
+    ? ['梦想照片', '住宿照片', '旅途风景']
+    : ['Dream photo', 'Where we stay', 'Along the way']
   return sources
     .map((url, i) => ({
+      ...(dayDate === start && captions[i] ? { caption: captions[i] } : {}),
       id: 'photo-demo-' + i, group_id: 'demo', day_date: dayDate, uploader_member_id: 'photo-demo-member',
       storage_path: 'demo/sample-' + i + (url.startsWith('data:image/svg+xml') ? '.svg' : '.webp'), width: 640, height: 480, created_at: dayDate + 'T12:00:00Z', url,
     }))
@@ -158,13 +167,13 @@ function findError(value: unknown, l: Copy) {
     : typeof value === 'object' && value !== null && 'message' in value ? String(value.message) : ''
   const partial = /^partial:(\d+):(\d+):([a-z_]+)$/.exec(message)
   const code = partial ? partial[3] : message
-  const reason = code === 'too_large' || code === 'invalid_type' || code === 'offline' || code === 'quota'
+  const reason = code === 'too_large' || code === 'invalid_type' || code === 'offline' || code === 'quota' || code === 'caption_too_long'
     ? l[code] : l.failed
   return partial ? l.partial(Number(partial[1]), Number(partial[2])) + ' ' + reason : reason
 }
 
 function downloadName(photo: PhotoView, index: number, tripDay?: number) {
-  const extension = /\.(jpe?g|png|webp|heic|heif|svg)$/i.exec(photo.storage_path)?.[1].toLowerCase() ?? 'webp'
+  const extension = /\.(jpe?g|png|webp|gif|svg)$/i.exec(photo.storage_path)?.[1].toLowerCase() ?? 'webp'
   const date = tripDay ? 'day' + tripDay : isIsoDate(photo.day_date) ? photo.day_date : 'photo'
   return '旅伴-' + date + '-' + (index + 1) + '.' + extension
 }
@@ -190,6 +199,7 @@ export function PhotoGallery({ dayDate, start, end, photos, members, memberId, c
   const [opened, setOpened] = useState(false)
   const [focused, setFocused] = useState<string | null>(null)
   const [confirmId, setConfirmId] = useState<string | null>(null)
+  const [drafts, setDrafts] = useState<PhotoDraft[]>([])
   const [uploadDay, setUploadDay] = useState(dayDate)
   const [progress, setProgress] = useState<PhotoUploadProgress | null>(null)
   const [pending, setPending] = useState(false)
@@ -197,7 +207,7 @@ export function PhotoGallery({ dayDate, start, end, photos, members, memberId, c
   const [success, setSuccess] = useState<string | null>(null)
 
   const dayPhotos = photos.filter(photo => photo.day_date === dayDate)
-  const displayed = demo && !dayPhotos.length ? demoPhotos(dayDate, start) : dayPhotos
+  const displayed = demo && !dayPhotos.length ? demoPhotos(dayDate, start, language) : dayPhotos
   const available = displayed.filter(photo => photo.url)
   const frameVisit = visitSeed + ':' + dayDate
   const frameOffset = usePhotoRotation(frameVisit, available.length, opened)
@@ -254,6 +264,7 @@ export function PhotoGallery({ dayDate, start, end, photos, members, memberId, c
     setFocused(null)
     setConfirmId(null)
     setUploadDay(dayDate)
+    if (!operation.current) setDrafts([])
     setError(null)
     setSuccess(null)
     // Preserve the classic scrollbar’s space without changing viewport units
@@ -330,13 +341,27 @@ export function PhotoGallery({ dayDate, start, end, photos, members, memberId, c
     }
   }
 
-  async function upload(event: ChangeEvent<HTMLInputElement>) {
+  function selectFiles(event: ChangeEvent<HTMLInputElement>) {
     const files = [...(event.currentTarget.files ?? [])]
     event.currentTarget.value = ''
-    if (!files.length || !onUpload || demo || disabled || operation.current) return
+    if (!files.length || !onUpload || disabled || operation.current) return
+    setDrafts(files.map(file => ({ file, caption: null })))
+    setError(null)
+    setSuccess(null)
+  }
+
+  async function upload() {
+    if (!drafts.length || !onUpload || disabled || operation.current) return
     const destination = uploadDay || dayDate
-    setProgress({ done: 0, total: files.length, phase: 'compressing' })
-    await perform(() => onUpload(files, destination, setProgress), destination)
+    const selection = drafts.map(draft => ({ ...draft, caption: draft.caption?.trim() || null }))
+    let completed = 0
+    setProgress({ done: 0, total: selection.length, phase: 'checking' })
+    const ok = await perform(() => onUpload(selection, destination, status => {
+      completed = status.done
+      setProgress(status)
+    }), destination)
+    if (ok) setDrafts([])
+    else if (completed > 0) setDrafts(current => current.slice(completed))
   }
 
   function mayRemove(photo: PhotoView) {
@@ -367,12 +392,17 @@ export function PhotoGallery({ dayDate, start, end, photos, members, memberId, c
 
   return <>
     <section className="photo-slots trip-photo-wall" aria-label={t('photos')}>
-      {slots.map(index => <button className="trip-photo-frame" key={index} type="button"
-        aria-label={l.openDayGallery + ' ' + (index + 1)}
-        data-photo-frame={frames[index]?.id ?? ''} aria-haspopup="dialog" onClick={event => open(event.currentTarget)}>
-        {frames[index]?.url ? <img src={frames[index].url} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" draggable={false} />
-          : <Icon name="scraps" />}
-      </button>)}
+      {slots.map(index => {
+        const photo = frames[index]
+        const captionId = historyId + '-caption-' + index
+        return <button className="trip-photo-frame" key={index} type="button"
+          aria-label={l.openDayGallery + ' ' + (index + 1)} aria-describedby={photo?.caption ? captionId : undefined}
+          data-photo-frame={photo?.id ?? ''} aria-haspopup="dialog" onClick={event => open(event.currentTarget)}>
+          {photo?.url ? <img src={photo.url} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" draggable={false} />
+            : <Icon name="scraps" />}
+          {photo?.caption && <span className="trip-photo-frame-caption" id={captionId}>{photo.caption}</span>}
+        </button>
+      })}
     </section>
     <dialog className="trip-photo-dialog" ref={activeDialog} aria-label={l.gallery} aria-modal="true"
       onCancel={event => { event.preventDefault(); close() }} onKeyDown={keyboard}>
@@ -384,8 +414,8 @@ export function PhotoGallery({ dayDate, start, end, photos, members, memberId, c
         </header>
         {opened && <>
           {!focusPhoto && <div className="trip-photo-upload">
-            <p>{l.privacy}</p>
-            {demo ? <div className="trip-photo-demo">
+            <p>{demo && onUpload ? l.preview : l.privacy}</p>
+            {demo && !onUpload ? <div className="trip-photo-demo">
               <button type="button" disabled>{l.library}</button><p>{l.demo}</p>
             </div>
               : onUpload && <div className="trip-photo-uploader">
@@ -398,8 +428,27 @@ export function PhotoGallery({ dayDate, start, end, photos, members, memberId, c
                   <button type="button" onClick={() => library.current?.click()} disabled={disabled || unavailable}>{l.library}</button>
                   <button type="button" onClick={() => camera.current?.click()} disabled={disabled || unavailable}>{l.camera}</button>
                 </div>
-                <input ref={library} type="file" hidden accept={acceptedFormats} multiple aria-label={l.libraryInput} onChange={upload} />
-                <input ref={camera} type="file" hidden accept={acceptedFormats} capture="environment" aria-label={l.cameraInput} onChange={upload} />
+                <input ref={library} type="file" hidden accept={ORIGINAL_PHOTO_ACCEPT} multiple aria-label={l.libraryInput} onChange={selectFiles} />
+                <input ref={camera} type="file" hidden accept={ORIGINAL_PHOTO_ACCEPT} capture="environment" aria-label={l.cameraInput} onChange={selectFiles} />
+                {drafts.length > 0 && <form className="trip-photo-caption-form" onSubmit={event => {
+                  event.preventDefault()
+                  void upload()
+                }}>
+                  <ul>{drafts.map(({ file, caption }, index) =>
+                    <li key={index}><label><span>{file.name}</span>
+                      {l.caption}
+                      <input type="text" aria-label={l.captionFor(file.name)} maxLength={PHOTO_CAPTION_LIMIT}
+                        placeholder={l.captionHint} value={caption ?? ''} disabled={disabled}
+                        onChange={event => {
+                          const text = event.currentTarget.value
+                          setDrafts(current => current.map((draft, i) => i === index ? { ...draft, caption: text } : draft))
+                        }} />
+                    </label></li>)}</ul>
+                  <div className="trip-photo-upload-buttons">
+                    <button type="button" disabled={disabled} onClick={() => { setDrafts([]); setError(null) }}>{l.cancel}</button>
+                    <button type="submit" disabled={disabled || unavailable}>{l.upload}</button>
+                  </div>
+                </form>}
               </div>}
           </div>}
           {progress && <div className="trip-photo-progress" role="status">
@@ -407,7 +456,7 @@ export function PhotoGallery({ dayDate, start, end, photos, members, memberId, c
             <progress aria-label={l[progress.phase]} max={progress.total} value={progress.done} />
           </div>}
           {error !== null && <p className="trip-photo-error" role="alert">{findError(error, l)}</p>}
-          {success && <p role="status">{success === 'deleted' ? l.removed : l.uploaded + ' ' + success}</p>}
+          {success && <p role="status">{success === 'deleted' ? l.removed : (demo ? l.previewSaved : l.uploaded) + ' ' + success}</p>}
           {unavailable && <p role="status">{l.unavailable}</p>}
           {focusPhoto ? <section className="trip-photo-focus">
             <div className="trip-photo-focus-nav">
@@ -430,6 +479,7 @@ export function PhotoGallery({ dayDate, start, end, photos, members, memberId, c
               {focusPhoto.url ? <img src={focusPhoto.url} alt={l.photo + ' ' + (focusIndex + 1)} referrerPolicy="no-referrer" draggable={false} />
                 : <p>{l.missing}</p>}
             </div>
+            {focusPhoto.caption && <p className="trip-photo-caption">{focusPhoto.caption}</p>}
             <p className="trip-photo-uploader-name">{l.uploader}: {name(focusPhoto)}</p>
             {actions(focusPhoto, focusIndex)}
           </section> : displayed.length ? <ul className="trip-photo-grid">

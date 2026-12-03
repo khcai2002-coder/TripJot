@@ -1,4 +1,4 @@
--- Run against a local Supabase database after applying migrations 0001–0007.
+-- Run against a local Supabase database after applying migrations 0001–0011.
 begin;
 
 create function pg_temp.check_result(ok boolean, label text) returns void
@@ -615,11 +615,11 @@ update public.groups as g
   where g.id = p.group_id and g.id in ('bb500000-0000-4000-8000-000000000001','bb500000-0000-4000-8000-000000000002');
 
 select pg_temp.check_result(
-  (select not public and file_size_limit = 1000000
-    and allowed_mime_types @> array['image/jpeg','image/webp']
-    and allowed_mime_types <@ array['image/jpeg','image/webp']
+  (select not public and file_size_limit = 20971520
+    and allowed_mime_types @> array['image/jpeg','image/webp','image/png','image/gif']
+    and allowed_mime_types <@ array['image/jpeg','image/webp','image/png','image/gif']
     from storage.buckets where id = 'trip-photos'),
-  'trip photos bucket is private with exact byte limit and JPEG/WebP only');
+  'trip photos bucket is private with exact byte limit and expected raster formats');
 
 insert into storage.buckets (id,name,public) values ('tripmate-test-other','tripmate-test-other',false);
 insert into storage.objects (bucket_id,name) values ('tripmate-test-other','not-a-trip-photo');
@@ -647,9 +647,10 @@ declare
   path_a constant text := format('%s/%s/%s.webp',trip,uploader,photo_a);
   path_b constant text := format('%s/%s/%s.jpg',trip,uploader,photo_b);
   path_c constant text := format('%s/%s/%s.jpeg',foreign_trip,outsider,photo_c);
-  path_d constant text := format('%s/%s/%s.webp',trip,uploader,photo_d);
+  path_d constant text := format('%s/%s/%s.gif',trip,uploader,photo_d);
   raw_upload constant text := 'insert into storage.objects (bucket_id,name) values (''trip-photos'',%L)';
   raw_metadata constant text := 'insert into public.photos (id,group_id,day_date,uploader_member_id,storage_path,width,height) values (%L,%L,%L,%L,%L,%L,%L)';
+  caption_metadata constant text := 'insert into public.photos (id,group_id,day_date,uploader_member_id,storage_path,width,height,caption) values (%L,%L,%L,%L,%L,%L,%L,%L)';
 begin
   perform pg_temp.check_result(
     exists (select 1 from storage.objects where bucket_id = 'tripmate-test-other'),
@@ -662,7 +663,7 @@ begin
     '42501','member cannot upload to an unconfirmed trip');
   perform pg_temp.expect_error(format(raw_upload,format('%s/%s/not-a-uuid.webp',trip,uploader)),
     '42501','Storage rejects a malformed photo ID');
-  perform pg_temp.expect_error(format(raw_upload,format('%s/%s/%s.png',trip,uploader,photo_a)),
+  perform pg_temp.expect_error(format(raw_upload,format('%s/%s/%s.svg',trip,uploader,photo_a)),
     '42501','Storage path rejects unapproved extension');
   perform pg_temp.expect_error(format(raw_upload,format('%s/%s/%s.webp/nested',trip,uploader,photo_a)),
     '42501','Storage rejects an extra path segment');
@@ -682,14 +683,22 @@ begin
     '42501','metadata cannot spoof uploader identity');
   perform pg_temp.expect_error(format(raw_metadata,photo_b,trip,'2030-04-01',uploader,path_a,900,1200),
     '42501','metadata ID must exactly match the object filename');
-  perform pg_temp.expect_error(format(raw_metadata,photo_a,trip,'2030-04-01',uploader,path_a,1601,1200),
-    '23514','metadata rejects a dimension over 1600px');
+  perform pg_temp.expect_error(format(raw_metadata,photo_a,trip,'2030-04-01',uploader,path_a,12001,1200),
+    '23514','metadata rejects a dimension over 12000px');
   perform pg_temp.expect_error(format(raw_metadata,photo_a,trip,'2030-04-01',uploader,path_a,900,0),
     '23514','metadata rejects a zero dimension');
-  insert into public.photos (id,group_id,day_date,uploader_member_id,storage_path,width,height)
-    values (photo_a,trip,'2030-04-01',uploader,path_a,900,1200),
-           (photo_b,trip,'2030-04-03',uploader,path_b,1600,900),
-           (photo_d,trip,'2030-04-02',uploader,path_d,860,1000);
+  perform pg_temp.expect_error(format(caption_metadata,photo_a,trip,'2030-04-01',uploader,path_a,900,1200,repeat('影',81)),
+    '23514','metadata rejects an overlong photo caption');
+  perform pg_temp.expect_error(format(caption_metadata,photo_a,trip,'2030-04-01',uploader,path_a,900,1200,'    '),
+    '23514','metadata rejects a whitespace-only caption');
+  insert into public.photos (id,group_id,day_date,uploader_member_id,storage_path,width,height,caption)
+    values (photo_a,trip,'2030-04-01',uploader,path_a,900,1200,'梦想照片'),
+           (photo_b,trip,'2030-04-03',uploader,path_b,3840,2160,null),
+           (photo_d,trip,'2030-04-02',uploader,path_d,860,1000,repeat('影',80));
+  perform pg_temp.check_result(
+    (select caption is null and width=3840 and height=2160 from public.photos where id=photo_b)
+    and (select char_length(caption) = 80 from public.photos where id=photo_d),
+    'a photo caption is optional and supports 80 Chinese characters');
   perform pg_temp.check_result(
     (select count(*) from public.photos where group_id = trip) = 3
     and (select count(*) from storage.objects where bucket_id = bucket and name = path_a) = 1,
@@ -714,6 +723,10 @@ begin
     (select count(*) from public.photos where group_id = trip) = 3
     and (select count(*) from storage.objects where bucket_id = bucket and name = path_b) = 1,
     'same-group peer can list metadata and select the exact object for a signed URL');
+  perform pg_temp.check_result((select caption from public.photos where id=photo_a) = '梦想照片',
+    'same-group peer can see the caption on that exact photo');
+  perform pg_temp.expect_error(format('update public.photos set caption = %L where id = %L', 'spoof', photo_a),
+    '42501','peer cannot overwrite a photo caption');
   delete from public.photos where id = photo_a;
   perform pg_temp.check_result(not found,'ordinary peer cannot delete another uploader metadata');
   delete from storage.objects where bucket_id = bucket and name = path_a;
@@ -730,8 +743,8 @@ begin
     'nonmember cannot list photos or select the exact path for signing');
   perform pg_temp.expect_error(format(raw_upload,format('%s/%s/%s.webp',trip,outsider,photo_c)),
     '42501','nonmember cannot upload under claimed group');
-  perform pg_temp.expect_error(format(raw_metadata,photo_c,trip,'2030-04-02',outsider,path_c,1000,1000),
-    '42501','nonmember cannot insert metadata for the claimed group');
+  perform pg_temp.expect_error(format(caption_metadata,photo_c,trip,'2030-04-02',outsider,path_c,1000,1000,'fake caption'),
+    '42501','nonmember cannot insert metadata or caption for the claimed group');
   delete from public.photos where id = photo_a;
   perform pg_temp.check_result(not found,'another group creator cannot delete metadata across groups');
   delete from storage.objects where bucket_id = bucket and name = path_a;

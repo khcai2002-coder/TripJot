@@ -177,3 +177,20 @@ test('place search is debounced and selecting a matching name does not overwrite
     vi.useRealTimers()
   }
 })
+
+test('arrangement photos are optional, removable and submitted with the arrangement', async () => {
+  const perform = openPanel()
+  const form = screen.getByRole('form', { name: 'Add arrangement' })
+  const photos = within(form).getByLabelText('Photos (optional)')
+  expect(photos).not.toBeRequired()
+  expect(photos).toHaveAttribute('multiple')
+  const first = new File(['one'], 'one.png', { type: 'image/png' })
+  const second = new File(['two'], 'two.png', { type: 'image/png' })
+  fireEvent.change(photos, { target: { files: [first, second] } })
+  fireEvent.click(within(form).getByRole('button', { name: 'Remove one.png' }))
+  fireEvent.change(within(form).getByLabelText('Title'), { target: { value: 'Sunset' } })
+  fireEvent.change(within(form).getByLabelText('Trip day'), { target: { value: '2026-12-16' } })
+  fireEvent.click(within(form).getByRole('button', { name: 'Add directly' }))
+  expect(perform).toHaveBeenLastCalledWith(expect.objectContaining({ files: [second] }))
+  await waitFor(() => expect(within(form).queryByText('two.png')).not.toBeInTheDocument())
+})
