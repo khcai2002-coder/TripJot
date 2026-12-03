@@ -76,3 +76,11 @@ Use the local Postgres connection string from `supabase status`. The SQL switche
 ### Undo safely
 
 0003 is transactional; if its one-shot execution fails, verify that the transaction rolled back rather than rerunning individual statements. For a full rollback after it committed, save/export 4a data you want to keep, restore the pre-0003 backup to a separate database first, verify the original destination proposals and votes, then use your normal project restore/cutover process and redeploy the prior frontend. A full restore can discard changes since the backup. Do not delete or narrow legacy vote tables in place just to disable this feature; the new and old vote modes share those tables.
+
+### Phase 4b: places and routes
+
+1. Confirm migrations 0001, 0002 and 0003 are already installed.
+2. In the Supabase SQL Editor, paste the complete `supabase/migrations/0004_places.sql` and run it once. It uses a single transaction and can be rerun. No key or raw geocoder data belongs in SQL.
+3. In a test trip, add a place proposal with coordinates, have enough members adopt it, and open the itinerary. Verify both the original typed name and the coordinates remain. Legacy places without coordinates stay in the list.
+
+Undo before 0005: restore only the original definitions of `public.discussion_add` and `public.discussion_read` from 0003 in a transaction, then drop `proposal_coordinate_pair` and `item_coordinate_pair` and the generated `place_label` / `sort_order` columns from their respective tables. Keep lat/lng and titles (all are part of 0003). Do not rerun 0003 wholesale after applying later migrations; there may be dependencies.

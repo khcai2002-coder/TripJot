@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest'
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
 import { LanguageProvider } from '../i18n/Language'
 import { DiscussionPanel, formatTimeRemaining } from './DiscussionPanel'
@@ -122,4 +122,54 @@ test('elapsed proposals cannot be voted on until the snapshot reports the result
   expect(within(open).getByRole('button', { name: 'Adopt (1)' })).toBeDisabled()
   expect(within(open).getByText('Voting ended; awaiting the result.')).toBeVisible()
   expect(formatTimeRemaining('2026-12-03T00:01:01Z', Date.parse('2026-12-03T00:00:00Z'))).toBe('00:01:01')
+})
+
+test('a manually bound place keeps the title verbatim and sends numeric coordinates only', async () => {
+  const perform = openPanel()
+  const form = screen.getByRole('form', { name: 'New proposal' })
+  fireEvent.change(within(form).getByLabelText('Type'), { target: { value: 'place' } })
+  const original = '  Belém — Lisboa  '
+  fireEvent.change(within(form).getByLabelText('Title'), { target: { value: original } })
+  fireEvent.click(within(form).getByRole('button', { name: 'Drop a map pin' }))
+  fireEvent.change(within(form).getByLabelText('Latitude'), { target: { value: '38.691' } })
+  fireEvent.change(within(form).getByLabelText('Longitude'), { target: { value: '-9.216' } })
+  fireEvent.click(within(form).getByRole('button', { name: 'Bind coordinates' }))
+  expect(within(form).getByLabelText('Title')).toHaveValue(original)
+  fireEvent.submit(form)
+  expect(perform).toHaveBeenCalledWith({ kind: 'add',
+    entry: { type: 'place', title: original, lat: 38.691, lng: -9.216, as_proposal: true } })
+})
+
+
+test('place search is debounced and selecting a matching name does not overwrite the label', async () => {
+  vi.useFakeTimers()
+  const fetchPlace = vi.fn(async (_url: URL) => new Response(JSON.stringify({ features: [{
+    geometry: { type: 'Point', coordinates: [-9.14, 38.72] },
+    properties: { name: 'Lisboa', country: 'Portugal' },
+  }] })))
+  vi.stubGlobal('fetch', fetchPlace)
+  try {
+    const perform = openPanel()
+    const form = screen.getByRole('form', { name: 'New proposal' })
+    fireEvent.change(within(form).getByLabelText('Type'), { target: { value: 'place' } })
+    const input = within(form).getByLabelText('Title')
+    fireEvent.change(input, { target: { value: 'Lis' } })
+    await act(async () => { await vi.advanceTimersByTimeAsync(500) })
+    expect(fetchPlace).not.toHaveBeenCalled()
+    fireEvent.change(input, { target: { value: '  Lisbon abc  ' } })
+    await act(async () => { await vi.advanceTimersByTimeAsync(805) })
+    expect(fetchPlace).toHaveBeenCalledTimes(1)
+    expect(fetchPlace.mock.calls[0][0].searchParams.get('q')).toBe('Lisbon abc')
+    fireEvent.click(within(form).getByRole('button', { name: 'Lisboa, Portugal' }))
+    expect(input).toHaveValue('  Lisbon abc  ')
+    fireEvent.submit(form)
+    expect(perform).toHaveBeenCalledWith({ kind: 'add', entry: { type: 'place',
+      title: '  Lisbon abc  ', lng: -9.14, lat: 38.72, as_proposal: true } })
+    await act(async () => { await vi.advanceTimersByTimeAsync(2000) })
+    expect(fetchPlace).toHaveBeenCalledTimes(1)
+  } finally {
+    cleanup()
+    vi.unstubAllGlobals()
+    vi.useRealTimers()
+  }
 })

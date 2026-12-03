@@ -1,0 +1,29 @@
+.route-map { min-width: 0; display: grid; gap: .65rem; overflow-wrap: anywhere; }
+.route-map h2 { margin: 0; }
+.route-map-visual { position: relative; overflow: hidden; min-width: 0; height: clamp(260px, 62vw, 360px);
+  border: 2px solid #1e1e1e; border-radius: .75rem; background: #e3eef3; }
+.route-map-outline, .route-map-tile-wrap, .route-map-tiles { position: absolute; inset: 0; }
+.route-map-outline svg { display: block; height: 100%; width: 100%; }
+.route-country-shape { fill: #ecf2d1; stroke: #697655; stroke-width: 1.25; vector-effect: non-scaling-stroke; }
+.route-map-dashed { fill: none; stroke: #764629; stroke-width: 3; stroke-linejoin: round; stroke-dasharray: 5 5;
+  vector-effect: non-scaling-stroke; }
+.route-map-marker { box-sizing: border-box; position: absolute; transform: translate(-50%, -50%);
+  height: 44px; min-width: 44px; padding: 0 .3rem; border: 2px solid #1e1e1e; background: #fbd99e; border-radius: 50%;
+  font: inherit; font-weight: 700; box-shadow: 2px 2px #1e1e1e; color: #1e1e1e; cursor: pointer; }
+.route-map-tile-marker { transform: none; }
+.route-map-button { min-height: 44px; min-width: 44px; max-width: 100%; white-space: pre-wrap; overflow-wrap: anywhere;
+  cursor: pointer; padding: .4rem .75rem; border: 2px solid #1e1e1e; border-radius: .5rem; background: #fff9ef;
+  font: inherit; color: #1e1e1e; }
+.route-map-list { margin: 0; padding-inline-start: 1.45em; }
+.route-map-list li { margin: .35rem 0; }
+.route-map-detail { border: 2px dashed #764629; padding: .55rem; border-radius: .6rem; display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; }
+.route-map-visual .maplibregl-ctrl-attrib { max-width: 100%; overflow-wrap: anywhere; white-space: normal; }
+.place-binding { display: grid; gap: .5rem; min-width: 0; }
+.place-binding p { margin: 0; }
+.place-binding ul { margin: 0; padding-inline-start: 1.25rem; }
+.place-binding li { margin-block: .3rem; }
+.place-coordinates { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem; }
+.place-coordinates input { width: 100%; }
+
+.route-map-attribution { display: flex; flex-wrap: wrap; gap: .35rem; }
+.route-map-attribution a { display: inline-flex; align-items: center; min-width: 44px; min-height: 44px; padding-inline: .3rem; }

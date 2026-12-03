@@ -1,3 +1,5 @@
+import { PlaceBinding } from './PlaceBinding'
+import type { Coordinates } from './map4b'
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { useT } from '../i18n/Language'
 import { dayTabs, isIsoDate } from './dates'
@@ -90,12 +92,13 @@ const freshFields = {
   title: '', description: '', day: '', time: '', amount: '', currency: '', timelineVote: false,
 }
 
-function ProposalForm({ days, perform }: { days: TripDay[]; perform: Perform }) {
+function ProposalForm({ days, perform, country, demo }: { days: TripDay[]; perform: Perform; country: string; demo: boolean }) {
   const { language } = useT()
   const l = copy[language]
   const formId = useId()
   const [kind, setKind] = useState<ProposalType>('stay')
   const [fields, setFields] = useState(freshFields)
+  const [coordinates, setCoordinates] = useState<Coordinates | null>(null)
   const [inputError, setInputError] = useState<'blankTitle' | 'badPrice' | ''>('')
   const [success, setSuccess] = useState<'posted' | 'addedDirect' | ''>('')
   const { run, pending, failed } = useAction(perform)
@@ -124,6 +127,7 @@ function ProposalForm({ days, perform }: { days: TripDay[]; perform: Perform }) 
       kind: 'add',
       entry: {
         type: kind, title: kind === 'place' ? fields.title : fields.title.trim(),
+        ...(kind === 'place' && coordinates ? { lng: coordinates[0], lat: coordinates[1] } : {}),
         ...(fields.description.trim() ? { body: fields.description.trim() } : {}),
         ...(fields.day ? { day_date: fields.day } : {}),
         ...(timeline && fields.time ? { time: fields.time } : {}),
@@ -133,6 +137,7 @@ function ProposalForm({ days, perform }: { days: TripDay[]; perform: Perform }) 
     })
     if (ok) {
       setFields(freshFields)
+      setCoordinates(null)
       setSuccess(asProposal ? 'posted' : 'addedDirect')
     }
   }
@@ -143,6 +148,7 @@ function ProposalForm({ days, perform }: { days: TripDay[]; perform: Perform }) 
       <div className="discussion-fields">
         <label>{l.type}<select value={kind} onChange={event => {
           setKind(event.target.value as ProposalType)
+          setCoordinates(null)
           update('timelineVote', false)
         }}>
           {proposalTypes.map(type => <option key={type} value={type}>{l.typeNames[type]}</option>)}
@@ -152,7 +158,8 @@ function ProposalForm({ days, perform }: { days: TripDay[]; perform: Perform }) 
           {days.map(({ day, date }) => <option key={date} value={date}>{dayLabel(day, language)} · {date}</option>)}
         </select></label>
         <label className="discussion-span">{l.title}<input maxLength={100} value={fields.title}
-          onChange={event => update('title', event.target.value)} required /></label>
+          onChange={event => { update('title', event.target.value); setCoordinates(null) }} required /></label>
+        {kind === 'place' && <PlaceBinding title={fields.title} country={country} demo={demo} coordinates={coordinates} onChoose={setCoordinates} />}
         <label className="discussion-span">{l.description}<textarea maxLength={2000} rows={2} value={fields.description}
           onChange={event => update('description', event.target.value)} /></label>
         {timeline && <label className="discussion-span">{l.time}<input type="time" value={fields.time}
@@ -250,8 +257,8 @@ function ProposalCard({ proposal, snapshot, days, perform, now }: {
   </article>
 }
 
-export function DiscussionPanel({ snapshot, start, end, perform }: {
-  snapshot: DiscussionSnapshot; start: string; end: string; perform: Perform
+export function DiscussionPanel({ snapshot, start, end, perform, country = '', demo = false }: {
+  snapshot: DiscussionSnapshot; start: string; end: string; perform: Perform; country?: string; demo?: boolean
 }) {
   const { language } = useT()
   const l = copy[language]
@@ -271,7 +278,7 @@ export function DiscussionPanel({ snapshot, start, end, perform }: {
       <h2 id={sectionId}>{l.heading}</h2>
       <p>{l.rule}</p>
     </header>
-    <ProposalForm days={days} perform={perform} />
+    <ProposalForm days={days} perform={perform} country={country} demo={demo} />
     {(['open', 'closed'] as const).map(section => {
       const entries = proposals.filter(proposal => (proposal.status === 'open') === (section === 'open'))
       const titleId = sectionId + '-' + section
