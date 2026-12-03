@@ -469,3 +469,24 @@ body { container-type: inline-size; }
 @media (min-width: 1000px) {
   .item-cards { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
+
+.phase4-timeline {
+  padding: 12px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.phase4-timeline h2 {
+  font: 700 1.15rem/1.2 var(--heading);
+}
+.phase4-timeline > ol {
+  margin: 9px 0 0;
+  padding-inline-start: 1.4rem;
+}
+.phase4-timeline li {
+  padding: 7px 0;
+  border-bottom: 1px dashed #a99887;
+}
+.phase4-timeline-date {
+  font-size: .85rem;
+  color: #604d3d;
+}

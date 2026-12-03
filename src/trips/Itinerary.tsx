@@ -6,6 +6,10 @@ import { itemTypes, type Item } from './api'
 import { countdown, dayTabs, inclusiveDays, isIsoDate, localDate, shiftDate } from './dates'
 import { countryImage } from './countries'
 import { Postcard } from './Postcard'
+import { DiscussionPanel } from './DiscussionPanel'
+import { DirectTripLists } from './DirectTripLists'
+import type { DiscussionAction, DiscussionController, Phase4Item } from './phase4'
+import { applyDemoDiscussion, evaluateDemoDiscussion, makeDemoDiscussion } from './phase4Demo'
 import './itinerary.css'
 
 const sections = [
@@ -209,9 +213,9 @@ function Budget({ items }: { items: readonly Item[] }) {
   </>
 }
 
-function ItemCards({ items }: { items: readonly Item[] }) {
+function ItemCards({ items, direct = false }: { items: readonly Item[]; direct?: boolean }) {
   const { t } = useT()
-  return <div className="item-cards">{itemTypes.map(type => {
+  return <div className="item-cards">{itemTypes.filter(type => !direct || type !== 'budget').map(type => {
     const entries = items.filter(item => item.type === type)
     return <article className={`item-card item-${type}`} key={type}>
       <h2><Icon name={icons[type]} /> {t(type)}</h2>
@@ -223,13 +227,40 @@ function ItemCards({ items }: { items: readonly Item[] }) {
   })}</div>
 }
 
-export function Itinerary({ title, start, end, country, confirmed, items, sample = false, actions, demoToday }: Ticket & {
-  title: string; confirmed: string; sample?: boolean; actions?: ReactNode; demoToday?: string
+function noteItems(items: readonly Phase4Item[]): Item[] {
+  return items.flatMap(item => {
+    if (item.type === 'timeline' || item.type === 'budget_note') return []
+    return [{ ...item, type: item.type === 'place' ? 'see' : item.type }]
+  })
+}
+
+function TimelineEntries({ items, heading }: { items: readonly Phase4Item[]; heading: string }) {
+  const { t } = useT()
+  const label = useDateLabels(true)
+  const timeline = items.filter(item => item.type === 'timeline').sort((a, b) =>
+    (a.day_date ?? '9999-12-31').localeCompare(b.day_date ?? '9999-12-31')
+    || (a.time ?? '24:00').localeCompare(b.time ?? '24:00'))
+  return <section className="card phase4-timeline">
+    <h2>{heading}</h2>
+    {timeline.length ? <ol aria-label={heading}>{timeline.map(item => <li key={item.id}>
+      <p className="phase4-timeline-date">{item.day_date ? <time dateTime={item.day_date}>{label(item.day_date).date}</time>
+        : t('phaseAnyDay')}{item.time && <> · <time dateTime={item.time}>{item.time.slice(0, 5)}</time></>}</p>
+      <strong>{item.title}</strong>
+      {item.body && <p className="trip-note">{item.body}</p>}
+    </li>)}</ol> : <p>{t('timelineEmpty')}</p>}
+  </section>
+}
+
+export function Itinerary({ title, start, end, country, confirmed, items, sample = false, actions, demoToday, discussion }: Ticket & {
+  title: string; confirmed: string; sample?: boolean; actions?: ReactNode; demoToday?: string; discussion?: DiscussionController
 }) {
   const { t } = useT()
   const [section, setSection] = useState<typeof sections[number]['key']>('plan')
   const [selected, setSelected] = useState('')
   const image = countryImage(country)
+  const displayItems = discussion ? noteItems(discussion.snapshot.items) : items
+  const selectedItems = selected ? displayItems.filter(item => item.day_date === selected) : displayItems
+  const selectedTimeline = discussion?.snapshot.items.filter(item => item.type === 'timeline' && item.day_date === selected) ?? []
   return <div className="itinerary">
     <header className="itinerary-heading">
       <div className="itinerary-title-row">
@@ -249,7 +280,7 @@ export function Itinerary({ title, start, end, country, confirmed, items, sample
     </header>
     {actions}
     {section === 'plan' ? <>
-      <BoardingPass country={country} start={start} end={end} items={items} />
+      <BoardingPass country={country} start={start} end={end} items={displayItems} />
       <div className="itinerary-controls">
         <Countdown start={start} end={end} confirmed={confirmed} demoToday={demoToday} />
         <DayPicker start={start} end={end} selected={selected} onSelect={setSelected} />
@@ -257,10 +288,13 @@ export function Itinerary({ title, start, end, country, confirmed, items, sample
       <section className="photo-slots" aria-label={t('photos')}>{photos.map(photo => <figure key={photo}>
         <Icon name="scraps" /><figcaption>{t(photo)}</figcaption>
       </figure>)}</section>
-      <ItemCards items={selected ? items.filter(item => item.day_date === selected) : items} />
-    </> : <section className="card itinerary-placeholder">
-      <h2>{t(section)}</h2><p>{t(section === 'notes' ? 'notesEmpty' : 'timelineEmpty')}</p>
-    </section>}
+      {!selected && discussion && <DirectTripLists snapshot={discussion.snapshot} perform={discussion.perform} />}
+      <ItemCards items={selectedItems} direct={!!discussion} />
+      {selected && !!selectedTimeline.length && <TimelineEntries items={selectedTimeline} heading={t('phaseTimelineForDay')} />}
+    </> : section === 'notes' ?
+      (discussion ? <DiscussionPanel snapshot={discussion.snapshot} start={start} end={end} perform={discussion.perform} />
+        : <section className="card itinerary-placeholder"><h2>{t('notes')}</h2><p>{t('phaseDiscussionUnavailable')}</p></section>)
+      : <TimelineEntries items={discussion?.snapshot.items ?? []} heading={t('timeline')} />}
     <footer className="trip-footer" aria-hidden="true">{image && <img src={image} alt="" />}</footer>
     <nav className="finished-nav" aria-label={t('navigation')}>
       {sections.map(({ key, icon }) => <button type="button" key={key} aria-current={section === key ? 'page' : undefined}
@@ -270,7 +304,20 @@ export function Itinerary({ title, start, end, country, confirmed, items, sample
 }
 
 export function DemoPage() {
-  const { t } = useT()
+  const { t, language } = useT()
+  const [started] = useState(Date.now)
+  const [now, setNow] = useState(started)
+  const [actions, setActions] = useState<{ action: DiscussionAction; at: number }[]>([])
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 1000)
+    return () => window.clearInterval(timer)
+  }, [])
+  async function perform(action: DiscussionAction) {
+    const at = Date.now()
+    setActions(current => [...current, { action, at }])
+    setNow(at)
+    return true
+  }
   const requestedToday = new URLSearchParams(window.location.search).get('today')
   const demoToday = requestedToday && isIsoDate(requestedToday) ? requestedToday : undefined
   const start = '2026-12-15'
@@ -282,6 +329,10 @@ export function DemoPage() {
     { id: 'transport', type: 'transport', title: t('demoTransport'), day_date: shiftDate(start, 1), cost_estimate: null, currency: null, body: null, meta: {} },
     { id: 'food', type: 'budget', title: t('demoFood'), day_date: shiftDate(start, 2), cost_estimate: 20, currency: 'EUR', body: null, meta: { category: 'food' } },
   ]
+  const model = actions.reduce((state, record, index) =>
+    applyDemoDiscussion(state, record.action, record.at, 'demo-user-entry-' + index),
+  makeDemoDiscussion(language, started, start, items))
+  const snapshot = evaluateDemoDiscussion(model, now)
   return <Itinerary title={t('demoTitle')} country="PT" start={start} end={shiftDate(start, 6)}
-    confirmed="2026-11-21T12:00:00" items={items} sample demoToday={demoToday} />
+    confirmed="2026-11-21T12:00:00" items={items} sample demoToday={demoToday} discussion={{ snapshot, perform }} />
 }

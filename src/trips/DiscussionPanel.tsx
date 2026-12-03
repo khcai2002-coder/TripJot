@@ -1,0 +1,286 @@
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
+import { useT } from '../i18n/Language'
+import { dayTabs, isIsoDate } from './dates'
+import { proposalTypes, type ProposalType, type DiscussionAction, type DiscussionSnapshot } from './phase4'
+import './discussion.css'
+
+const choices = ['adopt', 'reject'] as const
+type Proposal = DiscussionSnapshot['proposals'][number]
+type Perform = (action: DiscussionAction) => Promise<boolean>
+type Language = 'zh' | 'en'
+type TripDay = ReturnType<typeof dayTabs>[number]
+
+const copy = {
+  zh: {
+    heading: '讨论', newProposal: '新增提议', open: '投票中的提议', closed: '已结束的提议',
+    noOpen: '目前没有投票中的提议。', noClosed: '还没有已结束的提议。', type: '类型',
+    title: '标题', description: '说明', day: '行程日期', chooseDay: '未指定日期', time: '时间',
+    estimate: '预计费用', currency: '货币代码', voteCheck: '作为提议送交投票', publish: '发布提议',
+    direct: '直接加入时间线', addedDirect: '已加入时间线，无需投票。', posted: '提议已发布。', error: '未能保存，请重试。', blankTitle: '请输入标题。',
+    badPrice: '请输入有效金额和三个英文字母的货币代码。',
+    endsIn: '投票剩余时间', awaiting: '投票已结束，正在等待结果。', adopted: '已采纳',
+    rejected: '未采纳', voters: '投票详情', noVoters: '暂时没有投票', author: '提出者',
+    unknown: '已离开成员', comments: '评论', writeComment: '写评论', postComment: '发送评论',
+    deleteComment: '删除评论', noComments: '还没有评论。', unassigned: '未指定日期',
+    rule: '投票限时 24 小时。是否采纳以全体成员人数计算，包括未投票者。',
+    typeNames: { stay: '住宿', transport: '交通', see: '景点', eat: '美食', book: '提前预订', place: '地点', timeline: '时间线', budget_note: '预算备注' },
+    decision: { adopt: '采纳', reject: '不采纳' },
+  },
+  en: {
+    heading: 'Discussion', newProposal: 'New proposal', open: 'Open proposals', closed: 'Closed proposals',
+    noOpen: 'There are no open proposals.', noClosed: 'There are no closed proposals yet.', type: 'Type',
+    title: 'Title', description: 'Details', day: 'Trip day', chooseDay: 'No day selected', time: 'Time',
+    estimate: 'Estimated cost', currency: 'Currency code', voteCheck: 'Submit as a proposal for a vote', publish: 'Post proposal',
+    direct: 'Add directly to timeline', addedDirect: 'Added to the timeline without a vote.', posted: 'Proposal posted.', error: 'Could not save. Try again.', blankTitle: 'Enter a title.',
+    badPrice: 'Enter a valid amount and a three-letter currency code.',
+    endsIn: 'Voting time left', awaiting: 'Voting ended; awaiting the result.', adopted: 'Adopted',
+    rejected: 'Not adopted', voters: 'Who voted', noVoters: 'No votes yet', author: 'Proposed by',
+    unknown: 'Former member', comments: 'Comments', writeComment: 'Write a comment', postComment: 'Post comment',
+    deleteComment: 'Delete comment', noComments: 'No comments yet.', unassigned: 'No day selected',
+    rule: 'Voting runs for 24 hours. Decisions count everyone in the group, including members who have not voted.',
+    typeNames: { stay: 'Stay', transport: 'Transport', see: 'See', eat: 'Eat', book: 'Book ahead', place: 'Place', timeline: 'Timeline', budget_note: 'Budget note' },
+    decision: { adopt: 'Adopt', reject: 'Do not adopt' },
+  },
+}
+
+function dayLabel(day: number, language: Language) {
+  return language === 'zh' ? '第' + day + '天' : 'Day ' + day
+}
+
+export function formatTimeRemaining(deadline: string, now: number) {
+  const seconds = Math.max(0, Math.ceil((Date.parse(deadline) - now) / 1000)) || 0
+  return [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, seconds % 60]
+    .map(part => String(part).padStart(2, '0')).join(':')
+}
+
+function Avatar({ name }: { name: string }) {
+  const first = Array.from(name.trim())[0]?.toLocaleUpperCase() ?? '?'
+  return <span className="discussion-avatar-name">
+    <span className="discussion-avatar" aria-hidden="true">{first}</span>
+    <span>{name}</span>
+  </span>
+}
+
+function useAction(perform: Perform) {
+  const running = useRef(false)
+  const [pending, setPending] = useState(false)
+  const [failed, setFailed] = useState(false)
+
+  async function run(action: DiscussionAction) {
+    if (running.current) return false
+    running.current = true
+    setPending(true)
+    setFailed(false)
+    try {
+      const success = await perform(action)
+      setFailed(!success)
+      return success
+    } catch {
+      setFailed(true)
+      return false
+    } finally {
+      running.current = false
+      setPending(false)
+    }
+  }
+  return { run, pending, failed }
+}
+
+const freshFields = {
+  title: '', description: '', day: '', time: '', amount: '', currency: '', timelineVote: false,
+}
+
+function ProposalForm({ days, perform }: { days: TripDay[]; perform: Perform }) {
+  const { language } = useT()
+  const l = copy[language]
+  const formId = useId()
+  const [kind, setKind] = useState<ProposalType>('stay')
+  const [fields, setFields] = useState(freshFields)
+  const [inputError, setInputError] = useState<'blankTitle' | 'badPrice' | ''>('')
+  const [success, setSuccess] = useState<'posted' | 'addedDirect' | ''>('')
+  const { run, pending, failed } = useAction(perform)
+  const timeline = kind === 'timeline'
+  const asProposal = !timeline || fields.timelineVote
+  const update = <K extends keyof typeof freshFields>(key: K, value: typeof freshFields[K]) => {
+    setFields(previous => ({ ...previous, [key]: value }))
+    setInputError('')
+    setSuccess('')
+  }
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!fields.title.trim()) {
+      setInputError('blankTitle')
+      return
+    }
+    const currency = fields.currency.trim().toUpperCase()
+    const usePrice = fields.amount !== '' || currency !== ''
+    const cost = Number(fields.amount)
+    if (usePrice && (!fields.amount || !Number.isFinite(cost) || cost < 0 || cost >= 1e9 || !/^[A-Z]{3}$/.test(currency))) {
+      setInputError('badPrice')
+      return
+    }
+    const ok = await run({
+      kind: 'add',
+      entry: {
+        type: kind, title: kind === 'place' ? fields.title : fields.title.trim(),
+        ...(fields.description.trim() ? { body: fields.description.trim() } : {}),
+        ...(fields.day ? { day_date: fields.day } : {}),
+        ...(timeline && fields.time ? { time: fields.time } : {}),
+        ...(usePrice ? { cost_estimate: cost, currency } : {}),
+        as_proposal: asProposal,
+      },
+    })
+    if (ok) {
+      setFields(freshFields)
+      setSuccess(asProposal ? 'posted' : 'addedDirect')
+    }
+  }
+
+  return <form className="discussion-paper discussion-form" aria-labelledby={formId} onSubmit={submit}>
+    <h3 id={formId}>{l.newProposal}</h3>
+    <fieldset disabled={pending}>
+      <div className="discussion-fields">
+        <label>{l.type}<select value={kind} onChange={event => {
+          setKind(event.target.value as ProposalType)
+          update('timelineVote', false)
+        }}>
+          {proposalTypes.map(type => <option key={type} value={type}>{l.typeNames[type]}</option>)}
+        </select></label>
+        <label>{l.day}<select value={fields.day} onChange={event => update('day', event.target.value)}>
+          <option value="">{l.chooseDay}</option>
+          {days.map(({ day, date }) => <option key={date} value={date}>{dayLabel(day, language)} · {date}</option>)}
+        </select></label>
+        <label className="discussion-span">{l.title}<input maxLength={100} value={fields.title}
+          onChange={event => update('title', event.target.value)} required /></label>
+        <label className="discussion-span">{l.description}<textarea maxLength={2000} rows={2} value={fields.description}
+          onChange={event => update('description', event.target.value)} /></label>
+        {timeline && <label className="discussion-span">{l.time}<input type="time" value={fields.time}
+          onChange={event => update('time', event.target.value)} /></label>}
+        <label>{l.estimate}<input type="number" inputMode="decimal" min="0" max="999999999.99" step=".01"
+          value={fields.amount} onChange={event => update('amount', event.target.value)} /></label>
+        <label>{l.currency}<input value={fields.currency} maxLength={3} placeholder="EUR"
+          autoCapitalize="characters" onChange={event => update('currency', event.target.value)} /></label>
+      </div>
+      {timeline && <label className="discussion-check"><input type="checkbox" checked={fields.timelineVote}
+        onChange={event => update('timelineVote', event.target.checked)} />{l.voteCheck}</label>}
+      <button className="discussion-btn discussion-primary" disabled={!fields.title.trim()}>{asProposal ? l.publish : l.direct}</button>
+    </fieldset>
+    {success && <p role="status" className="discussion-meta">{l[success]}</p>}
+    {(inputError || failed) && <p role="alert" className="discussion-error">{inputError ? l[inputError] : l.error}</p>}
+  </form>
+}
+
+function ProposalCard({ proposal, snapshot, days, perform, now }: {
+  proposal: Proposal; snapshot: DiscussionSnapshot; days: TripDay[]; perform: Perform; now: number
+}) {
+  const { language } = useT()
+  const l = copy[language]
+  const headingId = useId()
+  const [comment, setComment] = useState('')
+  const { run, pending, failed } = useAction(perform)
+  const votes = snapshot.votes.filter(vote => vote.proposal_id === proposal.id)
+  const comments = snapshot.comments.filter(entry => entry.proposal_id === proposal.id)
+  const name = (id: string) => snapshot.members.find(member => member.id === id)?.display_name ?? l.unknown
+  const day = days.find(entry => entry.date === proposal.day_date)
+  const open = proposal.status === 'open'
+  const ended = Date.parse(proposal.deadline_at) <= now
+  const ownVote = votes.find(vote => vote.member_id === snapshot.memberId)?.choice
+  const voteLabel = (choice: typeof choices[number], count: number) => l.decision[choice] + ' (' + count + ')'
+  const displayCost = proposal.cost_estimate !== null && proposal.currency
+    ? new Intl.NumberFormat(language, { style: 'currency', currency: proposal.currency }).format(proposal.cost_estimate)
+    : null
+
+  async function postComment(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const body = comment.trim()
+    if (body && await run({ kind: 'comment', proposalId: proposal.id, body })) setComment('')
+  }
+
+  return <article className="discussion-paper discussion-proposal" aria-labelledby={headingId}>
+    <header className="discussion-caption">
+      <div>
+        <p className="discussion-type">{l.typeNames[proposal.type]}</p>
+        <h4 id={headingId}>{proposal.title}</h4>
+      </div>
+      {open
+        ? <span className="discussion-countdown">{ended ? l.awaiting : <><span>{l.endsIn}</span> <time dateTime={proposal.deadline_at}>
+          {formatTimeRemaining(proposal.deadline_at, now)}
+        </time></>}</span>
+        : <span className={'discussion-result discussion-' + proposal.status}>{l[proposal.status as 'adopted' | 'rejected']}</span>}
+    </header>
+    <div className="discussion-details">
+      <span className="discussion-signer">{l.author} <Avatar name={name(proposal.created_by)} /></span>
+      <span>{day ? dayLabel(day.day, language) : proposal.day_date ?? l.unassigned}
+        {proposal.time ? ' · ' + proposal.time.slice(0, 5) : ''}</span>
+      {displayCost !== null && <span>{l.estimate}: {displayCost}</span>}
+    </div>
+    {proposal.body && <p className="discussion-message">{proposal.body}</p>}
+    <div className="discussion-vote-list" role="group" aria-label={l.voters}>
+      {choices.map(choice => {
+        const voters = votes.filter(vote => vote.choice === choice)
+        const label = voteLabel(choice, voters.length)
+        return <div key={choice} className="discussion-vote-column">
+          {open ? <button className="discussion-btn discussion-vote" type="button"
+            aria-pressed={ownVote === choice} disabled={pending || ended}
+            onClick={() => void run({ kind: 'vote', proposalId: proposal.id, choice })}>{label}</button>
+            : <p className="discussion-closed-count">{label}</p>}
+          {voters.length ? <ul>{voters.map(vote => <li key={vote.member_id}><Avatar name={name(vote.member_id)} /></li>)}</ul>
+            : <p className="discussion-meta">{l.noVoters}</p>}
+        </div>
+      })}
+    </div>
+    <div className="discussion-comments">
+      <h5>{l.comments}</h5>
+      {comments.length ? <ul className="discussion-comment-list">{comments.map(entry => <li key={entry.id}>
+        <div className="discussion-comment-head">
+          <Avatar name={name(entry.member_id)} />
+          {entry.member_id === snapshot.memberId && <button type="button" className="discussion-btn" disabled={pending}
+            onClick={() => void run({ kind: 'removeComment', commentId: entry.id })}>{l.deleteComment}</button>}
+        </div>
+        <p className="discussion-message">{entry.body}</p>
+      </li>)}</ul> : <p className="discussion-meta">{l.noComments}</p>}
+      <form onSubmit={postComment}>
+        <label>{l.writeComment}<textarea value={comment} maxLength={2000} rows={2}
+          onChange={event => setComment(event.target.value)} disabled={pending} required /></label>
+        <button className="discussion-btn discussion-primary" disabled={pending || !comment.trim()}>{l.postComment}</button>
+      </form>
+    </div>
+    {failed && <p role="alert" className="discussion-error">{l.error}</p>}
+  </article>
+}
+
+export function DiscussionPanel({ snapshot, start, end, perform }: {
+  snapshot: DiscussionSnapshot; start: string; end: string; perform: Perform
+}) {
+  const { language } = useT()
+  const l = copy[language]
+  const sectionId = useId()
+  const [now, setNow] = useState(() => Date.now())
+  const proposals = snapshot.proposals.filter(proposal => proposal.as_proposal)
+  const hasOpen = proposals.some(proposal => proposal.status === 'open')
+  const days = isIsoDate(start) && isIsoDate(end) ? dayTabs(start, end) : []
+  useEffect(() => {
+    if (!hasOpen) return
+    const timer = window.setInterval(() => setNow(Date.now()), 1000)
+    return () => window.clearInterval(timer)
+  }, [hasOpen])
+
+  return <section className="discussion-panel" aria-labelledby={sectionId}>
+    <header className="discussion-intro">
+      <h2 id={sectionId}>{l.heading}</h2>
+      <p>{l.rule}</p>
+    </header>
+    <ProposalForm days={days} perform={perform} />
+    {(['open', 'closed'] as const).map(section => {
+      const entries = proposals.filter(proposal => (proposal.status === 'open') === (section === 'open'))
+      const titleId = sectionId + '-' + section
+      return <section key={section} aria-labelledby={titleId} className="discussion-proposals">
+        <h3 id={titleId}>{l[section]}</h3>
+        {entries.length ? entries.map(proposal => <ProposalCard key={proposal.id} proposal={proposal}
+          snapshot={snapshot} days={days} perform={perform} now={now} />)
+          : <p className="discussion-meta">{section === 'open' ? l.noOpen : l.noClosed}</p>}
+      </section>
+    })}
+  </section>
+}

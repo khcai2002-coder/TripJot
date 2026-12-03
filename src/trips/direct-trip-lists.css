@@ -1,0 +1,193 @@
+.direct-trip-lists {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  align-items: start;
+}
+
+.direct-trip-card {
+  min-width: 0;
+  padding: 12px;
+  border: 2px solid #1e1e1e;
+  border-radius: 15px;
+  background: #fffaf0;
+  box-shadow: 3px 3px 0 #1e1e1e;
+}
+
+.trip-budget { background: #fff5dc; }
+
+.direct-trip-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+}
+
+.direct-trip-heading h2, .direct-trip-budget-notes h3 {
+  margin: 0;
+  font-family: var(--heading);
+  font-size: 1.15rem;
+  font-weight: 700;
+  overflow-wrap: break-word;
+  text-wrap: pretty;
+}
+
+.direct-trip-card button, .direct-trip-card input, .direct-trip-card select {
+  min-width: 0;
+  min-height: 44px;
+  font: inherit;
+}
+
+.direct-trip-card button {
+  padding: 6px 10px;
+  border: 2px solid #1e1e1e;
+  border-radius: 10px;
+  background: #fffdf8;
+  color: #252019;
+  cursor: pointer;
+}
+.direct-trip-card button:enabled:hover { background: #ffedaf; }
+.direct-trip-card button:disabled { cursor: default; }
+.direct-trip-card button:focus-visible,
+.direct-trip-card input:focus-visible, .direct-trip-card select:focus-visible {
+  outline: 3px solid #275952;
+  outline-offset: 2px;
+}
+
+.direct-trip-muted {
+  margin-block: 7px 4px;
+  color: #614b36;
+  font-size: .9rem;
+}
+.direct-trip-error {
+  margin: 7px 0;
+  color: #9b2429;
+  overflow-wrap: anywhere;
+}
+
+.direct-trip-rows, .direct-trip-total ul, .direct-trip-budget-notes ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.direct-trip-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding-block: 6px;
+  border-bottom: 1px dashed #aa9c88;
+}
+
+.direct-trip-task { grid-template-columns: 44px minmax(0, 1fr) auto; }
+.direct-trip-row-name {
+  min-width: 0;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+.direct-trip-subtitle {
+  display: block;
+  color: #614b36;
+  margin-top: 3px;
+  font-size: .88rem;
+}
+
+.direct-trip-row-actions {
+  display: flex;
+  gap: 4px;
+}
+
+.direct-trip-row-actions button, .direct-trip-card .direct-trip-tick {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  padding: 0;
+}
+
+.direct-trip-row-actions svg { width: 21px; height: 21px; }
+
+.direct-trip-card .direct-trip-tick { border-color: transparent; background: transparent; }
+
+.direct-trip-ticked, .direct-trip-unticked {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+}
+.direct-trip-unticked { border: 2px dashed #494035; }
+.direct-trip-unticked > span { width: 5px; height: 5px; background: #494035; border-radius: 50%; }
+.direct-trip-ticked {
+  border: 2px solid #1e1e1e;
+  box-shadow: 1px 1px #1e1e1e;
+  background: #d5e9bc;
+  color: #252019;
+  font-weight: 700;
+}
+
+.direct-trip-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  padding-block: 10px;
+}
+
+.direct-trip-form label {
+  display: grid;
+  min-width: 0;
+  gap: 4px;
+  align-content: start;
+}
+
+.direct-trip-form input, .direct-trip-form select {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 6px 8px;
+  border: 1.5px solid #453d32;
+  border-radius: 8px;
+  background: #fffdf8;
+  color: #252019;
+}
+
+.direct-trip-budget-form { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.direct-trip-full, .direct-trip-form-actions { grid-column: 1 / -1; }
+
+.direct-trip-form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.direct-trip-card .direct-trip-save { background: #fbe078; font-weight: 700; }
+
+.direct-trip-total {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 10px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+}
+
+.direct-trip-total li {
+  overflow-wrap: anywhere;
+  text-align: right;
+}
+
+.direct-trip-budget-notes { margin-top: 14px; }
+.direct-trip-budget-notes li {
+  margin-top: 6px;
+  padding-top: 5px;
+  border-top: 1px dashed #aa9c88;
+  overflow-wrap: anywhere;
+}
+.direct-trip-budget-notes li p { white-space: pre-wrap; }
+
+@media (min-width: 690px) {
+  .direct-trip-lists { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

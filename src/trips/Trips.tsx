@@ -4,11 +4,12 @@ import { Card, PageTitle, PillButton } from '../components/Shell'
 import { useT } from '../i18n/Language'
 import type { MessageKey } from '../i18n/zh'
 import { DateRange, useDateRange } from './DateRange'
-import { addProposal, castVote, choices, confirmTrip, createGroup, isConfigured, joinGroup, listGroups, loadTrip, reopenTrip, tallyVotes, type Group } from './api'
+import { addProposal, castVote, choices, confirmTrip, createGroup, isConfigured, joinGroup, listGroups, loadTrip, performDiscussionAction, reopenTrip, tallyVotes, type Group } from './api'
 
 import { CountryPicker } from './CountryPicker'
 import { countryName } from './countries'
 import { Itinerary } from './Itinerary'
+import type { DiscussionAction } from './phase4'
 
 function useRemote<T>(load: () => Promise<T>) {
   const [response, setResponse] = useState<{ revision: number; result: { data: T } | { error: true } }>()
@@ -222,6 +223,8 @@ function GroupRoute({ id }: { id: string }) {
   const { result, refresh, refreshing } = useRemote(load)
   const voteAction = useAction()
   const tripAction = useAction()
+  const discussionRunning = useRef(false)
+  const [discussionError, setDiscussionError] = useState<MessageKey>()
   const [proposalToConfirm, setProposalToConfirm] = useState<string>()
   const dialog = useRef<HTMLDialogElement>(null)
   const dialogTitle = useId()
@@ -244,21 +247,40 @@ function GroupRoute({ id }: { id: string }) {
   if ('error' in result) return <Card className="trip-panel"><LoadError retry={refresh} /></Card>
   if (!result.data) return <Card className="trip-panel"><Status message="unavailableGroup" /></Card>
 
-  const { group, members, memberId, proposals, votes, items } = result.data
+  const { group, members, memberId, proposals, votes, items, discussion } = result.data
   const creator = group.creator_member_id === memberId
   if (group.status === 'confirmed') {
     const plan = proposals.find(proposal => proposal.id === group.confirmed_proposal_id)
     if (!plan?.country_code || !plan.start_date || !plan.end_date || !group.confirmed_at) {
       return <Card className="trip-panel"><LoadError retry={refresh} /></Card>
     }
+    async function perform(action: DiscussionAction) {
+      if (discussionRunning.current) return false
+      discussionRunning.current = true
+      setDiscussionError(undefined)
+      try {
+        const saved = await performDiscussionAction(id, action)
+        if (!saved) setDiscussionError('phaseVoteClosed')
+        refresh()
+        return saved
+      } catch {
+        setDiscussionError('tripError')
+        refresh()
+        return false
+      } finally {
+        discussionRunning.current = false
+      }
+    }
     return <Itinerary key={plan.id} title={group.title} country={plan.country_code}
       start={plan.start_date} end={plan.end_date} confirmed={group.confirmed_at} items={items}
-      actions={creator && <div className="itinerary-actions">
-        <PillButton disabled={voteDisabled} onClick={() => void tripAction.run(async () => {
+      discussion={discussion ? { snapshot: discussion, perform } : undefined}
+      actions={(creator || discussionError) && <div className="itinerary-actions">
+        {creator && <PillButton disabled={voteDisabled} onClick={() => void tripAction.run(async () => {
           await reopenTrip(id)
           refresh()
-        })}>{t('reopen')}</PillButton>
+        })}>{t('reopen')}</PillButton>}
         {tripAction.error && <Status message={tripAction.error} error />}
+        {discussionError && <Status message={discussionError} error />}
       </div>} />
   }
   return <>

@@ -1,0 +1,48 @@
+import type { Item } from './api'
+
+export const proposalTypes = ['stay', 'transport', 'see', 'eat', 'book', 'place', 'timeline', 'budget_note'] as const
+export const budgetKinds = ['flight', 'stay', 'food', 'play', 'other'] as const
+export type ProposalType = typeof proposalTypes[number]
+export type BudgetKind = typeof budgetKinds[number]
+export type DiscussionVoteChoice = 'adopt' | 'reject'
+export type ProposalStatus = 'open' | 'adopted' | 'rejected'
+export type DiscussionMember = { id: string; display_name: string }
+export type ProposalEntry = {
+  type: ProposalType
+  title: string
+  body?: string | null
+  day_date?: string | null
+  time?: string | null
+  cost_estimate?: number | null
+  currency?: string | null
+  as_proposal: boolean
+}
+export type DiscussionProposal = Omit<Required<ProposalEntry>, 'as_proposal'> & {
+  id: string; created_by: string; created_at: string; deadline_at: string; status: ProposalStatus; as_proposal: boolean
+}
+export type DiscussionVote = { proposal_id: string; member_id: string; choice: DiscussionVoteChoice }
+export type DiscussionComment = { id: string; proposal_id: string; member_id: string; body: string; created_at: string }
+export type ChecklistItem = { id: string; text: string; created_by: string; ticked_by: string | null; ticked_at: string | null }
+export type BudgetEntry = { title: string; category: BudgetKind; amount: number; currency: string }
+export type BudgetItem = BudgetEntry & { id: string }
+export type Phase4Item = Omit<Item, 'type'> & { type: ProposalType | 'budget'; time: string | null }
+export type DiscussionData = {
+  proposals: DiscussionProposal[]; votes: DiscussionVote[]; comments: DiscussionComment[]
+  checklist: ChecklistItem[]; budget: BudgetItem[]; items: Phase4Item[]
+}
+export type DiscussionSnapshot = DiscussionData & { memberId: string; members: DiscussionMember[] }
+export type DiscussionAction =
+  | { kind: 'add'; entry: ProposalEntry }
+  | { kind: 'vote'; proposalId: string; choice: DiscussionVoteChoice }
+  | { kind: 'comment'; proposalId: string; body: string }
+  | { kind: 'removeComment'; commentId: string }
+  | { kind: 'saveChecklist'; id?: string; text: string }
+  | { kind: 'removeChecklist'; id: string }
+  | { kind: 'tickChecklist'; id: string; ticked: boolean }
+  | { kind: 'saveBudget'; id?: string; entry: BudgetEntry }
+  | { kind: 'removeBudget'; id: string }
+
+export type DiscussionController = {
+  snapshot: DiscussionSnapshot
+  perform: (action: DiscussionAction) => Promise<boolean>
+}

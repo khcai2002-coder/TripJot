@@ -1,4 +1,4 @@
--- Run against a local Supabase database after applying both migrations.
+-- Run against a local Supabase database after applying migrations 0001–0003.
 begin;
 
 create function pg_temp.check_result(ok boolean, label text) returns void
@@ -206,6 +206,245 @@ begin
   perform pg_temp.expect_error(format(
     'insert into public.proposals (group_id, member_id, destination, country_code, start_date, end_date) values (%L, %L, ''City'', ''PT'', ''2030-12-03'', ''2030-12-05'')', group_a, ming
   ), '42501', 'old device loses write access');
+end;
+$$;
+
+
+-- Phase 4a: isolate a new four-member trip and a fifth authenticated outsider.
+reset role;
+insert into auth.users (id)
+select ('a4000000-0000-4000-8000-00000000000' || n)::uuid from generate_series(1, 5) n;
+insert into public.groups (id, title, invite_code)
+values ('b4000000-0000-4000-8000-000000000001', 'Discussion RLS fixture', repeat('c', 32));
+insert into public.members (id, group_id, user_id, display_name)
+select ('c4000000-0000-4000-8000-00000000000' || n)::uuid,
+       'b4000000-0000-4000-8000-000000000001',
+       ('a4000000-0000-4000-8000-00000000000' || n)::uuid,
+       'Tester ' || n
+from generate_series(1, 4) n;
+insert into public.proposals (id, group_id, member_id, destination, country_code, start_date, end_date)
+values ('d4000000-0000-4000-8000-000000000001', 'b4000000-0000-4000-8000-000000000001',
+        'c4000000-0000-4000-8000-000000000001', 'Fixture destination', 'PT', '2030-03-01', '2030-03-04');
+update public.groups
+set creator_member_id = 'c4000000-0000-4000-8000-000000000001',
+    confirmed_proposal_id = 'd4000000-0000-4000-8000-000000000001',
+    status = 'confirmed', confirmed_at = now()
+where id = 'b4000000-0000-4000-8000-000000000001';
+
+set local role anon;
+set local request.jwt.claim.sub = '';
+select pg_temp.expect_error('select public.discussion_read(null)', '42501', 'anon cannot read discussion');
+select pg_temp.expect_error('select public.discussion_add(null, ''{}''::jsonb)', '42501', 'anon cannot add discussion entries');
+select pg_temp.expect_error('select * from public.comments', '42501', 'anon cannot query comments');
+select pg_temp.expect_error('select * from public.checklist_items', '42501', 'anon cannot query checklist');
+
+reset role;
+set local role authenticated;
+set local request.jwt.claim.sub = 'a4000000-0000-4000-8000-000000000001';
+
+do $$
+declare
+  trip constant uuid := 'b4000000-0000-4000-8000-000000000001';
+  trip_proposal constant uuid := 'd4000000-0000-4000-8000-000000000001';
+  first_member constant uuid := 'c4000000-0000-4000-8000-000000000001';
+  second_member constant uuid := 'c4000000-0000-4000-8000-000000000002';
+  proposer_user constant text := 'a4000000-0000-4000-8000-000000000001';
+  second_user constant text := 'a4000000-0000-4000-8000-000000000002';
+  third_user constant text := 'a4000000-0000-4000-8000-000000000003';
+  outside_user constant text := 'a4000000-0000-4000-8000-000000000005';
+  adoption uuid;
+  rejection uuid;
+  schedule uuid;
+  schedule_vote uuid;
+  task uuid;
+  spend uuid;
+  note uuid;
+  snapshot jsonb;
+begin
+  adoption := public.discussion_add(trip, '{"type":"see","title":"Museum plan","body":"Visit together","day_date":"2030-03-02","as_proposal":true}');
+  rejection := public.discussion_add(trip, '{"type":"eat","title":"Other restaurant","as_proposal":true}');
+  schedule := public.discussion_add(trip, '{"type":"timeline","title":"Meet by the station","day_date":"2030-03-01","time":"09:15"}');
+  schedule_vote := public.discussion_add(trip, '{"type":"timeline","title":"Vote on the evening plan","day_date":"2030-03-02","time":"19:30","as_proposal":true}');
+  task := public.checklist_save(trip, null, 'Reserve tickets');
+  spend := public.budget_save(trip, null, '{"title":"Train","category":"flight","amount":22.50,"currency":"EUR"}');
+  note := public.discussion_comment(trip, adoption, 'Tickets are refundable');
+  snapshot := public.discussion_read(trip);
+  perform pg_temp.check_result(
+      exists (select 1 from jsonb_array_elements(snapshot->'checklist') entry where entry->>'id' = task::text and entry->>'created_by' = first_member::text),
+      'any member can create checklist entry as self');
+  perform pg_temp.check_result(
+      exists (select 1 from jsonb_array_elements(snapshot->'budget') entry where entry->>'id' = spend::text and (entry->>'amount')::numeric = 22.50),
+      'budget row is direct with amount and category');
+  perform pg_temp.check_result(
+      exists (select 1 from jsonb_array_elements(snapshot->'items') entry where entry->>'id' = schedule::text
+        and entry->>'type' = 'timeline' and entry->>'time' like '09:15%'),
+      'timeline defaults to direct with its time');
+  perform pg_temp.check_result(
+      exists (select 1 from jsonb_array_elements(snapshot->'proposals') entry where entry->>'id' = schedule_vote::text
+        and entry->>'status' = 'open' and (entry->>'as_proposal')::boolean)
+      and not exists (select 1 from jsonb_array_elements(snapshot->'items') entry where entry->>'title' = 'Vote on the evening plan'),
+      'timeline votes only when explicitly proposed');
+  perform pg_temp.check_result(
+      exists (select 1 from jsonb_array_elements(snapshot->'comments') entry
+        where entry->>'id' = note::text and entry->>'member_id' = first_member::text),
+      'comment is attached to the authenticated member');
+  perform pg_temp.check_result(
+    (select deadline_at - created_at = interval '24 hours' from public.proposals where id = adoption),
+    'a proposal gets exactly 24 hours from creation');
+  -- A planning group would accept ordinary legacy ballots. It still must not
+  -- let an item vote bypass its dedicated state transition RPC.
+  perform public.reopen_trip(trip);
+  perform pg_temp.expect_error(format(
+    'select public.cast_vote(%L,%L,''yes'')',trip,adoption), '42501', 'legacy voting cannot bypass item rules');
+  perform pg_temp.expect_error(format(
+    'insert into public.votes (group_id,proposal_id,member_id,choice) values (%L,%L,%L,''adopt'')', trip, adoption, first_member),
+    '42501', 'even an authenticated member cannot write item votes directly');
+  perform pg_temp.expect_error(format(
+    'insert into public.votes (group_id,proposal_id,member_id,choice) values (%L,%L,%L,''adopt'')', trip, trip_proposal, first_member),
+    '42501', 'legacy proposal still refuses the item-specific choice');
+  perform public.confirm_trip(trip, trip_proposal);
+
+  perform set_config('request.jwt.claim.sub', outside_user, true);
+  perform pg_temp.check_result(not exists (select 1 from public.proposals where id = adoption), 'nonmember cannot read item proposals');
+  perform pg_temp.check_result(not exists (select 1 from public.comments where id = note), 'nonmember cannot read comments');
+  perform pg_temp.check_result(not exists (select 1 from public.checklist_items where id = task), 'nonmember cannot read checklist');
+  perform pg_temp.check_result(not exists (select 1 from public.items where id in (spend, schedule)), 'nonmember cannot read budget or timeline rows');
+  perform pg_temp.expect_error(format('select public.discussion_read(%L)',trip), '42501', 'nonmember cannot call discussion read');
+  perform pg_temp.expect_error(format('select public.discussion_add(%L,%L)',trip,'{"type":"see","title":"Injected"}'), '42501', 'nonmember cannot add proposal');
+  perform pg_temp.expect_error(format('select public.discussion_vote(%L,%L,''adopt'')',trip,adoption), '42501', 'nonmember cannot vote');
+  perform pg_temp.expect_error(format('select public.discussion_comment(%L,%L,''Injected'')',trip,adoption), '42501', 'nonmember cannot comment');
+  perform pg_temp.expect_error(format(
+    'insert into public.comments (group_id,proposal_id,member_id,body) values (%L,%L,%L,''Injected'')',
+    trip, adoption, first_member), '42501', 'nonmember cannot write comments directly');
+  perform pg_temp.expect_error(format('select public.checklist_save(%L,%L,''Injected'')',trip,task), '42501', 'nonmember cannot edit checklist');
+  perform pg_temp.expect_error(format('select public.checklist_tick(%L,%L,true)',trip,task), '42501', 'nonmember cannot tick checklist');
+  perform pg_temp.expect_error(format('select public.checklist_remove(%L,%L)',trip,task), '42501', 'nonmember cannot delete checklist');
+  perform pg_temp.expect_error(format('select public.budget_save(%L,%L,%L)',trip,spend,'{"title":"Injected","category":"other","amount":1,"currency":"EUR"}'), '42501',
+    'nonmember cannot edit budget');
+  perform pg_temp.expect_error(format('select public.budget_remove(%L,%L)',trip,spend), '42501', 'nonmember cannot remove budget');
+
+  perform set_config('request.jwt.claim.sub', second_user, true);
+  snapshot := public.discussion_read(trip);
+  perform pg_temp.check_result(
+      exists (select 1 from jsonb_array_elements(snapshot->'comments') entry where entry->>'id' = note::text),
+      'another member can read a group comment');
+  perform pg_temp.expect_error(format(
+      'select public.discussion_remove_comment(%L,%L)',trip,note), '42501', 'cannot delete another member comment');
+  delete from public.comments where id = note;
+  perform pg_temp.check_result(not found, 'direct delete of another member comment affects no rows');
+  perform pg_temp.expect_error(format(
+      'insert into public.comments (group_id,proposal_id,member_id,body) values (%L,%L,%L,''Injected'')',
+      trip, adoption, first_member), '42501', 'member cannot post a comment as a different member');
+  perform pg_temp.expect_error(format(
+      'update public.checklist_items set ticked_by = %L where id = %L', second_member, task),
+      '42501', 'members cannot bypass checklist RPC with a raw update');
+  perform public.checklist_save(trip, task, 'Reserve updated tickets');
+  perform public.checklist_tick(trip, task, true);
+  perform public.budget_save(trip, spend, '{"title":"Rail","category":"other","amount":31.25,"currency":"EUR"}');
+  snapshot := public.discussion_read(trip);
+  perform pg_temp.check_result(
+      exists (select 1 from jsonb_array_elements(snapshot->'checklist') entry where entry->>'id' = task::text
+        and entry->>'text' = 'Reserve updated tickets' and entry->>'ticked_by' = second_member::text
+        and entry->>'ticked_at' is not null),
+      'another member can edit and tick checklist and tick attributed to self');
+  perform pg_temp.check_result(
+      exists (select 1 from jsonb_array_elements(snapshot->'budget') entry where entry->>'id' = spend::text
+        and entry->>'title' = 'Rail' and (entry->>'amount')::numeric = 31.25),
+      'another member can edit direct budget item');
+  perform set_config('request.jwt.claim.sub', proposer_user, true);
+  perform public.checklist_tick(trip, task, true);
+  perform pg_temp.check_result(
+    (select ticked_by = second_member from public.checklist_items where id = task), 'stale tick cannot steal the original ticker');
+  perform pg_temp.expect_error(format(
+      'select public.checklist_tick(%L,%L,false)',trip,task), '42501', 'only ticker can untick');
+  perform public.discussion_remove_comment(trip, note);
+  perform pg_temp.check_result(not exists (select 1 from public.comments where id = note), 'comment author can delete their own');
+  perform set_config('request.jwt.claim.sub', second_user, true);
+  perform public.checklist_tick(trip, task, false);
+  snapshot := public.discussion_read(trip);
+  perform pg_temp.check_result(
+      exists (select 1 from jsonb_array_elements(snapshot->'checklist') entry where entry->>'id' = task::text
+        and entry->>'ticked_by' is null and entry->>'ticked_at' is null),
+      'ticker can untick and both ticker fields clear');
+  perform public.checklist_remove(trip, task);
+  perform public.budget_remove(trip, spend);
+  snapshot := public.discussion_read(trip);
+  perform pg_temp.check_result(
+      not exists (select 1 from jsonb_array_elements(snapshot->'checklist') entry where entry->>'id' = task::text)
+      and not exists (select 1 from jsonb_array_elements(snapshot->'budget') entry where entry->>'id' = spend::text),
+      'another member can delete direct checklist and budget entries');
+
+  perform set_config('request.jwt.claim.sub', proposer_user, true);
+  perform pg_temp.check_result(public.discussion_vote(trip, adoption, 'reject') = 'open', 'one reject out of four stays open');
+  perform pg_temp.check_result(public.discussion_vote(trip, adoption, 'adopt') = 'open', 'voter can change choice while open');
+  perform pg_temp.check_result(
+    (select count(*) = 1 and min(choice) = 'adopt' from public.votes where proposal_id = adoption and member_id = first_member),
+    'vote changes one existing row instead of creating a duplicate');
+  perform pg_temp.check_result(public.discussion_vote(trip, rejection, 'reject') = 'open', 'early rejection requires half the roster');
+  perform set_config('request.jwt.claim.sub', second_user, true);
+  perform pg_temp.check_result(public.discussion_vote(trip, adoption, 'adopt') = 'open', '2 adopts of 4 do not adopt early');
+  perform pg_temp.check_result(public.discussion_vote(trip, rejection, 'reject') = 'rejected', '2 rejects of 4 reject early');
+  perform pg_temp.check_result(public.discussion_vote(trip, rejection, 'adopt') = 'closed', 'rejected proposal refuses a changed vote');
+  perform pg_temp.check_result(
+    (select choice = 'reject' from public.votes where proposal_id = rejection and member_id = second_member),
+    'closed proposal refusal preserves the existing vote');
+  perform set_config('request.jwt.claim.sub', third_user, true);
+  perform pg_temp.check_result(public.discussion_vote(trip, adoption, 'adopt') = 'adopted', '3 adopts of 4 adopt early');
+  perform pg_temp.check_result(public.discussion_vote(trip, adoption, 'reject') = 'closed', 'adopted proposal is locked');
+  perform public.discussion_read(trip);
+  snapshot := public.discussion_read(trip);
+  perform pg_temp.check_result(
+    (select count(*) = 1 from jsonb_array_elements(snapshot->'items') entry
+      where entry->>'title' = 'Museum plan' and entry->>'type' = 'see' and entry->>'day_date' = '2030-03-02'),
+    'adoption inserts exactly one matching itinerary row after multiple reads');
+  perform pg_temp.check_result(
+    not exists (select 1 from jsonb_array_elements(snapshot->'items') entry where entry->>'title' = 'Other restaurant'),
+    'rejection never inserts itinerary rows');
+end;
+$$;
+
+-- Seed closed-window fixtures as database owner; the 3/4 open row can otherwise
+-- not exist through the RPC because a live strict majority closes immediately.
+reset role;
+insert into public.proposals (id, group_id, member_id, item_type, title, created_at, deadline_at, status, as_proposal)
+select ('d4000000-0000-4000-8000-00000000000' || n)::uuid,
+       'b4000000-0000-4000-8000-000000000001',
+       'c4000000-0000-4000-8000-000000000001', 'book', 'Expired fixture ' || n,
+       now() - interval '25 hours', now() - interval '1 hour', 'open', true
+from generate_series(2,4) n;
+insert into public.votes (group_id,proposal_id,member_id,choice)
+select 'b4000000-0000-4000-8000-000000000001',
+       ('d4000000-0000-4000-8000-00000000000' || entries.proposal)::uuid,
+       ('c4000000-0000-4000-8000-00000000000' || entries.member)::uuid, 'adopt'
+from (values (2,1),(2,2),(3,1),(3,2),(3,3),(4,1),(4,2)) entries(proposal,member);
+set local role authenticated;
+set local request.jwt.claim.sub = 'a4000000-0000-4000-8000-000000000003';
+
+do $$
+declare
+  trip constant uuid := 'b4000000-0000-4000-8000-000000000001';
+  tied constant uuid := 'd4000000-0000-4000-8000-000000000002';
+  majority constant uuid := 'd4000000-0000-4000-8000-000000000003';
+  late constant uuid := 'd4000000-0000-4000-8000-000000000004';
+  snapshot jsonb;
+begin
+  perform pg_temp.check_result(public.discussion_vote(trip, late, 'adopt') = 'closed',
+    'a third vote arriving after the deadline cannot steal adoption');
+  perform pg_temp.check_result(
+    (select status = 'rejected' from public.proposals where id = late)
+    and (select count(*) = 2 from public.votes where proposal_id = late),
+    'vote RPC persists deadline rejection without adding the late vote');
+  snapshot := public.discussion_read(trip);
+  perform pg_temp.check_result(
+    exists(select 1 from jsonb_array_elements(snapshot->'proposals') entry where entry->>'id' = tied::text and entry->>'status' = 'rejected'),
+    '2 of 4 expire rejected when evaluated on read');
+  perform pg_temp.check_result(
+    exists(select 1 from jsonb_array_elements(snapshot->'proposals') entry where entry->>'id' = majority::text and entry->>'status' = 'adopted'),
+    '3 of 4 expire adopted when evaluated on read');
+  perform public.discussion_read(trip);
+  perform pg_temp.check_result(
+    (select count(*) = 1 from public.items where group_id = trip and source_proposal_id = majority),
+    'the deadline read path is also idempotent');
 end;
 $$;
 
