@@ -76,3 +76,23 @@ Use the local Postgres connection string from `supabase status`. The SQL switche
 ### Undo safely
 
 0003 is transactional; if its one-shot execution fails, verify that the transaction rolled back rather than rerunning individual statements. For a full rollback after it committed, save/export 4a data you want to keep, restore the pre-0003 backup to a separate database first, verify the original destination proposals and votes, then use your normal project restore/cutover process and redeploy the prior frontend. A full restore can discard changes since the backup. Do not delete or narrow legacy vote tables in place just to disable this feature; the new and old vote modes share those tables.
+
+
+## Phase 4c: private trip photos
+
+### Apply (owner only)
+
+1. Back up the TripMate project. In the correct project's SQL Editor, verify that 0001, 0002, and 0003 are already applied. This phase does **not** require 0004. Paste and run the entire [0005_photos.sql](migrations/0005_photos.sql) once, from `begin` through `commit`. It can be rerun without duplicating the bucket, table, or policies.
+2. **Normally no manual bucket creation is needed:** 0005 creates or configures `trip-photos` as **Private**, with a per-file cap of 1,000,000 bytes and JPEG/WebP MIME types. In **Storage → Buckets**, verify these settings. If the SQL Editor project role cannot create the bucket, stop and inspect the error; an owner may create `trip-photos` as a private bucket in the dashboard if needed, then rerun the complete migration using a SQL Editor role that can configure buckets and Storage policies. Do not make the bucket public or grant broader client permissions. Verify both the migration and the bucket settings before enabling the photo frontend for real trips.
+3. Existing frontend build settings are unchanged. No credential or Storage setting should be placed in committed files. Test the app while signed in as regular group members rather than an administrative session.
+
+### Verify, quota and privacy
+
+- In two browser profiles that joined the same confirmed trip, choose Day 2, open its gallery, and upload two photos from a phone. Pick Day 3 for one upload and verify the two days show different photos. The All view should have no photo wall.
+- Confirm a member can see the gallery and download the compressed file, a nonmember cannot list it or mint a download link, and a regular member can delete only their own photos. The group creator should be able to delete any group's photo **within their own group**. Test an upload with camera capture as well as a camera-roll selection on the phone you plan to use.
+- Photos are compressed before upload, with a long side of at most 1600 px and an upper target near 200 KiB (roughly 5,000 photos per decimal GB at 200 KB; actual capacity depends on compressed sizes and other files using the project's quota). The app never uploads the original. The official [Supabase pricing](https://supabase.com/pricing) page lists the latest included Storage and transfer quotas.
+- [Private Storage](https://supabase.com/docs/guides/storage/buckets/fundamentals) restricts issuance of the 5-minute display/download URLs to group members under the [object policies](https://supabase.com/docs/guides/storage/security/access-control). A copied signed URL is a bearer link until expiry: do not redistribute it. Removing a member blocks issuance of new links, but does not invalidate an existing link ahead of expiry.
+
+### Undo safely
+
+If 0005 fails in the SQL Editor, inspect the error and verify that it rolled back before retrying the whole file. To disable the feature, redeploy the previous frontend while leaving the private data/policies intact. For a full rollback, export photos and metadata first, then test a restore of the pre-0005 schema/data in a separate database before using your normal restore procedure. If you intentionally want to remove the photo files, delete them through the Storage dashboard/API **before** removing the bucket; never delete Storage object rows directly with SQL. Storage bytes and database rows are separate, including after an interruption or a group deletion.

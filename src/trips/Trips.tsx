@@ -274,6 +274,7 @@ function GroupRoute({ id }: { id: string }) {
     return <Itinerary key={plan.id} title={group.title} country={plan.country_code}
       start={plan.start_date} end={plan.end_date} confirmed={group.confirmed_at} items={items}
       discussion={discussion ? { snapshot: discussion, perform } : undefined}
+      photoGroup={{ groupId: id, memberId, creatorMemberId: group.creator_member_id, members }}
       actions={(creator || discussionError) && <div className="itinerary-actions">
         {creator && <PillButton disabled={voteDisabled} onClick={() => void tripAction.run(async () => {
           await reopenTrip(id)

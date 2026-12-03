@@ -1,0 +1,402 @@
+import { useEffect, useId, useRef, useState, type ChangeEvent, type KeyboardEvent } from 'react'
+import { Icon } from '../../components/Icon'
+import { useT } from '../../i18n/Language'
+import { countryImage } from '../countries'
+import { dayTabs, isIsoDate } from '../dates'
+import type { PhotoUploadProgress, PhotoView } from './photoTypes'
+import './photo-gallery.css'
+
+type Props = {
+  dayDate: string
+  start: string
+  end: string
+  photos: PhotoView[]
+  members: readonly { id: string; display_name: string }[]
+  memberId: string
+  creatorMemberId: string | null
+  visitSeed: string
+  demo?: boolean
+  busy?: boolean
+  unavailable?: boolean
+  onUpload?: (files: File[], day: string, progress: (state: PhotoUploadProgress) => void) => Promise<void>
+  onDownload?: (photo: PhotoView, filename: string) => Promise<void>
+  onDelete?: (photo: PhotoView) => Promise<void>
+}
+
+const labels = {
+  zh: {
+    gallery: '旅行相册', close: '关闭相册', empty: '当天还没有照片。', openPhoto: '查看照片',
+    photo: '照片', library: '从相册选择照片', camera: '拍照上传', libraryInput: '相册文件输入',
+    cameraInput: '相机文件输入', uploadDay: '上传到哪一天', back: '返回照片列表', prev: '上一张',
+    next: '下一张', delete: '删除照片', download: '下载照片', cancel: '取消',
+    confirm: '确认删除', asking: '确认永久删除这张照片？', uploader: '上传者',
+    unknown: '旅行成员', demoUploader: '示例成员', missing: '暂时无法显示这张照片。',
+    privacy: '照片只对本旅行组成员开放。下载后可以转发，请确认照片适合与本组共享。',
+    demo: '示例不支持上传照片。', working: '正在读取照片…', unavailable: '暂时无法读取相册，请稍后再试。',
+    compressing: '正在压缩照片', uploading: '正在上传照片', uploaded: '照片已上传到',
+    removed: '照片已删除。', failed: '操作失败，请重试。', too_large: '照片太大，压缩后仍超出限制。',
+    invalid_type: '不支持这张照片的格式，或文件无法读取。',
+    offline: '目前离线。恢复网络连接后再试。', quota: '本组相册容量已满。',
+    partial: (done: number, total: number) => '已上传 ' + done + ' / ' + total + ' 张。',
+  },
+  en: {
+    gallery: 'Trip photo gallery', close: 'Close photo gallery', empty: 'No photos for this day yet.', openPhoto: 'Open photo',
+    photo: 'Photo', library: 'Choose photo files', camera: 'Take a photo', libraryInput: 'Photo library file input',
+    cameraInput: 'Camera file input', uploadDay: 'Upload to day', back: 'Back to photo grid', prev: 'Previous photo',
+    next: 'Next photo', delete: 'Delete photo', download: 'Download photo', cancel: 'Cancel',
+    confirm: 'Confirm delete', asking: 'Permanently delete this photo?', uploader: 'Uploaded by',
+    unknown: 'Group member', demoUploader: 'Demo member', missing: 'This photo is temporarily unavailable.',
+    privacy: 'Only trip members can view photos here. Downloads may be forwarded, so only upload photos suited to this group.',
+    demo: 'Uploads are disabled in the demo.', working: 'Loading photos…', unavailable: 'The photo gallery is temporarily unavailable.',
+    compressing: 'Compressing photos', uploading: 'Uploading photos', uploaded: 'Photos uploaded to',
+    removed: 'Photo deleted.', failed: 'Could not finish. Try again.', too_large: 'This photo is over the size limit after compression.',
+    invalid_type: 'This photo format is not supported, or the file cannot be read.',
+    offline: 'You are offline. Reconnect and try again.', quota: 'This trip has reached its photo capacity.',
+    partial: (done: number, total: number) => 'Uploaded ' + done + ' of ' + total + ' photos.',
+  },
+}
+type Copy = (typeof labels)[keyof typeof labels]
+const slots = ['dreamPhoto', 'stayPhoto', 'viewPhoto'] as const
+const stateKey = '__tripmatePhotoGallery'
+const gapProperty = '--trip-photo-scrollbar-gap'
+const acceptedFormats = 'image/*,.heic,.heif'
+
+function hash(value: string) {
+  let result = 2166136261
+  for (const char of value) result = Math.imul(result ^ char.charCodeAt(0), 16777619)
+  result ^= result >>> 16
+  result = Math.imul(result, 0x85ebca6b)
+  result ^= result >>> 13
+  result = Math.imul(result, 0xc2b2ae35)
+  return (result ^ (result >>> 16)) >>> 0
+}
+
+export function selectPhotoFrames(photos: readonly PhotoView[], visitSeed: string) {
+  return [...photos].sort((a, b) => hash(visitSeed + ':' + a.id) - hash(visitSeed + ':' + b.id)
+    || a.id.localeCompare(b.id)).slice(0, slots.length)
+}
+
+const postcard = countryImage('PT')
+const palettes = [
+  ['#cbe6e1', '#557e72', '#b2d49c', '#f9cf81'],
+  ['#f9dfd0', '#8e7156', '#e0a578', '#eee087'],
+  ['#d4e1f1', '#537d8d', '#b5cadb', '#edd286'],
+  ['#e4e8c5', '#76947e', '#b8aa7f', '#f1d9a7'],
+]
+
+function sampleArtwork(index: number) {
+  const [sky, ridge, ground, sun] = palettes[index % palettes.length]
+  const artwork = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 480">'
+    + '<rect width="640" height="480" fill="' + sky + '"/>'
+    + '<circle cx="' + (146 + index * 62) + '" cy="138" r="60" fill="' + sun + '"/>'
+    + '<path d="M0 341 98 203l98 99 107-135 139 153 83-96 115 101v155H0z" fill="' + ridge + '"/>'
+    + '<path d="M0 368q120-24 250 14t390-34v132H0z" fill="' + ground + '"/>'
+    + '<path d="M188 480q123-128 209-102t57-35" fill="none" stroke="#f8edda" stroke-width="9" stroke-linecap="round" stroke-dasharray="8 15"/>'
+    + '<path d="m67 147 25-7 18 7m290 36 23-10 24 10m18-36 14-7 18 7" fill="none" stroke="#fff8e9" stroke-width="4" stroke-linecap="round"/>'
+    + '</svg>'
+  return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(artwork)
+}
+
+function demoPhotos(dayDate: string): PhotoView[] {
+  return [...(postcard ? [postcard] : []), ...palettes.map((_, i) => sampleArtwork(i))]
+    .map((url, i) => ({
+      id: 'photo-demo-' + i, group_id: 'demo', day_date: dayDate, uploader_member_id: 'photo-demo-member',
+      storage_path: 'demo/sample-' + i + (url.startsWith('data:image/svg+xml') ? '.svg' : '.webp'), width: 640, height: 480, created_at: dayDate + 'T12:00:00Z', url,
+    }))
+}
+
+function findError(value: unknown, l: Copy) {
+  const message = value instanceof Error ? value.message
+    : typeof value === 'object' && value !== null && 'message' in value ? String(value.message) : ''
+  const partial = /^partial:(\d+):(\d+):([a-z_]+)$/.exec(message)
+  const code = partial ? partial[3] : message
+  const reason = code === 'too_large' || code === 'invalid_type' || code === 'offline' || code === 'quota'
+    ? l[code] : l.failed
+  return partial ? l.partial(Number(partial[1]), Number(partial[2])) + ' ' + reason : reason
+}
+
+function downloadName(photo: PhotoView, index: number, tripDay?: number) {
+  const extension = /\.(jpe?g|png|webp|heic|heif|svg)$/i.exec(photo.storage_path)?.[1].toLowerCase() ?? 'webp'
+  const date = tripDay ? 'day' + tripDay : isIsoDate(photo.day_date) ? photo.day_date : 'photo'
+  return '旅伴-' + date + '-' + (index + 1) + '.' + extension
+}
+
+export function PhotoGallery({ dayDate, start, end, photos, members, memberId, creatorMemberId,
+  visitSeed, demo, busy, unavailable, onUpload, onDownload, onDelete }: Props) {
+  const { language, t } = useT()
+  const l = labels[language]
+  const historyId = useId()
+  const activeDialog = useRef<HTMLDialogElement>(null)
+  const closeButton = useRef<HTMLButtonElement>(null)
+  const trigger = useRef<HTMLButtonElement | null>(null)
+  const library = useRef<HTMLInputElement>(null)
+  const camera = useRef<HTMLInputElement>(null)
+  const focusFrame = useRef<HTMLDivElement>(null)
+  const gridButton = useRef<Map<string, HTMLButtonElement>>(new Map())
+  const lastOpened = useRef<string | null>(null)
+  const touch = useRef<{ x: number; y: number } | null>(null)
+  const operation = useRef(false)
+  const ownHistory = useRef(false)
+  const historySequence = useRef(0)
+  const historyToken = useRef('')
+  const [opened, setOpened] = useState(false)
+  const [focused, setFocused] = useState<string | null>(null)
+  const [confirmId, setConfirmId] = useState<string | null>(null)
+  const [uploadDay, setUploadDay] = useState(dayDate)
+  const [progress, setProgress] = useState<PhotoUploadProgress | null>(null)
+  const [pending, setPending] = useState(false)
+  const [error, setError] = useState<unknown>(null)
+  const [success, setSuccess] = useState<string | null>(null)
+
+  const dayPhotos = photos.filter(photo => photo.day_date === dayDate)
+  const displayed = demo && !dayPhotos.length ? demoPhotos(dayDate) : dayPhotos
+  const frames = selectPhotoFrames(displayed.filter(photo => photo.url), visitSeed + ':' + dayDate)
+  const days = isIsoDate(start) && isIsoDate(end) ? dayTabs(start, end) : []
+  const number = days.find(day => day.date === dayDate)?.day
+  const focusIndex = displayed.findIndex(photo => photo.id === focused)
+  const focusPhoto = focusIndex === -1 ? null : displayed[focusIndex]
+  const disabled = Boolean(pending || busy)
+  const name = (photo: PhotoView) => members.find(member => member.id === photo.uploader_member_id)?.display_name
+    ?? (demo && photo.uploader_member_id === 'photo-demo-member' ? l.demoUploader : l.unknown)
+  const datedLabel = (day: number, languageCode: string) => languageCode === 'zh' ? '第' + day + '天' : 'Day ' + day
+
+  function closeNative() {
+    const dialog = activeDialog.current
+    if (dialog?.open) dialog.close()
+    document.documentElement.style.removeProperty(gapProperty)
+    setOpened(false)
+    setFocused(null)
+    setConfirmId(null)
+    trigger.current?.focus({ preventScroll: true })
+  }
+
+  function close() {
+    const goBack = ownHistory.current && history.state?.[stateKey] === historyToken.current
+    ownHistory.current = false
+    closeNative()
+    if (goBack) history.back()
+  }
+
+  useEffect(() => {
+    function onHistory(event: PopStateEvent) {
+      if (!activeDialog.current?.open || event.state?.[stateKey] === historyToken.current) return
+      ownHistory.current = false
+      activeDialog.current.close()
+      document.documentElement.style.removeProperty(gapProperty)
+      setOpened(false)
+      setFocused(null)
+      setConfirmId(null)
+      trigger.current?.focus({ preventScroll: true })
+    }
+    window.addEventListener('popstate', onHistory)
+    return () => {
+      window.removeEventListener('popstate', onHistory)
+      document.documentElement.style.removeProperty(gapProperty)
+    }
+  }, [])
+
+  function open(frame: HTMLButtonElement) {
+    const dialog = activeDialog.current
+    if (!dialog || dialog.open) return
+    trigger.current = frame
+    lastOpened.current = null
+    setFocused(null)
+    setConfirmId(null)
+    setUploadDay(dayDate)
+    setError(null)
+    setSuccess(null)
+    // Preserve the classic scrollbar’s space without changing viewport units
+    // (root scrollbar-gutter would resize the vw-based ticket and page gutters).
+    const scrollbar = Math.max(0, window.innerWidth - document.documentElement.clientWidth)
+    const existingPadding = getComputedStyle(document.body).paddingInlineEnd || '0px'
+    document.documentElement.style.setProperty(gapProperty, 'calc(' + existingPadding + ' + ' + scrollbar + 'px)')
+    dialog.showModal()
+    try {
+      // Same URL keeps the hash route intact; Android/Browser Back closes the overlay.
+      historyToken.current = historyId + ':' + ++historySequence.current
+      history.pushState({ ...history.state, [stateKey]: historyToken.current }, '')
+      ownHistory.current = true
+    } catch { /* The visible close control and native Escape still work. */ }
+    setOpened(true)
+    closeButton.current?.focus({ preventScroll: true })
+  }
+
+  function focusAt(index: number) {
+    const next = displayed[index]
+    if (!next) return
+    lastOpened.current = next.id
+    setConfirmId(null)
+    setFocused(next.id)
+    window.requestAnimationFrame(() => focusFrame.current?.focus({ preventScroll: true }))
+  }
+
+  function move(distance: number) {
+    if (focusIndex < 0 || displayed.length < 2) return
+    const next = (focusIndex + distance + displayed.length) % displayed.length
+    setConfirmId(null)
+    setFocused(displayed[next].id)
+    lastOpened.current = displayed[next].id
+  }
+
+  function backToGrid() {
+    setFocused(null)
+    setConfirmId(null)
+    window.requestAnimationFrame(() => {
+      const previous = lastOpened.current ? gridButton.current.get(lastOpened.current) : undefined
+      ;(previous ?? closeButton.current)?.focus()
+    })
+  }
+
+  function keyboard(event: KeyboardEvent<HTMLDialogElement>) {
+    if (event.key === 'Escape') {
+      event.preventDefault()
+      close()
+    } else if (focusPhoto && (event.key === 'ArrowRight' || event.key === 'ArrowLeft')) {
+      if (event.target instanceof HTMLElement && ['INPUT', 'SELECT', 'TEXTAREA'].includes(event.target.tagName)) return
+      event.preventDefault()
+      move(event.key === 'ArrowRight' ? 1 : -1)
+    }
+  }
+
+  async function perform(action: () => Promise<void>, status?: string) {
+    if (operation.current) return false
+    operation.current = true
+    setPending(true)
+    setError(null)
+    setSuccess(null)
+    try {
+      if (!navigator.onLine && !demo) throw new Error('offline')
+      await action()
+      setSuccess(status ?? null)
+      return true
+    } catch (failure) {
+      setError(failure || new Error('failed'))
+      return false
+    } finally {
+      operation.current = false
+      setPending(false)
+      setProgress(null)
+    }
+  }
+
+  async function upload(event: ChangeEvent<HTMLInputElement>) {
+    const files = [...(event.currentTarget.files ?? [])]
+    event.currentTarget.value = ''
+    if (!files.length || !onUpload || demo || disabled || operation.current) return
+    const destination = uploadDay || dayDate
+    setProgress({ done: 0, total: files.length, phase: 'compressing' })
+    await perform(() => onUpload(files, destination, setProgress), destination)
+  }
+
+  function mayRemove(photo: PhotoView) {
+    return !demo && onDelete && (photo.uploader_member_id === memberId || creatorMemberId === memberId)
+  }
+
+  function actions(photo: PhotoView, index: number) {
+    const position = ' ' + (index + 1)
+    return <div className="trip-photo-actions">
+      {demo && photo.url && <a className="trip-photo-download" href={photo.url} download={downloadName(photo, index, number)}
+        aria-label={l.download + position}>{l.download}</a>}
+      {onDownload && !demo && <button type="button" onClick={() => void perform(() => onDownload(photo, downloadName(photo, index, number)))}
+        aria-label={l.download + position} disabled={disabled || !photo.url}>{l.download}</button>}
+      {mayRemove(photo) && onDelete && <button type="button" onClick={() => setConfirmId(photo.id)}
+        aria-label={l.delete + position} disabled={disabled}>{l.delete}</button>}
+      {confirmId === photo.id && mayRemove(photo) && onDelete && <div role="group" aria-label={l.asking} className="trip-photo-confirm">
+        <p>{l.asking}</p>
+        <button type="button" disabled={disabled} onClick={() => setConfirmId(null)}>{l.cancel}</button>
+        <button type="button" className="trip-photo-danger" disabled={disabled} onClick={async () => {
+          if (await perform(() => onDelete(photo), 'deleted')) {
+            setConfirmId(null)
+            if (focused === photo.id) backToGrid()
+          }
+        }}>{l.confirm}</button>
+      </div>}
+    </div>
+  }
+
+  return <>
+    <section className="photo-slots trip-photo-wall" aria-label={t('photos')}>
+      {slots.map((slot, index) => <button className="trip-photo-frame" key={slot} type="button"
+        data-photo-frame={frames[index]?.id ?? ''} aria-haspopup="dialog" onClick={event => open(event.currentTarget)}>
+        {frames[index]?.url ? <img src={frames[index].url} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" draggable={false} />
+          : <Icon name="scraps" />}
+        <span>{t(slot)}</span>
+      </button>)}
+    </section>
+    <dialog className="trip-photo-dialog" ref={activeDialog} aria-label={l.gallery} aria-modal="true"
+      onCancel={event => { event.preventDefault(); close() }} onKeyDown={keyboard}>
+      <div className="trip-photo-dialog-body">
+        <header className="trip-photo-dialog-header">
+          <div><h2>{l.gallery}</h2>{number && <p>{datedLabel(number, language)} · {dayDate}</p>}</div>
+          <button type="button" ref={closeButton} className="trip-photo-close" onClick={close}
+            aria-label={l.close}><span aria-hidden="true">×</span></button>
+        </header>
+        {opened && <>
+          {!focusPhoto && <div className="trip-photo-upload">
+            <p>{l.privacy}</p>
+            {demo ? <div className="trip-photo-demo">
+              <button type="button" disabled>{l.library}</button><p>{l.demo}</p>
+            </div>
+              : onUpload && <div className="trip-photo-uploader">
+                <label>{l.uploadDay}<select value={uploadDay} onChange={event => setUploadDay(event.target.value)}
+                  disabled={disabled || unavailable}>
+                  {days.length ? days.map(day => <option value={day.date} key={day.date}>{datedLabel(day.day, language)} · {day.date}</option>)
+                    : <option value={dayDate}>{dayDate}</option>}
+                </select></label>
+                <div className="trip-photo-upload-buttons">
+                  <button type="button" onClick={() => library.current?.click()} disabled={disabled || unavailable}>{l.library}</button>
+                  <button type="button" onClick={() => camera.current?.click()} disabled={disabled || unavailable}>{l.camera}</button>
+                </div>
+                <input ref={library} type="file" hidden accept={acceptedFormats} multiple aria-label={l.libraryInput} onChange={upload} />
+                <input ref={camera} type="file" hidden accept={acceptedFormats} capture="environment" aria-label={l.cameraInput} onChange={upload} />
+              </div>}
+          </div>}
+          {progress && <div className="trip-photo-progress" role="status">
+            <span>{l[progress.phase]} · {progress.done} / {progress.total}</span>
+            <progress aria-label={l[progress.phase]} max={progress.total} value={progress.done} />
+          </div>}
+          {error !== null && <p className="trip-photo-error" role="alert">{findError(error, l)}</p>}
+          {success && <p role="status">{success === 'deleted' ? l.removed : l.uploaded + ' ' + success}</p>}
+          {unavailable && <p role="status">{l.unavailable}</p>}
+          {focusPhoto ? <section className="trip-photo-focus">
+            <div className="trip-photo-focus-nav">
+              <button type="button" onClick={backToGrid}>{l.back}</button>
+              <button type="button" onClick={() => move(-1)} aria-label={l.prev} disabled={displayed.length < 2}>←</button>
+              <span aria-live="polite">{focusIndex + 1} / {displayed.length}</span>
+              <button type="button" onClick={() => move(1)} aria-label={l.next} disabled={displayed.length < 2}>→</button>
+            </div>
+            <div className="trip-photo-focus-image" ref={focusFrame} tabIndex={-1}
+              onTouchStart={event => {
+                const point = event.touches[0]
+                touch.current = event.touches.length === 1 ? { x: point.clientX, y: point.clientY } : null
+              }} onTouchEnd={event => {
+                const from = touch.current, to = event.changedTouches[0]
+                touch.current = null
+                if (!from || !to) return
+                const delta = to.clientX - from.x
+                if (Math.abs(delta) >= 44 && Math.abs(to.clientY - from.y) < Math.abs(delta) / 1.5) move(delta < 0 ? 1 : -1)
+              }} onTouchCancel={() => { touch.current = null }}>
+              {focusPhoto.url ? <img src={focusPhoto.url} alt={l.photo + ' ' + (focusIndex + 1)} referrerPolicy="no-referrer" draggable={false} />
+                : <p>{l.missing}</p>}
+            </div>
+            <p className="trip-photo-uploader-name">{l.uploader}: {name(focusPhoto)}</p>
+            {actions(focusPhoto, focusIndex)}
+          </section> : displayed.length ? <ul className="trip-photo-grid">
+            {displayed.map((photo, index) => <li key={photo.id}>
+              <button className="trip-photo-thumbnail" type="button" onClick={() => focusAt(index)}
+                aria-label={l.openPhoto + ' ' + (index + 1)} ref={element => {
+                  if (element) gridButton.current.set(photo.id, element)
+                  else gridButton.current.delete(photo.id)
+                }}>
+                {photo.url ? <img src={photo.url} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" draggable={false} />
+                  : <span>{l.missing}</span>}
+              </button>
+              <p className="trip-photo-uploader-name"><span>{l.uploader}: </span><span>{name(photo)}</span></p>
+              {actions(photo, index)}
+            </li>)}
+          </ul> : !unavailable && <p className="trip-photo-empty">{busy ? l.working : l.empty}</p>}
+        </>}
+      </div>
+    </dialog>
+  </>
+}

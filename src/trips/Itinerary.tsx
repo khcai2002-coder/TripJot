@@ -8,6 +8,8 @@ import { countryImage } from './countries'
 import { Postcard } from './Postcard'
 import { DiscussionPanel } from './DiscussionPanel'
 import { DirectTripLists } from './DirectTripLists'
+import { PhotoSection } from './photos/PhotoSection'
+import type { PhotoGroup } from './photos/photoTypes'
 import type { DiscussionAction, DiscussionController, Phase4Item } from './phase4'
 import { applyDemoDiscussion, evaluateDemoDiscussion, makeDemoDiscussion } from './phase4Demo'
 import './itinerary.css'
@@ -18,7 +20,6 @@ const sections = [
   { key: 'timeline', icon: 'timeline' },
 ] as const
 
-const photos = ['dreamPhoto', 'stayPhoto', 'viewPhoto'] as const
 const ticketFields = ['flight', 'seat', 'gate'] as const
 const budgetRows = ['flights', 'stayCost', 'food', 'fun', 'total'] as const
 const icons = { stay: 'stay', transport: 'plane', budget: 'budget', see: 'pin', eat: 'eat', book: 'book' } as const
@@ -251,12 +252,13 @@ function TimelineEntries({ items, heading }: { items: readonly Phase4Item[]; hea
   </section>
 }
 
-export function Itinerary({ title, start, end, country, confirmed, items, sample = false, actions, demoToday, discussion }: Ticket & {
-  title: string; confirmed: string; sample?: boolean; actions?: ReactNode; demoToday?: string; discussion?: DiscussionController
+export function Itinerary({ title, start, end, country, confirmed, items, sample = false, actions, demoToday, discussion, photoGroup }: Ticket & {
+  title: string; confirmed: string; sample?: boolean; actions?: ReactNode; demoToday?: string; discussion?: DiscussionController; photoGroup?: PhotoGroup
 }) {
   const { t } = useT()
   const [section, setSection] = useState<typeof sections[number]['key']>('plan')
   const [selected, setSelected] = useState('')
+  const [photoVisit] = useState(() => Math.random().toString(36).slice(2))
   const image = countryImage(country)
   const displayItems = discussion ? noteItems(discussion.snapshot.items) : items
   const selectedItems = selected ? displayItems.filter(item => item.day_date === selected) : displayItems
@@ -285,9 +287,8 @@ export function Itinerary({ title, start, end, country, confirmed, items, sample
         <Countdown start={start} end={end} confirmed={confirmed} demoToday={demoToday} />
         <DayPicker start={start} end={end} selected={selected} onSelect={setSelected} />
       </div>
-      <section className="photo-slots" aria-label={t('photos')}>{photos.map(photo => <figure key={photo}>
-        <Icon name="scraps" /><figcaption>{t(photo)}</figcaption>
-      </figure>)}</section>
+      {selected && <PhotoSection key={selected} dayDate={selected} start={start} end={end} group={photoGroup}
+        visitSeed={photoVisit} demo={sample} />}
       {!selected && discussion && <DirectTripLists snapshot={discussion.snapshot} perform={discussion.perform} />}
       <ItemCards items={selectedItems} direct={!!discussion} />
       {selected && !!selectedTimeline.length && <TimelineEntries items={selectedTimeline} heading={t('phaseTimelineForDay')} />}
