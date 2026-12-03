@@ -33,7 +33,9 @@ function TripShell() {
           <Route path="/join/:code" element={<JoinPage />} />
           <Route path="/groups" element={<GroupsPage />} />
           <Route path="/groups/:id" element={<GroupPage />} />
-          <Route path="/demo" element={<DemoPage />} />
+          <Route path="/groups/:id/past" element={<GroupPage archive />} />
+          <Route path="/demo" element={<DemoPage key="current-demo" />} />
+          <Route path="/demo/past/portugal" element={<DemoPage key="past-demo" past />} />
           <Route path="*" element={<><PageTitle>{t('notFound')}</PageTitle>
             <Link className="pill" to="/">{t('backHome')}</Link></>} />
         </Routes>

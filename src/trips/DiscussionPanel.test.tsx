@@ -79,38 +79,43 @@ test('shows English vote counts and who voted, lets the member change their vote
   expect(within(screen.getByRole('region', { name: 'Closed proposals' })).getByText('Adopted')).toBeVisible()
 })
 
-test('timeline defaults to direct and only requests a vote when selected, in Chinese', async () => {
+test('the single arrangement form defaults to direct and only requests a vote when selected, in Chinese', async () => {
   const perform = openPanel('zh')
-  const form = screen.getByRole('form', { name: '新增提议' })
-  fireEvent.change(within(form).getByLabelText('类型'), { target: { value: 'timeline' } })
-  const checkbox = within(form).getByRole('checkbox', { name: '作为提议送交投票' })
+  const form = screen.getByRole('form', { name: '新增安排' })
+  expect(screen.queryByText('新增时间线')).not.toBeInTheDocument()
+  expect(screen.queryByText('新增提议')).not.toBeInTheDocument()
+  const checkbox = within(form).getByRole('checkbox', { name: '发起投票' })
   expect(checkbox).not.toBeChecked()
   fireEvent.change(within(form).getByLabelText('标题'), { target: { value: '早午餐' } })
   fireEvent.change(within(form).getByLabelText('行程日期'), { target: { value: '2026-12-16' } })
   fireEvent.change(within(form).getByLabelText('时间'), { target: { value: '11:15' } })
-  fireEvent.click(within(form).getByRole('button', { name: '直接加入时间线' }))
+  fireEvent.click(within(form).getByRole('button', { name: '直接加入' }))
   expect(perform).toHaveBeenLastCalledWith({
-    kind: 'add', entry: { type: 'timeline', title: '早午餐', day_date: '2026-12-16', time: '11:15', as_proposal: false },
+    kind: 'add', entry: { type: 'place', simple_proposal: true, arrangement: true, title: '早午餐', day_date: '2026-12-16', time: '11:15', as_proposal: false },
   })
   await waitFor(() => expect(within(form).getByRole('status')).toHaveTextContent('已加入时间线，无需投票。'))
   expect(within(form).getByLabelText('标题')).toHaveValue('')
   fireEvent.change(within(form).getByLabelText('标题'), { target: { value: '音乐会' } })
+  fireEvent.change(within(form).getByLabelText('行程日期'), { target: { value: '2026-12-16' } })
   fireEvent.click(checkbox)
-  fireEvent.click(within(form).getByRole('button', { name: '发布提议' }))
+  fireEvent.click(within(form).getByRole('button', { name: '送交投票' }))
   expect(perform).toHaveBeenLastCalledWith({
-    kind: 'add', entry: expect.objectContaining({ type: 'timeline', title: '音乐会', as_proposal: true }),
+    kind: 'add', entry: expect.objectContaining({ type: 'place', simple_proposal: true, arrangement: true, title: '音乐会', as_proposal: true }),
   })
 })
 
-test('preserves the place name input exactly and publishes ordinary entries as proposals', async () => {
+test('arrangements require only the day and title, without a category', async () => {
   const perform = openPanel()
-  const form = screen.getByRole('form', { name: 'New proposal' })
-  fireEvent.change(within(form).getByLabelText('Type'), { target: { value: 'place' } })
-  fireEvent.change(within(form).getByLabelText('Title'), { target: { value: '  Belém —  Lisboa  ' } })
-  fireEvent.click(within(form).getByRole('button', { name: 'Post proposal' }))
-  expect(perform).toHaveBeenLastCalledWith({
-    kind: 'add', entry: { type: 'place', title: '  Belém —  Lisboa  ', as_proposal: true },
-  })
+  const form = screen.getByRole('form', { name: 'Add arrangement' })
+  expect(within(form).queryByLabelText('Type')).not.toBeInTheDocument()
+  expect(within(form).getByRole('button', { name: 'Add directly' })).toBeDisabled()
+  fireEvent.change(within(form).getByLabelText('Title'), { target: { value: 'Walk after lunch' } })
+  expect(within(form).getByRole('button', { name: 'Add directly' })).toBeDisabled()
+  fireEvent.change(within(form).getByLabelText('Trip day'), { target: { value: '2026-12-16' } })
+  fireEvent.click(within(form).getByRole('button', { name: 'Add directly' }))
+  expect(perform).toHaveBeenLastCalledWith({ kind: 'add', entry: {
+    type: 'place', title: 'Walk after lunch', day_date: '2026-12-16', simple_proposal: true, arrangement: true, as_proposal: false,
+  } })
   await waitFor(() => expect(within(form).getByLabelText('Title')).toHaveValue(''))
 })
 
@@ -124,22 +129,20 @@ test('elapsed proposals cannot be voted on until the snapshot reports the result
   expect(formatTimeRemaining('2026-12-03T00:01:01Z', Date.parse('2026-12-03T00:00:00Z'))).toBe('00:01:01')
 })
 
-test('a manually bound place keeps the title verbatim and sends numeric coordinates only', async () => {
+test('an unresolved name and an amount without currency can still be saved', async () => {
   const perform = openPanel()
-  const form = screen.getByRole('form', { name: 'New proposal' })
-  fireEvent.change(within(form).getByLabelText('Type'), { target: { value: 'place' } })
-  const original = '  Belém — Lisboa  '
-  fireEvent.change(within(form).getByLabelText('Title'), { target: { value: original } })
-  fireEvent.click(within(form).getByRole('button', { name: 'Drop a map pin' }))
-  fireEvent.change(within(form).getByLabelText('Latitude'), { target: { value: '38.691' } })
-  fireEvent.change(within(form).getByLabelText('Longitude'), { target: { value: '-9.216' } })
-  fireEvent.click(within(form).getByRole('button', { name: 'Bind coordinates' }))
-  expect(within(form).getByLabelText('Title')).toHaveValue(original)
+  const form = screen.getByRole('form', { name: 'Add arrangement' })
+  fireEvent.change(within(form).getByLabelText('Title'), { target: { value: 'Meet for coffee' } })
+  fireEvent.change(within(form).getByLabelText('Trip day'), { target: { value: '2026-12-16' } })
+  fireEvent.change(within(form).getByLabelText('Place'), { target: { value: '  Local café  ' } })
+  fireEvent.change(within(form).getByLabelText('Estimated cost'), { target: { value: '12.50' } })
+  expect(within(form).queryByLabelText(/latitude|longitude/i)).not.toBeInTheDocument()
   fireEvent.submit(form)
   expect(perform).toHaveBeenCalledWith({ kind: 'add',
-    entry: { type: 'place', title: original, lat: 38.691, lng: -9.216, as_proposal: true } })
+    entry: { type: 'place', title: 'Meet for coffee', day_date: '2026-12-16', location_name: '  Local café  ',
+      cost_estimate: 12.5, simple_proposal: true, arrangement: true, as_proposal: false } })
+  await waitFor(() => expect(within(form).getByLabelText('Title')).toHaveValue(''))
 })
-
 
 test('place search is debounced and selecting a matching name does not overwrite the label', async () => {
   vi.useFakeTimers()
@@ -150,9 +153,10 @@ test('place search is debounced and selecting a matching name does not overwrite
   vi.stubGlobal('fetch', fetchPlace)
   try {
     const perform = openPanel()
-    const form = screen.getByRole('form', { name: 'New proposal' })
-    fireEvent.change(within(form).getByLabelText('Type'), { target: { value: 'place' } })
-    const input = within(form).getByLabelText('Title')
+    const form = screen.getByRole('form', { name: 'Add arrangement' })
+    fireEvent.change(within(form).getByLabelText('Trip day'), { target: { value: '2026-12-16' } })
+    fireEvent.change(within(form).getByLabelText('Title'), { target: { value: 'Meet there' } })
+    const input = within(form).getByLabelText('Place')
     fireEvent.change(input, { target: { value: 'Lis' } })
     await act(async () => { await vi.advanceTimersByTimeAsync(500) })
     expect(fetchPlace).not.toHaveBeenCalled()
@@ -164,7 +168,7 @@ test('place search is debounced and selecting a matching name does not overwrite
     expect(input).toHaveValue('  Lisbon abc  ')
     fireEvent.submit(form)
     expect(perform).toHaveBeenCalledWith({ kind: 'add', entry: { type: 'place',
-      title: '  Lisbon abc  ', lng: -9.14, lat: 38.72, as_proposal: true } })
+      title: 'Meet there', day_date: '2026-12-16', location_name: '  Lisbon abc  ', lng: -9.14, lat: 38.72, simple_proposal: true, arrangement: true, as_proposal: false } })
     await act(async () => { await vi.advanceTimersByTimeAsync(2000) })
     expect(fetchPlace).toHaveBeenCalledTimes(1)
   } finally {

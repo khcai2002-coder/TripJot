@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest'
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { LanguageProvider } from '../../i18n/Language'
 import { PhotoGallery, selectPhotoFrames } from './PhotoGallery'
@@ -26,7 +26,7 @@ function setup(props: Partial<Parameters<typeof PhotoGallery>[0]> = {}, zh = fal
 }
 
 function open() {
-  const trigger = screen.getByRole('button', { name: 'Dream photo' })
+  const trigger = screen.getByRole('button', { name: 'Open day gallery 1' })
   trigger.focus()
   fireEvent.click(trigger)
   return { trigger, dialog: screen.getByRole('dialog', { name: 'Trip photo gallery' }) }
@@ -46,6 +46,8 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup()
+  vi.useRealTimers()
+  vi.unstubAllGlobals()
   vi.restoreAllMocks()
   localStorage.clear()
 })
@@ -135,10 +137,63 @@ test('validates uploader permissions, confirms deletion, and downloads with a sa
   await waitFor(() => expect(download).toHaveBeenCalledWith(expect.objectContaining({ id: '1' }), '旅伴-day1-1.webp'))
 })
 
-test('shows existing translated empty frames and still lets users open the empty gallery', () => {
+test('shows accessible captionless empty frames and still lets users open the empty gallery', () => {
   setup({ photos: [] }, true)
-  const button = screen.getByRole('button', { name: '梦想照片' })
+  const button = screen.getByRole('button', { name: '打开当天相册 1' })
   fireEvent.click(button)
   const dialog = screen.getByRole('dialog', { name: '旅行相册' })
   expect(within(dialog).getByText('当天还没有照片。')).toBeVisible()
+})
+
+test('the photo-only wall shows three frames and cycles all visible photos for this day before wrapping', () => {
+  vi.useFakeTimers()
+  const photos = [photo(1), photo(2), photo(3), photo(4), photo(5), photo(6, '2026-12-16')]
+  setup({ photos })
+  const wallButtons = screen.getAllByRole('button', { name: /^Open day gallery [123]$/ })
+  const ids = () => wallButtons.map(button => button.getAttribute('data-photo-frame'))
+  const first = ids()
+  const visited = new Set(first)
+  expect(wallButtons).toHaveLength(3)
+  for (const button of wallButtons) {
+    expect(button.textContent).toBe('')
+    expect(button.querySelector('img')).toBeInTheDocument()
+  }
+  for (let turn = 0; turn < 5; turn += 1) {
+    act(() => vi.advanceTimersByTime(6_000))
+    const shown = ids()
+    expect(new Set(shown).size).toBe(3)
+    if (turn === 0) expect(shown).not.toEqual(first)
+    shown.forEach(id => visited.add(id))
+  }
+  expect(visited).toEqual(new Set(['1', '2', '3', '4', '5']))
+  expect(ids()).toEqual(first)
+})
+
+test('frames do not rotate during reduced motion, in a hidden tab, or while the gallery is open', () => {
+  vi.useFakeTimers()
+  const media = new EventTarget() as MediaQueryList
+  let reduced = true
+  Object.defineProperty(media, 'matches', { get: () => reduced })
+  vi.stubGlobal('matchMedia', vi.fn(() => media))
+  const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible')
+  setup()
+  const wallButtons = screen.getAllByRole('button', { name: /^Open day gallery [123]$/ })
+  const ids = () => wallButtons.map(button => button.getAttribute('data-photo-frame'))
+  const first = ids()
+  act(() => vi.advanceTimersByTime(6_000))
+  expect(ids()).toEqual(first)
+  reduced = false
+  act(() => media.dispatchEvent(new Event('change')))
+  visibility.mockReturnValue('hidden')
+  act(() => document.dispatchEvent(new Event('visibilitychange')))
+  act(() => vi.advanceTimersByTime(6_000))
+  expect(ids()).toEqual(first)
+  visibility.mockReturnValue('visible')
+  act(() => document.dispatchEvent(new Event('visibilitychange')))
+  const { dialog } = open()
+  act(() => vi.advanceTimersByTime(6_000))
+  expect(ids()).toEqual(first)
+  fireEvent.keyDown(dialog, { key: 'Escape' })
+  act(() => vi.advanceTimersByTime(6_000))
+  expect(ids()).not.toEqual(first)
 })

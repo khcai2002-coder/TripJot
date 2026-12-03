@@ -1,8 +1,9 @@
 import { isCountry } from './countries'
-import { inclusiveDays, isIsoDate, maxTripDays } from './dates'
+import { inclusiveDays, isIsoDate, localDate, maxTripDays } from './dates'
 import { createClient } from '@supabase/supabase-js'
 import type { DiscussionAction, DiscussionData, DiscussionSnapshot, DiscussionVoteChoice } from './phase4'
 import type { PhotoGroup, PhotoRecord, PhotoUploadProgress, PhotoView } from './photos/photoTypes'
+import { completedTrips } from './tripHistory'
 import { photoError, uploadDayPhotos } from './photos/photoUpload'
 
 function createConfiguredClient() {
@@ -166,6 +167,21 @@ export async function listGroups(): Promise<Pick<Group, 'id' | 'title'>[]> {
     .order('created_at').order('id').range(start, end))
 }
 
+export async function listPastTrips() {
+  const db = database()
+  const { data, error } = await db.auth.getSession()
+  if (error) throw error
+  if (!data.session) return []
+  type Row = Pick<Group, 'id' | 'title'> & { plan: Pick<Proposal, 'country_code' | 'start_date' | 'end_date'> | null }
+  // Reuse the confirmed-plan foreign key and member-only policies. Read
+  // summaries only: do not load discussion, votes, photos or signed URLs here.
+  const rows = await readPages<Row>((start, end) => db.from('groups')
+    .select('id,title,plan:proposals!groups_confirmed_proposal(country_code,start_date,end_date)')
+    .eq('status', 'confirmed').order('id').range(start, end).returns<Row[]>())
+  return completedTrips(rows.flatMap(({ id, title, plan }) => plan?.country_code && plan.start_date && plan.end_date
+    ? [{ id, title, country: plan.country_code, start: plan.start_date, end: plan.end_date, to: '/groups/' + id + '/past' }]
+    : []), localDate())
+}
 export async function createGroup(title: string, name: string): Promise<string> {
   await ensureSession()
   return unwrap(await database().rpc('create_group', { title, dates: null, name }))

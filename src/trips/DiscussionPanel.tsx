@@ -3,7 +3,7 @@ import type { Coordinates } from './map4b'
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { useT } from '../i18n/Language'
 import { dayTabs, isIsoDate } from './dates'
-import { proposalTypes, type ProposalType, type DiscussionAction, type DiscussionSnapshot } from './phase4'
+import type { DiscussionAction, DiscussionSnapshot } from './phase4'
 import './discussion.css'
 
 const choices = ['adopt', 'reject'] as const
@@ -14,12 +14,12 @@ type TripDay = ReturnType<typeof dayTabs>[number]
 
 const copy = {
   zh: {
-    heading: '讨论', newProposal: '新增提议', open: '投票中的提议', closed: '已结束的提议',
-    noOpen: '目前没有投票中的提议。', noClosed: '还没有已结束的提议。', type: '类型',
-    title: '标题', description: '说明', day: '行程日期', chooseDay: '未指定日期', time: '时间',
-    estimate: '预计费用', currency: '货币代码', voteCheck: '作为提议送交投票', publish: '发布提议',
-    direct: '直接加入时间线', addedDirect: '已加入时间线，无需投票。', posted: '提议已发布。', error: '未能保存，请重试。', blankTitle: '请输入标题。',
-    badPrice: '请输入有效金额和三个英文字母的货币代码。',
+    heading: '讨论', arrangement: '新增安排', open: '投票中的提议', closed: '已结束的提议',
+    noOpen: '目前没有投票中的提议。', noClosed: '还没有已结束的提议。', place: '地点', placeHint: '搜索地名，或直接保留输入的名称', required: '日期和标题必填，其余选填。', missingDay: '请选择行程日期。',
+    title: '标题', description: '说明', day: '行程日期', chooseDay: '请选择日期', time: '时间',
+    estimate: '预计费用', currency: '货币代码', voteCheck: '发起投票', publish: '送交投票',
+    direct: '直接加入', addedDirect: '已加入时间线，无需投票。', posted: '提议已发布。', error: '未能保存，请重试。', blankTitle: '请输入标题。',
+    badPrice: '金额须为有效数字；如填写货币代码，请用三个英文字母。',
     endsIn: '投票剩余时间', awaiting: '投票已结束，正在等待结果。', adopted: '已采纳',
     rejected: '未采纳', voters: '投票详情', noVoters: '暂时没有投票', author: '提出者',
     unknown: '已离开成员', comments: '评论', writeComment: '写评论', postComment: '发送评论',
@@ -29,12 +29,12 @@ const copy = {
     decision: { adopt: '采纳', reject: '不采纳' },
   },
   en: {
-    heading: 'Discussion', newProposal: 'New proposal', open: 'Open proposals', closed: 'Closed proposals',
-    noOpen: 'There are no open proposals.', noClosed: 'There are no closed proposals yet.', type: 'Type',
-    title: 'Title', description: 'Details', day: 'Trip day', chooseDay: 'No day selected', time: 'Time',
-    estimate: 'Estimated cost', currency: 'Currency code', voteCheck: 'Submit as a proposal for a vote', publish: 'Post proposal',
-    direct: 'Add directly to timeline', addedDirect: 'Added to the timeline without a vote.', posted: 'Proposal posted.', error: 'Could not save. Try again.', blankTitle: 'Enter a title.',
-    badPrice: 'Enter a valid amount and a three-letter currency code.',
+    heading: 'Discussion', arrangement: 'Add arrangement', open: 'Open proposals', closed: 'Closed proposals',
+    noOpen: 'There are no open proposals.', noClosed: 'There are no closed proposals yet.', place: 'Place', placeHint: 'Search by name, or keep what you type', required: 'Only the trip day and title are required.', missingDay: 'Choose a trip day.',
+    title: 'Title', description: 'Details', day: 'Trip day', chooseDay: 'Choose a trip day', time: 'Time',
+    estimate: 'Estimated cost', currency: 'Currency code', voteCheck: 'Start a vote', publish: 'Submit for voting',
+    direct: 'Add directly', addedDirect: 'Added to the timeline without a vote.', posted: 'Proposal posted.', error: 'Could not save. Try again.', blankTitle: 'Enter a title.',
+    badPrice: 'Use a valid amount and, if entered, a three-letter currency code.',
     endsIn: 'Voting time left', awaiting: 'Voting ended; awaiting the result.', adopted: 'Adopted',
     rejected: 'Not adopted', voters: 'Who voted', noVoters: 'No votes yet', author: 'Proposed by',
     unknown: 'Former member', comments: 'Comments', writeComment: 'Write a comment', postComment: 'Post comment',
@@ -89,21 +89,19 @@ function useAction(perform: Perform) {
 }
 
 const freshFields = {
-  title: '', description: '', day: '', time: '', amount: '', currency: '', timelineVote: false,
+  title: '', description: '', place: '', day: '', time: '', amount: '', currency: '', asProposal: false,
 }
 
-function ProposalForm({ days, perform, country, demo }: { days: TripDay[]; perform: Perform; country: string; demo: boolean }) {
+function ArrangementForm({ days, perform, demo }: { days: TripDay[]; perform: Perform; demo: boolean }) {
   const { language } = useT()
   const l = copy[language]
   const formId = useId()
-  const [kind, setKind] = useState<ProposalType>('stay')
   const [fields, setFields] = useState(freshFields)
   const [coordinates, setCoordinates] = useState<Coordinates | null>(null)
-  const [inputError, setInputError] = useState<'blankTitle' | 'badPrice' | ''>('')
+  const [inputError, setInputError] = useState<'blankTitle' | 'missingDay' | 'badPrice' | ''>('')
   const [success, setSuccess] = useState<'posted' | 'addedDirect' | ''>('')
   const { run, pending, failed } = useAction(perform)
-  const timeline = kind === 'timeline'
-  const asProposal = !timeline || fields.timelineVote
+  const asProposal = fields.asProposal
   const update = <K extends keyof typeof freshFields>(key: K, value: typeof freshFields[K]) => {
     setFields(previous => ({ ...previous, [key]: value }))
     setInputError('')
@@ -116,22 +114,28 @@ function ProposalForm({ days, perform, country, demo }: { days: TripDay[]; perfo
       setInputError('blankTitle')
       return
     }
+    if (!days.some(day => day.date === fields.day)) {
+      setInputError('missingDay')
+      return
+    }
     const currency = fields.currency.trim().toUpperCase()
-    const usePrice = fields.amount !== '' || currency !== ''
+    const usePrice = fields.amount.trim() !== ''
     const cost = Number(fields.amount)
-    if (usePrice && (!fields.amount || !Number.isFinite(cost) || cost < 0 || cost >= 1e9 || !/^[A-Z]{3}$/.test(currency))) {
+    if ((usePrice && (!Number.isFinite(cost) || cost < 0 || cost >= 1e9)) || (currency && !/^[A-Z]{3}$/.test(currency))) {
       setInputError('badPrice')
       return
     }
     const ok = await run({
       kind: 'add',
       entry: {
-        type: kind, title: kind === 'place' ? fields.title : fields.title.trim(),
-        ...(kind === 'place' && coordinates ? { lng: coordinates[0], lat: coordinates[1] } : {}),
+        type: 'place', title: fields.title.trim(), simple_proposal: true, arrangement: true,
+        ...(fields.place.trim() ? { location_name: fields.place } : {}),
+        ...(coordinates ? { lng: coordinates[0], lat: coordinates[1] } : {}),
         ...(fields.description.trim() ? { body: fields.description.trim() } : {}),
-        ...(fields.day ? { day_date: fields.day } : {}),
-        ...(timeline && fields.time ? { time: fields.time } : {}),
-        ...(usePrice ? { cost_estimate: cost, currency } : {}),
+        day_date: fields.day,
+        ...(fields.time ? { time: fields.time } : {}),
+        ...(usePrice ? { cost_estimate: cost } : {}),
+        ...(currency ? { currency } : {}),
         as_proposal: asProposal,
       },
     })
@@ -143,35 +147,32 @@ function ProposalForm({ days, perform, country, demo }: { days: TripDay[]; perfo
   }
 
   return <form className="discussion-paper discussion-form" aria-labelledby={formId} onSubmit={submit}>
-    <h3 id={formId}>{l.newProposal}</h3>
+    <h3 id={formId}>{l.arrangement}</h3>
+    <p className="discussion-meta">{l.required}</p>
     <fieldset disabled={pending}>
       <div className="discussion-fields">
-        <label>{l.type}<select value={kind} onChange={event => {
-          setKind(event.target.value as ProposalType)
-          setCoordinates(null)
-          update('timelineVote', false)
-        }}>
-          {proposalTypes.map(type => <option key={type} value={type}>{l.typeNames[type]}</option>)}
-        </select></label>
-        <label>{l.day}<select value={fields.day} onChange={event => update('day', event.target.value)}>
+        <label className="discussion-span">{l.day}<select required value={fields.day} onChange={event => update('day', event.target.value)}>
           <option value="">{l.chooseDay}</option>
           {days.map(({ day, date }) => <option key={date} value={date}>{dayLabel(day, language)} · {date}</option>)}
         </select></label>
         <label className="discussion-span">{l.title}<input maxLength={100} value={fields.title}
-          onChange={event => { update('title', event.target.value); setCoordinates(null) }} required /></label>
-        {kind === 'place' && <PlaceBinding title={fields.title} country={country} demo={demo} coordinates={coordinates} onChoose={setCoordinates} />}
+          onChange={event => update('title', event.target.value)} required /></label>
         <label className="discussion-span">{l.description}<textarea maxLength={2000} rows={2} value={fields.description}
           onChange={event => update('description', event.target.value)} /></label>
-        {timeline && <label className="discussion-span">{l.time}<input type="time" value={fields.time}
-          onChange={event => update('time', event.target.value)} /></label>}
+        <label className="discussion-span">{l.place}<input autoComplete="off" placeholder={l.placeHint}
+          maxLength={160} value={fields.place} onChange={event => { update('place', event.target.value); setCoordinates(null) }} /></label>
+        <PlaceBinding title={fields.place} demo={demo} coordinates={coordinates} onChoose={setCoordinates} />
+
+        <label className="discussion-span">{l.time}<input type="time" value={fields.time}
+          onChange={event => update('time', event.target.value)} /></label>
         <label>{l.estimate}<input type="number" inputMode="decimal" min="0" max="999999999.99" step=".01"
           value={fields.amount} onChange={event => update('amount', event.target.value)} /></label>
         <label>{l.currency}<input value={fields.currency} maxLength={3} placeholder="EUR"
           autoCapitalize="characters" onChange={event => update('currency', event.target.value)} /></label>
       </div>
-      {timeline && <label className="discussion-check"><input type="checkbox" checked={fields.timelineVote}
-        onChange={event => update('timelineVote', event.target.checked)} />{l.voteCheck}</label>}
-      <button className="discussion-btn discussion-primary" disabled={!fields.title.trim()}>{asProposal ? l.publish : l.direct}</button>
+      <label className="discussion-check"><input type="checkbox" checked={fields.asProposal}
+        onChange={event => update('asProposal', event.target.checked)} />{l.voteCheck}</label>
+      <button className="discussion-btn discussion-primary" disabled={!fields.title.trim() || !fields.day}>{asProposal ? l.publish : l.direct}</button>
     </fieldset>
     {success && <p role="status" className="discussion-meta">{l[success]}</p>}
     {(inputError || failed) && <p role="alert" className="discussion-error">{inputError ? l[inputError] : l.error}</p>}
@@ -196,7 +197,7 @@ function ProposalCard({ proposal, snapshot, days, perform, now }: {
   const voteLabel = (choice: typeof choices[number], count: number) => l.decision[choice] + ' (' + count + ')'
   const displayCost = proposal.cost_estimate !== null && proposal.currency
     ? new Intl.NumberFormat(language, { style: 'currency', currency: proposal.currency }).format(proposal.cost_estimate)
-    : null
+    : proposal.cost_estimate !== null ? new Intl.NumberFormat(language).format(proposal.cost_estimate) : proposal.currency
 
   async function postComment(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -207,7 +208,7 @@ function ProposalCard({ proposal, snapshot, days, perform, now }: {
   return <article className="discussion-paper discussion-proposal" aria-labelledby={headingId}>
     <header className="discussion-caption">
       <div>
-        <p className="discussion-type">{l.typeNames[proposal.type]}</p>
+        {proposal.type !== 'place' && <p className="discussion-type">{l.typeNames[proposal.type]}</p>}
         <h4 id={headingId}>{proposal.title}</h4>
       </div>
       {open
@@ -222,6 +223,7 @@ function ProposalCard({ proposal, snapshot, days, perform, now }: {
         {proposal.time ? ' · ' + proposal.time.slice(0, 5) : ''}</span>
       {displayCost !== null && <span>{l.estimate}: {displayCost}</span>}
     </div>
+    {proposal.location_name && <p className="discussion-message">{l.place}: {proposal.location_name}</p>}
     {proposal.body && <p className="discussion-message">{proposal.body}</p>}
     <div className="discussion-vote-list" role="group" aria-label={l.voters}>
       {choices.map(choice => {
@@ -257,8 +259,8 @@ function ProposalCard({ proposal, snapshot, days, perform, now }: {
   </article>
 }
 
-export function DiscussionPanel({ snapshot, start, end, perform, country = '', demo = false }: {
-  snapshot: DiscussionSnapshot; start: string; end: string; perform: Perform; country?: string; demo?: boolean
+export function DiscussionPanel({ snapshot, start, end, perform, demo = false }: {
+  snapshot: DiscussionSnapshot; start: string; end: string; perform: Perform; demo?: boolean
 }) {
   const { language } = useT()
   const l = copy[language]
@@ -278,7 +280,7 @@ export function DiscussionPanel({ snapshot, start, end, perform, country = '', d
       <h2 id={sectionId}>{l.heading}</h2>
       <p>{l.rule}</p>
     </header>
-    <ProposalForm days={days} perform={perform} country={country} demo={demo} />
+    <ArrangementForm days={days} perform={perform} demo={demo} />
     {(['open', 'closed'] as const).map(section => {
       const entries = proposals.filter(proposal => (proposal.status === 'open') === (section === 'open'))
       const titleId = sectionId + '-' + section

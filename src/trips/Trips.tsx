@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 'react'
-import { Link, useNavigate, useParams } from 'react-router'
+import { Link, Navigate, useNavigate, useParams } from 'react-router'
 import { Card, PageTitle, PillButton } from '../components/Shell'
 import { useT } from '../i18n/Language'
 import type { MessageKey } from '../i18n/zh'
@@ -9,6 +9,8 @@ import { addProposal, castVote, choices, confirmTrip, createGroup, isConfigured,
 import { CountryPicker } from './CountryPicker'
 import { countryName } from './countries'
 import { Itinerary } from './Itinerary'
+import { localDate } from './dates'
+import { useArchiveBack, useHistoryTab } from './historyNavigation'
 import type { DiscussionAction } from './phase4'
 
 function useRemote<T>(load: () => Promise<T>) {
@@ -212,12 +214,15 @@ function JoinForm({ code }: { code: string }) {
   </form>
 }
 
-export function GroupPage() {
+export function GroupPage({ archive = false }: { archive?: boolean }) {
   const { id = '' } = useParams()
-  return isConfigured() ? <GroupRoute key={id} id={id} /> : <Card className="trip-panel"><Status message="setupNeeded" /></Card>
+  return isConfigured() ? <GroupRoute key={id + (archive ? ':past' : '')} id={id} archive={archive} /> : <Card className="trip-panel"><Status message="setupNeeded" /></Card>
 }
 
-function GroupRoute({ id }: { id: string }) {
+function GroupRoute({ id, archive }: { id: string; archive: boolean }) {
+  const groupPath = '/groups/' + id
+  const archiveBack = useArchiveBack(groupPath)
+  const historyTab = useHistoryTab()
   const { t, language } = useT()
   const [load] = useState(() => () => /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(id) ? loadTrip(id) : Promise.resolve(null))
   const { result, refresh, refreshing } = useRemote(load)
@@ -249,11 +254,13 @@ function GroupRoute({ id }: { id: string }) {
 
   const { group, members, memberId, proposals, votes, items, discussion } = result.data
   const creator = group.creator_member_id === memberId
+  if (archive && group.status !== 'confirmed') return <Navigate to={groupPath} replace />
   if (group.status === 'confirmed') {
     const plan = proposals.find(proposal => proposal.id === group.confirmed_proposal_id)
     if (!plan?.country_code || !plan.start_date || !plan.end_date || !group.confirmed_at) {
       return <Card className="trip-panel"><LoadError retry={refresh} /></Card>
     }
+    if (archive && plan.end_date >= localDate()) return <Navigate to={groupPath} replace />
     async function perform(action: DiscussionAction) {
       if (discussionRunning.current) return false
       discussionRunning.current = true
@@ -271,12 +278,12 @@ function GroupRoute({ id }: { id: string }) {
         discussionRunning.current = false
       }
     }
-    return <Itinerary key={plan.id} title={group.title} country={plan.country_code}
+    return <Itinerary key={plan.id} historyTab={historyTab} archiveBack={archive ? archiveBack : undefined} title={group.title} country={plan.country_code}
       start={plan.start_date} end={plan.end_date} confirmed={group.confirmed_at} items={items}
       discussion={discussion ? { snapshot: discussion, perform } : undefined}
       photoGroup={{ groupId: id, memberId, creatorMemberId: group.creator_member_id, members }}
-      actions={(creator || discussionError) && <div className="itinerary-actions">
-        {creator && <PillButton disabled={voteDisabled} onClick={() => void tripAction.run(async () => {
+      actions={((creator && !archive) || discussionError) && <div className="itinerary-actions">
+        {creator && !archive && <PillButton disabled={voteDisabled} onClick={() => void tripAction.run(async () => {
           await reopenTrip(id)
           refresh()
         })}>{t('reopen')}</PillButton>}

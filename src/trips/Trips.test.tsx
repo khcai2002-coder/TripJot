@@ -19,7 +19,7 @@ vi.mock('@supabase/supabase-js', () => ({
 vi.stubEnv('VITE_SUPABASE_URL', 'https://example.invalid')
 vi.stubEnv('VITE_SUPABASE_ANON_KEY', 'test-placeholder')
 const { GroupPage, JoinPage, TripHome } = await import('./Trips')
-const { tallyVotes } = await import('./api')
+const { listPastTrips, tallyVotes } = await import('./api')
 const code = 'e'.repeat(32)
 const groupId = '20000000-0000-4000-8000-000000000001'
 
@@ -423,10 +423,10 @@ test('shows legacy dates only when structured dates are unavailable', async () =
   expect(screen.queryByText('Old estimate')).not.toBeInTheDocument()
 })
 
-test('confirmed discussion updates the adopted note exactly once and filters by trip day', async () => {
+test('confirmed discussion retains adopted places on the right map without repeating them in cards', async () => {
   vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
   const proposal = {
-    id: 'item-proposal', type: 'see', title: 'Visit the aquarium', body: null, day_date: '2028-03-02',
+    id: 'item-proposal', type: 'place', title: 'Visit the aquarium', body: null, day_date: '2028-03-02',
     time: null, cost_estimate: null, currency: null, created_by: 'other',
     created_at: new Date(Date.now() - 3_600_000).toISOString(),
     deadline_at: new Date(Date.now() + 82_800_000).toISOString(),
@@ -455,8 +455,9 @@ test('confirmed discussion updates the adopted note exactly once and filters by 
     if (name === 'discussion_read') return { data: {
       proposals: [{ ...proposal, status: adopted ? 'adopted' : 'open' }],
       votes: [{ proposal_id: proposal.id, member_id: 'other', choice: 'adopt' }], comments: [], checklist: [], budget: [],
-      items: adopted ? [{ id: 'one-adopted-row', type: 'see', title: proposal.title, day_date: proposal.day_date,
-        body: null, time: null, cost_estimate: null, currency: null, meta: {} }] : [],
+      items: adopted ? [{ id: 'one-adopted-row', type: 'place', title: proposal.title, day_date: proposal.day_date,
+        body: null, time: null, cost_estimate: null, currency: null, lat: 38.76, lng: -9.09,
+        place_label: proposal.title, meta: {} }] : [],
     }, error: null }
     throw new Error('Unexpected RPC: ' + name)
   })
@@ -468,10 +469,96 @@ test('confirmed discussion updates the adopted note exactly once and filters by 
     target_group: groupId, target_proposal: proposal.id, vote_choice: 'adopt',
   })
   fireEvent.click(screen.getByRole('button', { name: '行程' }))
-  expect(screen.getAllByText(proposal.title)).toHaveLength(1)
+  expect(screen.getAllByRole('button', { name: /地图标记.*Visit the aquarium/ })).toHaveLength(1)
   fireEvent.click(screen.getByRole('button', { name: /^第1天/ }))
   expect(screen.queryByText(proposal.title)).not.toBeInTheDocument()
   expect(screen.queryByRole('region', { name: '预算清单' })).not.toBeInTheDocument()
   fireEvent.click(screen.getByRole('button', { name: /^第2天/ }))
-  expect(screen.getAllByText(proposal.title)).toHaveLength(1)
+  expect(screen.getAllByRole('button', { name: /地图标记.*Visit the aquarium/ })).toHaveLength(1)
+})
+
+test('history uses the existing session and requests only confirmed member trip summaries', async () => {
+  expect(await listPastTrips()).toEqual([])
+  expect(from).not.toHaveBeenCalled()
+  expect(signInAnonymously).not.toHaveBeenCalled()
+
+  getSession.mockResolvedValue({ data: { session: {} }, error: null })
+  vi.setSystemTime(new Date(2026, 11, 3, 12))
+  try {
+    const plan = (start_date: string, end_date: string) => ({ country_code: 'PT', start_date, end_date })
+    const select = vi.fn(() => query)
+    const eq = vi.fn(() => query)
+    const rows = [
+      { id: 'older', title: 'September', plan: plan('2026-09-01', '2026-09-08') },
+      { id: 'invalid', title: 'Invalid dates', plan: plan('2026-10-03', '2026-09-03') },
+      { id: 'return-today', title: 'Not done', plan: plan('2026-12-01', '2026-12-03') },
+      { id: 'later', title: 'Upcoming', plan: plan('2026-12-05', '2026-12-06') },
+      { id: 'no-plan', title: 'Tentative', plan: null },
+      { id: 'newer', title: 'November', plan: plan('2026-11-01', '2026-11-08') },
+    ]
+    const query = {
+      select, eq, order: () => query, range: () => query,
+      returns: async () => ({ data: rows, error: null }),
+    }
+    from.mockReturnValue(query)
+    expect((await listPastTrips()).map(({ title, to }) => [title, to]))
+      .toEqual([['November', '/groups/newer/past'], ['September', '/groups/older/past']])
+    expect(from).toHaveBeenCalledExactlyOnceWith('groups')
+    expect(select).toHaveBeenCalledExactlyOnceWith('id,title,plan:proposals!groups_confirmed_proposal(country_code,start_date,end_date)')
+    expect(eq).toHaveBeenCalledExactlyOnceWith('status', 'confirmed')
+    expect(rpc).not.toHaveBeenCalled()
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+test('a former group opens only its itinerary and the return link restores the source group history', async () => {
+  vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
+  vi.setSystemTime(new Date(2026, 11, 3, 12))
+  const previous = '20000000-0000-4000-8000-000000000002'
+  const plan = (group: string) => group === previous
+    ? { id: 'old', country_code: 'PT', start_date: '2026-09-01', end_date: '2026-09-03' }
+    : { id: 'current', country_code: 'PT', start_date: '2026-12-15', end_date: '2026-12-21' }
+  const title = (group: string) => group === previous ? '秋日旧行程' : '当前行程'
+  getSession.mockResolvedValue({ data: { session: {} }, error: null })
+  rpc.mockImplementation(async (name: string) => ({ error: null, data: name === 'my_member' ? 'ming' : null }))
+  from.mockImplementation((table: string) => {
+    let id = groupId
+    const query = {
+      select: () => query,
+      order: () => query, range: () => query, returns: () => query,
+      eq(column: string, value: string) {
+        if (column === 'id' || column === 'group_id') id = value
+        return query
+      },
+      maybeSingle: async () => ({ data: { id, title: title(id), creator_member_id: 'ming', status: 'confirmed',
+        confirmed_proposal_id: plan(id).id, confirmed_at: '2026-08-01T12:00:00Z', invite_code: code }, error: null }),
+      then: (resolve: (value: { data: unknown; error: null }) => void) => resolve({
+        data: table === 'groups' ? [{ id: previous, title: title(previous), plan: plan(previous) }]
+          : table === 'proposals' ? [plan(id)] : [], error: null,
+      }),
+    }
+    return query
+  })
+  try {
+    render(<LanguageProvider><MemoryRouter initialEntries={['/groups/' + groupId]}>
+      <Routes><Route path="/groups/:id" element={<GroupPage />} />
+        <Route path="/groups/:id/past" element={<GroupPage archive />} /></Routes>
+    </MemoryRouter></LanguageProvider>)
+    fireEvent.click(await screen.findByRole('button', { name: '时间线' }))
+    const historic = await screen.findByRole('link', { name: /秋日旧行程/ })
+    expect(historic).toHaveAttribute('href', '/groups/' + previous + '/past')
+    fireEvent.click(historic)
+    expect(await screen.findByRole('heading', { name: '秋日旧行程', level: 1 })).toBeVisible()
+    expect(screen.queryByRole('navigation')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '重新开启规划' })).not.toBeInTheDocument()
+    const back = screen.getByRole('link', { name: '返回历史旅行' })
+    expect(back).toHaveAttribute('href', '/groups/' + groupId + '?tab=history')
+    fireEvent.click(back)
+    expect(await screen.findByRole('heading', { name: '历史旅行', level: 2 })).toBeVisible()
+    expect(screen.getByRole('heading', { name: '当前行程', level: 1 })).toBeVisible()
+    expect(await screen.findByRole('link', { name: /秋日旧行程/ })).toBeVisible()
+  } finally {
+    vi.useRealTimers()
+  }
 })

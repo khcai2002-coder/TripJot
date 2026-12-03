@@ -1,18 +1,31 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useT } from '../i18n/Language'
 import { type Coordinates, validCoordinates } from './map4b'
-import { RouteMap } from './RouteMap'
 
 const labels = {
-  zh: { search: '查询地点坐标', recent: '正在查询…', matches: '匹配地点', noResults: '没有匹配结果，可以在地图上放置图钉。',
-    failed: '地点查询暂不可用，可以手动放置图钉。', about: '输入至少 3 个字符后，地址搜索会发送到 Photon；不会改变你输入的名称。', demo: '示例不发送地点名称。你可以在地图上放置图钉或输入坐标。',
-    pin: '在地图上放置图钉', dismiss: '关闭图钉地图', latitude: '纬度', longitude: '经度', bind: '绑定坐标', clear: '清除坐标',
-    bound: '已绑定坐标', invalid: '请输入有效的经纬度。' },
-  en: { search: 'Search place coordinates', recent: 'Searching…', matches: 'Matching places', noResults: 'No matches. You can drop a map pin.',
-    failed: 'Search is unavailable. You can drop a map pin manually.', about: 'Typing at least 3 characters sends a place search to Photon after a pause. Your original name is kept.', demo: 'Demo place names are not sent. You can drop a map pin or enter coordinates.',
-    pin: 'Drop a map pin', dismiss: 'Close pin map', latitude: 'Latitude', longitude: 'Longitude', bind: 'Bind coordinates', clear: 'Clear coordinates',
-    bound: 'Coordinates linked', invalid: 'Enter valid latitude and longitude.' },
+  zh: { search: '搜索地点', recent: '正在搜索…', matches: '匹配地点',
+    noResults: '没找到匹配地点。可以保留输入的地名并提交。', failed: '暂时无法搜索。仍可保留地名并提交。',
+    about: '搜索由 Photon 提供。选中结果不会改动你输入的地名。',
+    demo: '示例只搜索内置的葡萄牙地点。', clear: '更换搜索结果', bound: '已在地图上定位' },
+  en: { search: 'Search places', recent: 'Searching…', matches: 'Matching places',
+    noResults: 'No matches. You can still submit the place name you typed.', failed: 'Search is unavailable. You can still submit the place name.',
+    about: 'Place search is powered by Photon. Choosing a result does not change what you typed.',
+    demo: 'This demo searches a built-in list of places in Portugal.', clear: 'Choose a different match', bound: 'Place located on the map' },
 }
+
+const demoPlaces: { zh: string; en: string; local?: string; point: Coordinates }[] = [
+  { zh: '里斯本', en: 'Lisbon', local: 'Lisboa', point: [-9.140, 38.722] },
+  { zh: '贝伦塔', en: 'Belém Tower', local: 'Torre de Belém', point: [-9.216, 38.691] },
+  { zh: '辛特拉', en: 'Sintra', point: [-9.385, 38.797] },
+  { zh: '卡斯凯什', en: 'Cascais', point: [-9.422, 38.698] },
+  { zh: '罗卡角', en: 'Cabo da Roca', point: [-9.500, 38.780] },
+  { zh: '奥比杜什', en: 'Óbidos', point: [-9.157, 39.360] },
+  { zh: '纳扎雷', en: 'Nazaré', point: [-9.070, 39.601] },
+  { zh: '科英布拉', en: 'Coimbra', point: [-8.428, 40.205] },
+  { zh: '波尔图', en: 'Porto', point: [-8.611, 41.150] },
+]
+const normalize = (text: string) => text.normalize('NFD').replace(/\p{Mark}/gu, '').toLowerCase()
+const canSearch = (text: string) => text.length >= 3 || /^\p{Script=Han}{2}$/u.test(text)
 
 type Match = { label: string; point: Coordinates }
 type Feature = { geometry?: { type?: string; coordinates?: unknown[] }; properties?: Record<string, unknown> }
@@ -52,14 +65,10 @@ async function findPlaces(query: string, lang: string, signal: AbortSignal): Pro
   } finally { running = false }
 }
 
-export function PlaceBinding({ title, country, coordinates, onChoose, demo = false }: { title: string; country: string; coordinates: Coordinates | null;
+export function PlaceBinding({ title, coordinates, onChoose, demo = false }: { title: string; coordinates: Coordinates | null;
   onChoose: (point: Coordinates | null) => void; demo?: boolean }) {
   const { language } = useT()
   const l = labels[language]
-  const [open, setOpen] = useState(false)
-  const [latitude, setLat] = useState('')
-  const [longitude, setLng] = useState('')
-  const [invalid, setInvalid] = useState(false)
   const clean = title.trim()
   const [result, setResult] = useState<{ query: string; state: 'busy' | 'ready' | 'error'; matches: Match[] }>()
   const current = result?.query === clean ? result : undefined
@@ -74,8 +83,15 @@ export function PlaceBinding({ title, country, coordinates, onChoose, demo = fal
   }, [])
 
   const search = useCallback(() => {
-    if (demo || clean.length < 3) return
+    if (!canSearch(clean)) return
     cancel()
+    if (demo) {
+      const query = normalize(clean)
+      const matches = demoPlaces.filter(place => [place.zh, place.en, place.local ?? ''].some(name => normalize(name).includes(query)))
+        .map(place => ({ label: place[language], point: place.point }))
+      setResult({ query: clean, state: 'ready', matches })
+      return
+    }
     if (Date.now() < backoffUntil) {
       setResult({ query: clean, state: 'error', matches: [] })
       return
@@ -108,35 +124,22 @@ export function PlaceBinding({ title, country, coordinates, onChoose, demo = fal
     cancel()
     onChoose(point)
     setResult(undefined)
-    setInvalid(false)
-    setOpen(false)
   }
 
+  if (!clean) return null
   return <div className="place-binding discussion-span">
-    <p>{demo ? l.demo : l.about}</p>
-    {!demo && <button className="route-map-button" type="button" disabled={clean.length < 3 || current?.state === 'busy'} onClick={search}>{l.search}</button>}
-    {current?.state === 'busy' && <p role="status">{l.recent}</p>}
-    {current?.state === 'error' && <p role="status">{l.failed}</p>}
-    {current?.state === 'ready' && <div className="route-map-attribution"><a href="https://github.com/komoot/photon" rel="noreferrer">Photon</a>
+    <p className="discussion-meta">{demo ? l.demo : l.about}</p>
+    {!coordinates && <button className="route-map-button" type="button" disabled={!canSearch(clean) || current?.state === 'busy'}
+      onClick={search}>{l.search}</button>}
+    {!coordinates && current?.state === 'busy' && <p role="status">{l.recent}</p>}
+    {!coordinates && current?.state === 'error' && <p role="status">{l.failed}</p>}
+    {!demo && !coordinates && current?.state === 'ready' && current.matches.length > 0 && <div className="route-map-attribution">
+      <a href="https://github.com/komoot/photon" rel="noreferrer">Photon</a>
       <a href="https://www.openstreetmap.org/copyright" rel="noreferrer">© OpenStreetMap</a></div>}
-    {current?.state === 'ready' && (current.matches.length > 0 ? <ul aria-label={l.matches}>{current.matches.map(({ label, point }, i) =>
+    {!coordinates && current?.state === 'ready' && (current.matches.length > 0 ? <ul aria-label={l.matches}>{current.matches.map(({ label, point }, i) =>
       <li key={i}><button type="button" className="route-map-button" onClick={() => select(point)}>{label}</button></li>)}</ul>
       : <p role="status">{l.noResults}</p>)}
-    {coordinates && <p role="status">{l.bound}: {coordinates[1].toFixed(5)}, {coordinates[0].toFixed(5)}
-      {' '}<button type="button" className="route-map-button" onClick={() => onChoose(null)}>{l.clear}</button></p>}
-    <button type="button" className="route-map-button" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? l.dismiss : l.pin}</button>
-    {open && <>
-      <RouteMap all country={country} places={[]} onPicker={select} />
-      <div className="place-coordinates">
-        <label>{l.latitude}<input value={latitude} inputMode="decimal" onChange={event => setLat(event.target.value)} /></label>
-        <label>{l.longitude}<input value={longitude} inputMode="decimal" onChange={event => setLng(event.target.value)} /></label>
-      </div>
-      <button type="button" className="route-map-button" onClick={() => {
-        const point = latitude.trim() && longitude.trim() ? validCoordinates(Number(longitude), Number(latitude)) : null
-        if (point) select(point)
-        else setInvalid(true)
-      }}>{l.bind}</button>
-      {invalid && <p role="alert">{l.invalid}</p>}
-    </>}
+    {coordinates && <div><p role="status">{l.bound}</p>
+      <button className="route-map-button" type="button" onClick={() => { onChoose(null); search() }}>{l.clear}</button></div>}
   </div>
 }

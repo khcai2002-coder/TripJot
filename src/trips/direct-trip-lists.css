@@ -191,3 +191,14 @@
 @media (min-width: 690px) {
   .direct-trip-lists { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+.direct-trip-task.direct-trip-task-personal { grid-template-columns: 44px minmax(0, 1fr); }
+.direct-trip-task.direct-trip-task-manage { grid-template-columns: minmax(0, 1fr) auto; }
+.direct-trip-row.direct-trip-budget-result { grid-template-columns: minmax(0, 1fr); }
+.direct-trip-task-label, .direct-trip-members { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; }
+.direct-trip-member {
+  display: inline-grid; place-items: center; border-radius: 50%; width: 23px; height: 23px;
+  border: 1.25px solid #453c34; background: #f7e4b0; color: #322d25; font-size: .72rem; font-weight: 700;
+}
+.direct-trip-member:nth-child(3n + 2) { background: #d5e9bc; }
+.direct-trip-member:nth-child(3n) { background: #c3e4f6; }

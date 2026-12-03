@@ -1,0 +1,97 @@
+.sketch-itinerary {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: clamp(.8rem, 2.2vw, 1.35rem);
+}
+.sketch-itinerary-side { display: grid; gap: 1rem; min-width: 0; }
+.sketch-itinerary-side:empty { display: none; }
+.sketch-itinerary .route-map-story {
+  padding: 0; border: 0; background: transparent; box-shadow: none; align-content: start;
+}
+.route-map-heading { display: flex; align-items: center; justify-content: space-between; gap: .75rem; flex-wrap: wrap; }
+.route-map-story .route-map-heading h2 {
+  color: #3f382d; font: 700 clamp(1.12rem, 3vw, 1.55rem)/1.2 var(--heading); transform: rotate(-1.25deg);
+  padding: .38rem .68rem; background: #fff0cb; border: 1px dashed #95713c;
+  border-radius: .55rem .3rem .6rem .35rem; box-shadow: 2px 3px #d9b47a;
+}
+.route-map-heading h2 span { background: #ffcfad; border-radius: .35rem; padding: .15rem .45rem; }
+.route-map-story .sketch-map-toggle { border: 1px solid #6f725f; font-size: .85rem; border-radius: 1.5rem; }
+.route-map-story [data-state="illustrated"] {
+  height: clamp(340px, 99vw, 505px); border: 0; background: transparent;
+}
+.sketch-day .route-map-story [data-state="illustrated"] { height: clamp(310px, 84vw, 410px); }
+.sketch-landscape .route-country-shape { fill: #c4dd7d; stroke: #326a46; stroke-width: 2.4; }
+.sketch-landscape .route-map-dashed {
+  stroke: #fff8dc; stroke-width: 3.5; stroke-linecap: round; stroke-dasharray: 7 6; vector-effect: non-scaling-stroke;
+}
+.sketch-route-shadow {
+  fill: none; stroke: #59754b; stroke-width: 5.5; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke;
+}
+.route-map-story .sketch-map-marker {
+  min-width: 44px; padding: 0; border: 0; box-shadow: none; background: none; width: 44px; display: grid; place-items: center;
+  z-index: 1; --label-bg: #bde4a2;
+}
+.sketch-map-marker:hover, .sketch-map-marker:focus-visible { z-index: 3; }
+.sketch-map-marker[data-color="1"] { --label-bg: #c1e7ff; }
+.sketch-map-marker[data-color="2"] { --label-bg: #ffe095; }
+.sketch-map-marker[data-color="3"] { --label-bg: #ddd0f8; }
+.sketch-map-marker[data-color="4"] { --label-bg: #ffd9a7; }
+.sketch-map-marker[data-color="5"] { --label-bg: #b9e4ea; }
+.sketch-map-marker[data-color="6"] { --label-bg: #f9bed4; }
+.sketch-map-dot { width: 17px; height: 17px; border-radius: 50%; border: 2.2px solid #242825; background: #fffdf4; box-shadow: 1px 2px #587252; }
+.sketch-day .sketch-map-dot { width: 19px; height: 22px; border-radius: 55% 55% 55% 10%; transform: rotate(-45deg); background: #ed846f; }
+.sketch-place-label {
+  position: absolute; left: 32px; width: max-content; max-width: clamp(72px, 25vw, 122px);
+  display: grid; justify-items: start; gap: 0; align-content: center; padding: 2px 5px 3px;
+  background: #fffdf6; border: 1.5px solid #2c3528; border-radius: 8px 13px 11px 11px; box-shadow: 1.5px 2px #5e7855;
+  line-height: 1.12; text-align: start; font-size: clamp(.63rem, 2.65vw, .87rem); overflow-wrap: anywhere;
+}
+.sketch-place-label span { padding: 1px 5px; border-radius: .8rem; background: var(--label-bg); }
+.sketch-place-label strong { font-weight: 750; color: #262f22; }
+.sketch-map-marker[data-side="left"] .sketch-place-label { left: auto; right: 32px; }
+.sketch-map-credit { color: #56534a; font-size: .75rem; }
+.sketch-itinerary-side .direct-trip-card { background: #fffcf1; }
+.sketch-itinerary-side .direct-trip-heading {
+  margin: -12px -12px 3px; padding: 5px 10px; min-height: 52px; background: #f8d0cf; border-radius: 13px 13px 0 0;
+}
+.sketch-itinerary-side .trip-budget .direct-trip-heading { background: #c3e4f6; }
+.sketch-itinerary-side .trip-photo-wall { padding: 6px 3px 0; gap: .65rem; }
+.sketch-itinerary-side .trip-photo-wall .trip-photo-frame {
+  position: relative; min-height: 44px; border: 1.5px solid #4e4636; padding: .27rem; background: #fffcf0; box-shadow: 2px 3px #6b6656;
+}
+.sketch-itinerary-side .trip-photo-frame:nth-child(1) { transform: rotate(-2deg); }
+.sketch-itinerary-side .trip-photo-frame:nth-child(2) { transform: rotate(2deg); }
+.sketch-itinerary-side .trip-photo-frame:nth-child(3) { transform: rotate(-1deg); }
+.sketch-itinerary-side .trip-photo-frame::before { content: ''; position: absolute; width: 22%; height: 10px; left: 39%; top: -6px; background: #f4d98f; transform: rotate(-6deg); opacity: .94; }
+.sketch-itinerary-side .phase4-timeline { border: 2px solid #272420; background: #fffcf1; box-shadow: 3px 3px #2b271f; }
+.sketch-itinerary-side .phase4-timeline h2 { padding: .5rem .75rem; background: #fce493; border-radius: .5rem; }
+.sketch-itinerary-side .phase4-timeline li { border-left: 2px dotted #745e36; padding-left: .9rem; }
+@media (min-width: 760px) {
+  .sketch-itinerary { grid-template-columns: minmax(0, .95fr) minmax(0, 1.05fr); }
+  .sketch-all .direct-trip-lists { grid-template-columns: minmax(0, 1fr); }
+}
+@media (min-width: 1080px) {
+  .sketch-all .direct-trip-lists { grid-template-columns: repeat(2,minmax(0,1fr)); }
+}
+.route-map-places { margin-top: 0; }
+.route-map-places summary {
+  display: list-item; width: fit-content; min-height: 44px; line-height: 42px; color: #42392d;
+  padding: 0 .65rem; border: 1px dashed #8b7b61; border-radius: .65rem; cursor: pointer; background: #fff8e5;
+}
+.sketch-itinerary-side .phase4-timeline-compact > ol { list-style: none; padding: 0 0 0 12px; margin: .6rem 0 0; }
+.sketch-itinerary-side .phase4-timeline-compact li {
+  display: grid; grid-template-columns: 3rem minmax(0,1fr); align-items: baseline; column-gap: 10px; position: relative;
+}
+.sketch-itinerary-side .phase4-timeline-compact li::before {
+  content: ''; position: absolute; left: -5px; top: 14px; width: 8px; height: 8px; border-radius: 50%;
+  background: #f6d969; border: 1px solid #544329;
+}
+.sketch-itinerary-side .phase4-timeline-compact li p { margin: 0; }
+.sketch-itinerary-side .phase4-timeline-compact li .trip-note { grid-column: 2; }
+.sketch-itinerary-side .direct-trip-total { padding: 6px 8px; background: #fae18d; border-radius: 9px; }
+@media (min-width: 1080px) {
+  .sketch-all .route-map-story [data-state="illustrated"] { height: 445px; }
+  .sketch-all .direct-trip-task { grid-template-columns: 44px minmax(0,1fr); }
+  .sketch-all .direct-trip-task > .direct-trip-row-actions { grid-column: 2; justify-content: end; }
+}

@@ -48,7 +48,7 @@ Anyone with a valid invite and a member’s display name can impersonate that me
 
 ## Local database security tests
 
-Apply 0001 through 0005 to a disposable local Supabase database, then run from the repository root:
+Apply 0001 through 0008 to a disposable local Supabase database, then run from the repository root:
 
 ```sh
 psql "$LOCAL_SUPABASE_DB_URL" -X -v ON_ERROR_STOP=1 -f supabase/tests/rls.sql
@@ -105,3 +105,24 @@ Undo before 0005: restore only the original definitions of `public.discussion_ad
 If 0005 fails in the SQL Editor, inspect the error and verify that it rolled back before retrying the whole file. To disable the feature, redeploy the previous frontend while leaving the private data/policies intact. For a full rollback, export photos and metadata first, then test a restore of the pre-0005 schema/data in a separate database before using your normal restore procedure. If you intentionally want to remove the photo files, delete them through the Storage dashboard/API **before** removing the bucket; never delete Storage object rows directly with SQL. Storage bytes and database rows are separate, including after an interruption or a group deletion.
 
 For the integrated 4b + 4c release, apply any missing migrations in order: 0001, 0002, 0003, 0004, then 0005. Run each complete file separately; verify the private bucket and two-profile access before relying on live photo uploads.
+
+
+## Personal checklist checks (0006)
+
+1. Confirm the project and back it up. Apply any missing 0001–0005 files in order before the combined release. Then apply [0006_personal_checklist.sql](migrations/0006_personal_checklist.sql) as a single complete SQL Editor query. It copies old ticks into the new table without replacing timestamps and can be rerun.
+2. In two separate browser profiles with different trip members, add a checklist item from **Discussion**. In **Itinerary**, have A tick it. B should still see a dashed circle beside A's avatar. Have B tick and then untick; A's avatar and tick must remain. Verify no add/edit/delete controls appear in Itinerary and budget totals remain visible there.
+3. To undo the UI, redeploy the last frontend while leaving the migration installed. The old UI can display one representative tick using the retained columns; it cannot display multiple ticks. For a full database rollback, export the checkbox table and test restoration from a pre-0006 backup on a separate database. Do not rerun the earlier migrations wholesale on an upgraded project.
+
+
+## Simple proposal form (0007)
+
+1. Verify the correct project and back it up. Apply any missing 0001–0006 files in order. Run [0007_simple_proposals.sql](migrations/0007_simple_proposals.sql) as one complete SQL Editor query before deploying the matching frontend. It can be rerun and does not rewrite the titles, votes or dates of old proposals.
+2. In a confirmed trip, post a proposal with only a trip date and title. Then search for a place by name and choose a result in another proposal; when adopted, the map pin should display the typed place name, not the proposal title or the provider's formatted result. Posting a name with no result must still work and does not create a pin. Posting a timeline entry directly or for a vote still works using its own form.
+3. Roll back the frontend first if needed. Old clients continue to use the legacy proposal types and safely ignore the extra fields. For a full SQL rollback, export the additional fields before restoring the prior function definitions and schema from a tested backup. Do not rerun old migrations wholesale on an upgraded project.
+
+
+## Unified arrangements (0008)
+
+1. Verify and back up the TripMate project. Apply any missing migrations through 0007 in order. Run the full [0008_arrangements.sql](migrations/0008_arrangements.sql) from `begin` to `commit` before deploying the matching frontend. No dashboard or key changes are required. Rerunning the migration does not duplicate or rewrite entries.
+2. In **Discussion → Add arrangement**, submit with only a day and title; it should appear in that day's itinerary immediately. In a second browser profile, verify that result and vote on a separate timed arrangement with a named place. It should appear only after a strict majority adopts it, with the time, name and any selected map pin preserved. Check that a name with no matching pin still saves.
+3. To undo the UI, redeploy the prior frontend and leave the new schema and data installed; it may not show new arrangements in the timeline. If a full schema rollback is necessary, export arrangements and their votes first, then test a pre-0008 backup restore to a separate database before cutover. Restoring the prior backup can discard newer entries. Do not rerun earlier migration files over 0008.

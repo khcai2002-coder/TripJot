@@ -19,13 +19,13 @@ COPY = {
         "lang": "zh-CN", "title": "旅伴", "toggle": "中 / EN · 英文界面",
         "create": "创建旅行小组", "groups": "我的小组", "join": "加入旅行小组",
         "demo": "葡萄牙之旅", "sample": "示例", "all": "全部", "day": "第1天",
-        "stop": "参观贝伦塔", "tabs": ("行程", "讨论", "时间线"),
+        "tabs": ("行程", "讨论", "时间线"),
     },
     "en": {
         "lang": "en", "title": "旅伴 | Travel Buddies", "toggle": "中 / EN · English interface",
         "create": "Create a trip group", "groups": "My groups", "join": "Join a trip group",
         "demo": "Portugal getaway", "sample": "Sample", "all": "All", "day": "Day 1",
-        "stop": "Visit Belém Tower", "tabs": ("Itinerary", "Discussion", "Timeline"),
+        "tabs": ("Itinerary", "Discussion", "Timeline"),
     },
 }
 
@@ -296,7 +296,7 @@ def check_postcard_lightbox(page, width, language, screenshots=None, fallback=Fa
     print(f"{language} {width}px: postcard overlay fits, keeps layout stable and restores focus")
 
 
-def check_map(page, width, language):
+def check_map(page, width, language, screenshots=None):
     local = {
         "zh": ("全程地图", "当天地图", "查看当天行程", "旅行待办", "当天时间线", "地图标记", "里斯本", "贝伦塔"),
         "en": ("Trip map", "Day map", "View this day", "Checklist", "Timeline for this day", "Map marker", "Lisbon", "Belém Tower"),
@@ -305,11 +305,25 @@ def check_map(page, width, language):
     route_map = page.get_by_role("region", name=all_map)
     route_map.scroll_into_view_if_needed()
     visual = route_map.locator(".route-map-visual")
-    expect(visual).to_have_attribute("data-state", "offline", timeout=12000)
+    expect(visual).to_have_attribute("data-state", "illustrated")
+    expect(visual.locator(".sketch-landscape")).to_be_visible()
     expect(visual.locator(".route-country-shape").first).to_be_visible()
     expect(visual.locator(".route-map-dashed")).to_be_visible()
-    expect(route_map.get_by_role("button", name=re.compile(r"^" + label))).to_have_count(4)
+    expect(route_map.get_by_role("button", name=re.compile(r"^" + label))).to_have_count(7)
+    panels = page.locator(".direct-trip-lists")
+    expect(panels).to_be_visible()
+    if width >= 1080:
+        assert panels.bounding_box()["x"] > route_map.bounding_box()["x"] + route_map.bounding_box()["width"] - 1
+    elif width < 760:
+        assert panels.bounding_box()["y"] > route_map.bounding_box()["y"]
+    if screenshots and width in (360, 1280):
+        page.locator(".sketch-itinerary").screenshot(path=screenshots / f"illustrated-all-{width}-{language}.png")
+    route_map.get_by_role("button", name="查看详细地图" if language == "zh" else "View detailed map").click()
+    expect(visual).to_have_attribute("data-state", "offline", timeout=12000)
+    route_map.get_by_role("button", name="返回手绘地图" if language == "zh" else "Back to illustrated map").click()
+    expect(visual).to_have_attribute("data-state", "illustrated")
     expect(page.locator(".photo-slots")).to_have_count(0)
+    expect(page.locator(".item-card")).to_have_count(0)
     marker = route_map.get_by_role("button", name=re.compile(r"^" + label + ".*" + first))
     assert min(marker.bounding_box()["width"], marker.bounding_box()["height"]) >= 44
     marker.press("Enter")
@@ -317,8 +331,10 @@ def check_map(page, width, language):
     route_map.get_by_role("button", name=jump).press("Enter")
     day = page.get_by_role("region", name=day_map)
     expect(day).to_be_visible()
+    expect(page.locator(".item-card")).to_have_count(0)
     expect(page.locator('.day-picker button').nth(1)).to_have_attribute("aria-pressed", "true")
     expect(page.get_by_role("region", name=task)).to_have_count(0)
+    day.locator(".route-map-places summary").click()
     expect(day.locator(".route-map-list").get_by_role("button")).to_have_count(2)
     expect(day.locator(".route-map-list").get_by_role("button", name=re.compile(second))).to_be_visible()
     expect(page.get_by_role("heading", name=timeline)).to_be_visible()
@@ -335,23 +351,44 @@ def check_map(page, width, language):
     check_layout(page, width)
     page.locator(".day-picker button").first.click()
     expect(route_map).to_be_visible()
-    print(f"{language} {width}px: offline map, outline, first-place All route, complete day route, marker jump and timeline passed")
+    tab = page.locator(".day-picker button").nth(3)
+    tab.click()
+    expect(day.get_by_text("罗卡角" if language == "zh" else "Cabo da Roca", exact=True).first).to_be_visible()
+    expect(page.get_by_text("09:00", exact=True)).to_be_visible()
+    if screenshots and width in (360, 1280):
+        page.locator(".sketch-itinerary").screenshot(path=screenshots / f"illustrated-day-{width}-{language}.png")
+    page.locator(".day-picker button").first.click()
+    print(f"{language} {width}px: illustration, layout, detail fallback, seven-stage route, marker jump, Day 3 and gallery passed")
 
 
 def check_discussion(page, width, language, screenshots=None):
     local = {
-        "zh": ("旅行待办", "预算清单", "新增提议", "类型", "标题", "作为提议送交投票", "直接加入时间线",
-              "发布提议", "投票中的提议", "已结束的提议", "检查护照"),
-        "en": ("Checklist", "Estimated budget", "New proposal", "Type", "Title",
-               "Submit as a proposal for a vote", "Add directly to timeline",
-               "Post proposal", "Open proposals", "Closed proposals", "Check passports"),
+        "zh": ("旅行待办", "预算清单", "新增安排", "标题", "发起投票", "直接加入", "送交投票",
+               "投票中的提议", "已结束的提议", "检查护照"),
+        "en": ("Checklist", "Estimated budget", "Add arrangement", "Title", "Start a vote", "Add directly",
+               "Submit for voting", "Open proposals", "Closed proposals", "Check passports"),
     }[language]
-    checklist, budget, new, kind, title, as_proposal, direct, publish, opened, closed, task_name = local
+    checklist, budget, new, title, as_proposal, direct, publish, opened, closed, task_name = local
     copy = COPY[language]
     nav = page.get_by_role("navigation")
     checklist_panel = page.get_by_role("region", name=checklist)
     expect(checklist_panel).to_be_visible()
-    expect(page.get_by_role("region", name=budget)).to_be_visible()
+    budget_panel = page.get_by_role("region", name=budget)
+    expect(budget_panel).to_be_visible()
+    add_task, add_budget, other_task, other_avatar = (("添加待办", "添加预算", "保存住宿确认单", "已勾选：佳怡")
+        if language == "zh" else ("Add checklist item", "Add budget entry", "Save accommodation confirmation", "Ticked by Jia"))
+    expect(page.get_by_role("button", name=add_task)).to_have_count(0)
+    expect(page.get_by_role("button", name=add_budget)).to_have_count(0)
+    other_toggle = checklist_panel.get_by_role("button", name=re.compile(r"^(?:Tick|Untick|勾选|取消勾选): " + re.escape(other_task) + "$"))
+    expect(other_toggle).to_have_attribute("aria-pressed", "false")
+    expect(other_toggle.locator(".direct-trip-unticked")).to_be_visible()
+    expect(checklist_panel.get_by_role("img", name=other_avatar)).to_be_visible()
+    other_toggle.click()
+    expect(other_toggle).to_have_attribute("aria-pressed", "true")
+    expect(checklist_panel.get_by_role("img", name=other_avatar)).to_be_visible()
+    other_toggle.click()
+    expect(other_toggle).to_have_attribute("aria-pressed", "false")
+    expect(checklist_panel.get_by_role("img", name=other_avatar)).to_be_visible()
     tick = checklist_panel.get_by_role("button", name=re.compile(r"^(?:Tick|Untick|勾选|取消勾选): " + re.escape(task_name) + "$"))
     tick.click()
     expect(tick).to_have_attribute("aria-pressed", "true")
@@ -363,31 +400,77 @@ def check_discussion(page, width, language, screenshots=None):
     expect(tick).to_have_attribute("aria-pressed", "true")
     tick.click()
     nav.get_by_role("button", name=copy["tabs"][1]).click()
+    expect(page.get_by_role("button", name=add_task)).to_be_visible()
+    expect(page.get_by_role("button", name=add_budget)).to_be_visible()
+    expect(checklist_panel.locator(".direct-trip-tick")).to_have_count(0)
     expect(page.get_by_role("region", name=opened)).to_be_visible()
     expect(page.get_by_role("region", name=closed)).to_be_visible()
     check_layout(page, width)
     if screenshots and width in (360, 1280):
         page.screenshot(path=screenshots / f"discussion-{width}-{language}.png", full_page=True)
     form = page.get_by_role("form", name=new)
-    form.get_by_role("combobox").first.select_option("timeline")
+    expect(form).to_have_count(1)
+    expect(page.locator(".discussion-timeline-editor")).to_have_count(0)
+    place_label, search, type_label, bound, query, match, time_label = (
+        ("地点", "搜索地点", "类型", "已在地图上定位", "里斯", "里斯本", "时间") if language == "zh"
+        else ("Place", "Search places", "Type", "Place located on the map", "Lis", "Lisbon", "Time"))
+    expect(form.get_by_label(type_label, exact=True)).to_have_count(0)
+    expect(form.get_by_label(re.compile(r"纬度|经度|Latitude|Longitude"))).to_have_count(0)
     checkbox = form.get_by_role("checkbox", name=as_proposal)
     expect(checkbox).not_to_be_checked()
     assert checkbox.locator("xpath=..").bounding_box()["height"] >= 44
-    form.get_by_label(title, exact=True).fill("Direct museum stop")
+    form.get_by_label(title, exact=True).fill("Easy afternoon walk")
+    expect(form.get_by_role("button", name=direct)).to_be_disabled()
+    form.get_by_role("combobox").select_option(index=1)
     form.get_by_role("button", name=direct).click()
-    expect(page.get_by_role("region", name=opened).get_by_text("Direct museum stop")).to_have_count(0)
-    form.get_by_role("combobox").first.select_option("timeline")
+    expect(page.get_by_role("region", name=opened).get_by_text("Easy afternoon walk")).to_have_count(0)
+    form.get_by_label(title, exact=True).fill("Try the old town")
+    form.get_by_role("combobox").select_option(index=1)
+    form.get_by_label(time_label, exact=True).fill("08:15")
+    cost_label, currency_label = ("预计费用", "货币代码") if language == "zh" else ("Estimated cost", "Currency code")
+    form.get_by_label(cost_label, exact=True).fill("15.50")
+    form.get_by_label(currency_label, exact=True).fill("EUR")
+    form.get_by_label(place_label, exact=True).fill(query)
+    expect(form.get_by_role("button", name=search)).to_be_visible()
+    form.get_by_role("button", name=match, exact=True).click()
+    expect(form.get_by_text(bound)).to_be_visible()
+    expect(form.get_by_label(place_label, exact=True)).to_have_value(query)
+    form.get_by_role("button", name=direct).click()
+    expect(form.get_by_label(title, exact=True)).to_have_value("")
+    form.get_by_role("combobox").select_option(index=1)
     form.get_by_label(title, exact=True).fill("Voted museum stop")
+    form.get_by_label(time_label, exact=True).fill("16:00")
+    form.get_by_label(cost_label, exact=True).fill("99")
+    form.get_by_label(currency_label, exact=True).fill("EUR")
     checkbox.check()
     form.get_by_role("button", name=publish).click()
-    expect(page.get_by_role("region", name=opened).get_by_text("Voted museum stop")).to_be_visible()
-    nav.get_by_role("button", name=copy["tabs"][2]).click()
-    expect(page.get_by_text("Direct museum stop")).to_be_visible()
-    expect(page.get_by_text("Voted museum stop")).to_have_count(0)
-    check_layout(page, width)
+    voted = page.get_by_role("article", name="Voted museum stop")
+    expect(voted).to_be_visible()
+    expect(voted.get_by_text("16:00", exact=False)).to_be_visible()
+    cruise = "乘坐杜罗河游船" if language == "zh" else "Take a Douro River cruise"
+    card = page.get_by_role("article", name=cruise)
+    expect(page.get_by_role("region", name=opened).get_by_role("article", name=cruise)).to_be_visible()
+    card.get_by_role("button", name="采纳 (2)" if language == "zh" else "Adopt (2)", exact=True).click()
+    expect(page.get_by_role("region", name=closed).get_by_role("article", name=cruise)).to_be_visible()
     nav.get_by_role("button", name=copy["tabs"][0]).click()
     expect(checklist_panel).to_be_visible()
-    print(f"{language} {width}px: discussion, checklist, budget and direct/voted timeline flows passed")
+    estimates = budget_panel.locator(".direct-trip-arrangement-estimate")
+    expect(estimates.filter(has_text="Try the old town")).to_contain_text("15.50")
+    expect(estimates.filter(has_text=cruise)).to_have_count(1)
+    expect(estimates.filter(has_text=cruise)).to_contain_text("28.00")
+    expect(budget_panel.locator(".direct-trip-total")).to_contain_text("433.50")
+    expect(estimates.filter(has_text="Voted museum stop")).to_have_count(0)
+    expect(estimates.filter(has_text="Easy afternoon walk")).to_have_count(0)
+    page.locator(".day-picker button").nth(1).click()
+    day_timeline = page.locator(".phase4-timeline-compact")
+    expect(day_timeline.get_by_text("Easy afternoon walk")).to_be_visible()
+    expect(day_timeline.get_by_text("Voted museum stop")).to_have_count(0)
+    expect(day_timeline.locator("li").first.get_by_text("Try the old town")).to_be_visible()
+    expect(day_timeline.get_by_text("08:15")).to_be_visible()
+    expect(day_timeline.get_by_text(query, exact=True)).to_be_visible()
+    check_layout(page, width)
+    page.locator(".day-picker button").first.click()
+    print(f"{language} {width}px: one arrangement form, optional time/place, direct vs vote, Day layout, checklist and budget passed")
 
 
 def check_photo_demo(page, width, language, screenshots):
@@ -396,7 +479,9 @@ def check_photo_demo(page, width, language, screenshots):
     expect(frames).to_have_count(0)
     page.locator(".day-picker button").nth(1).click()
     expect(frames).to_have_count(3)
+    assert all(not text.strip() for text in frames.all_inner_texts()), "photo frames must have no visible captions"
     frame = frames.first
+    expect(frame).to_have_accessible_name("打开当天相册 1" if language == "zh" else "Open day gallery 1")
     assert frame.bounding_box()["width"] >= 44 and frame.bounding_box()["height"] >= 44
     frame.scroll_into_view_if_needed()
     ticket_before = page.locator(".boarding-pass").bounding_box()
@@ -424,6 +509,39 @@ def check_photo_demo(page, width, language, screenshots):
     page.locator(".day-picker button").first.click()
     expect(frames).to_have_count(0)
     print(f"{language} {width}px: three Day frames, offline gallery, no All wall, focus/scroll/back passed")
+
+
+def check_photo_wall_rotation(browser, base_url, reduced):
+    page = browser.new_page(viewport={"width": 360, "height": 800},
+                            reduced_motion="reduce" if reduced else "no-preference", has_touch=True)
+    page.clock.install()
+    page.goto(base_url + "#/demo")
+    page.locator(".day-picker button").nth(1).click()
+    pictures = page.locator(".trip-photo-frame img")
+    expect(pictures).to_have_count(3)
+
+    def sources():
+        return pictures.evaluate_all("(imgs) => imgs.map(img => img.getAttribute('src'))")
+
+    initial = sources()
+    assert len(set(initial)) == 3
+    page.clock.run_for(6_100)
+    next_sources = sources()
+    assert len(set(next_sources)) == 3
+    if reduced:
+        assert next_sources == initial
+    else:
+        assert next_sources != initial
+        page.locator(".trip-photo-frame").first.click()
+        expect(page.get_by_role("dialog")).to_be_visible()
+        page.clock.run_for(6_100)
+        assert sources() == next_sources, "wall must pause behind an open gallery"
+        page.keyboard.press("Escape")
+        expect(page.get_by_role("dialog")).to_have_count(0)
+        page.clock.run_for(6_100)
+        assert sources() != next_sources
+    page.close()
+    print(f"photo wall: {'reduced motion stays static' if reduced else 'cycles without duplicate images and pauses for gallery'}")
 
 
 def fixture_png():
@@ -592,27 +710,28 @@ def check_language(page, width, language, args):
     assert empty_values.locator("dd").all_text_contents() == ["", "", ""]
     assert page.locator(".trip-footer").evaluate("""footer => {
         const strip = footer.getBoundingClientRect();
-        const notes = document.querySelector('.item-cards').getBoundingClientRect();
-        return strip.top >= notes.bottom && strip.width === innerWidth
+        const body = document.querySelector('.sketch-itinerary').getBoundingClientRect();
+        return strip.top >= body.bottom && strip.width === innerWidth
             && Math.abs(strip.bottom + scrollY - document.documentElement.scrollHeight) <= 1;
     }""")
     expect(page.locator(".day-picker button")).to_have_count(8)
     expect(page.locator('.day-picker [aria-pressed="true"]')).to_have_text(copy["all"])
     expect(page.get_by_text(copy["sample"], exact=True)).to_be_visible()
-    expect(page.get_by_text(copy["stop"])).to_be_visible()
+    expect(page.locator(".item-cards, .item-card")).to_have_count(0)
     page.locator(".day-picker button").nth(1).click()
-    expect(page.get_by_text(copy["stop"])).to_have_count(0)
+    expect(page.locator(".item-cards, .item-card")).to_have_count(0)
     page.get_by_role("button", name=copy["all"], exact=True).click()
-    expect(page.get_by_text(copy["stop"])).to_be_visible()
+    expect(page.locator(".item-cards, .item-card")).to_have_count(0)
     nav = page.get_by_role("navigation")
     for section in copy["tabs"][1:]:
         nav.get_by_role("button", name=section).click()
-        expect(page.get_by_role("heading", name=section, level=2)).to_be_visible()
+        heading = section if section == copy["tabs"][1] else ("历史旅行" if language == "zh" else "Past trips")
+        expect(page.get_by_role("heading", name=heading, level=2)).to_be_visible()
         expect(nav.locator('[aria-current="page"]')).to_have_text(section)
         check_layout(page, width)
     nav.get_by_role("button", name=copy["tabs"][0]).click()
-    expect(page.get_by_text(copy["stop"])).to_be_visible()
-    check_map(page, width, language)
+    expect(page.locator(".item-cards, .item-card")).to_have_count(0)
+    check_map(page, width, language, args.screenshots)
     check_discussion(page, width, language, args.screenshots)
     check_photo_demo(page, width, language, args.screenshots)
     if args.screenshots:
@@ -638,7 +757,37 @@ def check_language(page, width, language, args):
         check_airplanes(page, width, returning=returning)
         if args.screenshots and width in (360, 1280) and state != "invalid":
             page.screenshot(path=args.screenshots / f"{state}-{width}-{language}.png")
-    print(f"{language} {width}px: entry, demo date overrides, filtering, navigation, focus and layout passed")
+    page.goto(args.base_url + "#/demo")
+    nav.get_by_role("button", name=copy["tabs"][2]).click()
+    history = page.get_by_role("region", name="历史旅行" if language == "zh" else "Past trips")
+    title = "葡萄牙秋日之旅" if language == "zh" else "Autumn in Portugal"
+    expect(history.get_by_role("link")).to_have_count(1)
+    past_trip = history.get_by_role("link", name=re.compile(title))
+    expect(past_trip).to_have_attribute("href", "#/demo/past/portugal")
+    check_layout(page, width)
+    past_trip.click()
+    expect(page.get_by_role("heading", name=title, level=1)).to_be_visible()
+    expect(page.locator(".ticket-start time")).to_have_attribute("datetime", "2025-10-04")
+    expect(page.locator(".countdown-label")).to_have_text("旅程已结束" if language == "zh" else "Trip ended")
+    expect(nav).to_have_count(0)
+    expect(page.get_by_role("region", name="预算清单" if language == "zh" else "Estimated budget")).to_be_visible()
+    expect(page.get_by_role("region", name="旅行待办" if language == "zh" else "Checklist")).to_be_visible()
+    page.locator(".day-picker button").nth(1).click()
+    expect(page.locator(".phase4-timeline-compact")).to_be_visible()
+    expect(page.locator(".trip-photo-frame")).to_have_count(3)
+    page.locator(".trip-photo-frame").first.click()
+    archive_gallery = page.get_by_role("dialog", name="旅行相册" if language == "zh" else "Trip photo gallery")
+    expect(archive_gallery).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(archive_gallery).not_to_be_visible()
+    check_layout(page, width)
+    back = page.get_by_role("link", name="返回历史旅行" if language == "zh" else "Back to past trips", exact=True)
+    expect(back).to_have_attribute("href", "#/demo?tab=history")
+    back.click()
+    expect(history).to_be_visible()
+    expect(nav.locator('[aria-current="page"]')).to_have_text(copy["tabs"][2])
+    check_layout(page, width)
+    print(f"{language} {width}px: past trips open itinerary without discussion and return via the in-page link")
 
 
 def check_postcard(page, country, language):
@@ -928,6 +1077,8 @@ def main():
                 for language in COPY:
                     check_country_picker(browser, width, height, language, args.base_url)
                     check_country_postcards(browser, width, height, language, args.base_url, args.screenshots)
+        check_photo_wall_rotation(browser, args.base_url, False)
+        check_photo_wall_rotation(browser, args.base_url, True)
         if args.check_country:
             check_authenticated_photo_flow(browser, args.base_url)
         browser.close()
