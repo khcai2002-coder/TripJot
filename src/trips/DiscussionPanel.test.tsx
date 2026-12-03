@@ -1,0 +1,125 @@
+// @vitest-environment jsdom
+import '@testing-library/jest-dom/vitest'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { afterEach, expect, test, vi } from 'vitest'
+import { LanguageProvider } from '../i18n/Language'
+import { DiscussionPanel, formatTimeRemaining } from './DiscussionPanel'
+import type { DiscussionAction, DiscussionSnapshot } from './phase4'
+
+const memberId = 'me'
+const otherId = 'other'
+const openId = 'a'
+const closedId = 'b'
+const future = () => new Date(Date.now() + 86_000_000).toISOString()
+
+function snapshot(): DiscussionSnapshot {
+  const common = {
+    type: 'stay',
+    title: 'River house',
+    body: 'Room for everyone',
+    day_date: '2026-12-15',
+    time: null,
+    cost_estimate: 80,
+    currency: 'EUR',
+    created_by: otherId,
+    created_at: new Date().toISOString(),
+    deadline_at: future(),
+    as_proposal: true,
+  } as const
+  return {
+    memberId,
+    members: [{ id: memberId, display_name: 'Ming' }, { id: otherId, display_name: '嘉嘉' }],
+    proposals: [
+      { ...common, id: openId, status: 'open' },
+      { ...common, id: closedId, type: 'see', title: 'Already decided', status: 'adopted' },
+    ],
+    votes: [{ proposal_id: openId, member_id: memberId, choice: 'adopt' }],
+    comments: [
+      { id: 'comment-me', proposal_id: openId, member_id: memberId, body: 'My comment', created_at: common.created_at },
+      { id: 'comment-other', proposal_id: openId, member_id: otherId, body: 'Their comment', created_at: common.created_at },
+    ],
+    checklist: [],
+    budget: [],
+    items: [],
+  }
+}
+
+afterEach(() => {
+  cleanup()
+  localStorage.clear()
+})
+
+function openPanel(language: 'zh' | 'en' = 'en', data = snapshot()) {
+  localStorage.setItem('tripmate-language', language)
+  const perform = vi.fn<(action: DiscussionAction) => Promise<boolean>>().mockResolvedValue(true)
+  render(<LanguageProvider><DiscussionPanel snapshot={data} start="2026-12-15" end="2026-12-17" perform={perform} /></LanguageProvider>)
+  return perform
+}
+
+test('shows English vote counts and who voted, lets the member change their vote or manage their own comment', async () => {
+  const perform = openPanel()
+  const open = screen.getByRole('region', { name: 'Open proposals' })
+  expect(within(open).getByRole('button', { name: 'Adopt (1)', pressed: true })).toBeVisible()
+  expect(within(open).getByRole('button', { name: 'Do not adopt (0)', pressed: false })).toBeVisible()
+  expect(within(open).getAllByText('Ming', { exact: true }).length).toBeGreaterThan(1)
+  expect(within(open).getAllByText('嘉嘉', { exact: true }).length).toBeGreaterThan(1)
+  expect(within(open).getByText(/\d\d:\d\d:\d\d/)).toBeVisible()
+  fireEvent.click(within(open).getByRole('button', { name: 'Do not adopt (0)' }))
+  expect(perform).toHaveBeenLastCalledWith({ kind: 'vote', proposalId: openId, choice: 'reject' })
+  const comment = within(open).getByRole('textbox', { name: 'Write a comment' })
+  await waitFor(() => expect(comment).toBeEnabled())
+  fireEvent.change(comment, { target: { value: 'Adding a tip' } })
+  fireEvent.click(within(open).getByRole('button', { name: 'Post comment' }))
+  expect(perform).toHaveBeenLastCalledWith({ kind: 'comment', proposalId: openId, body: 'Adding a tip' })
+  await waitFor(() => expect(comment).toHaveValue(''))
+  expect(within(open).getAllByRole('button', { name: 'Delete comment' })).toHaveLength(1)
+  fireEvent.click(within(open).getByRole('button', { name: 'Delete comment' }))
+  expect(perform).toHaveBeenLastCalledWith({ kind: 'removeComment', commentId: 'comment-me' })
+  await waitFor(() => expect(comment).toBeEnabled())
+  expect(within(screen.getByRole('region', { name: 'Closed proposals' })).getByText('Adopted')).toBeVisible()
+})
+
+test('timeline defaults to direct and only requests a vote when selected, in Chinese', async () => {
+  const perform = openPanel('zh')
+  const form = screen.getByRole('form', { name: '新增提议' })
+  fireEvent.change(within(form).getByLabelText('类型'), { target: { value: 'timeline' } })
+  const checkbox = within(form).getByRole('checkbox', { name: '作为提议送交投票' })
+  expect(checkbox).not.toBeChecked()
+  fireEvent.change(within(form).getByLabelText('标题'), { target: { value: '早午餐' } })
+  fireEvent.change(within(form).getByLabelText('行程日期'), { target: { value: '2026-12-16' } })
+  fireEvent.change(within(form).getByLabelText('时间'), { target: { value: '11:15' } })
+  fireEvent.click(within(form).getByRole('button', { name: '直接加入时间线' }))
+  expect(perform).toHaveBeenLastCalledWith({
+    kind: 'add', entry: { type: 'timeline', title: '早午餐', day_date: '2026-12-16', time: '11:15', as_proposal: false },
+  })
+  await waitFor(() => expect(within(form).getByRole('status')).toHaveTextContent('已加入时间线，无需投票。'))
+  expect(within(form).getByLabelText('标题')).toHaveValue('')
+  fireEvent.change(within(form).getByLabelText('标题'), { target: { value: '音乐会' } })
+  fireEvent.click(checkbox)
+  fireEvent.click(within(form).getByRole('button', { name: '发布提议' }))
+  expect(perform).toHaveBeenLastCalledWith({
+    kind: 'add', entry: expect.objectContaining({ type: 'timeline', title: '音乐会', as_proposal: true }),
+  })
+})
+
+test('preserves the place name input exactly and publishes ordinary entries as proposals', async () => {
+  const perform = openPanel()
+  const form = screen.getByRole('form', { name: 'New proposal' })
+  fireEvent.change(within(form).getByLabelText('Type'), { target: { value: 'place' } })
+  fireEvent.change(within(form).getByLabelText('Title'), { target: { value: '  Belém —  Lisboa  ' } })
+  fireEvent.click(within(form).getByRole('button', { name: 'Post proposal' }))
+  expect(perform).toHaveBeenLastCalledWith({
+    kind: 'add', entry: { type: 'place', title: '  Belém —  Lisboa  ', as_proposal: true },
+  })
+  await waitFor(() => expect(within(form).getByLabelText('Title')).toHaveValue(''))
+})
+
+test('elapsed proposals cannot be voted on until the snapshot reports the result', () => {
+  const data = snapshot()
+  data.proposals[0] = { ...data.proposals[0], deadline_at: new Date(0).toISOString() }
+  openPanel('en', data)
+  const open = screen.getByRole('region', { name: 'Open proposals' })
+  expect(within(open).getByRole('button', { name: 'Adopt (1)' })).toBeDisabled()
+  expect(within(open).getByText('Voting ended; awaiting the result.')).toBeVisible()
+  expect(formatTimeRemaining('2026-12-03T00:01:01Z', Date.parse('2026-12-03T00:00:00Z'))).toBe('00:01:01')
+})

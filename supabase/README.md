@@ -1,6 +1,6 @@
 # Supabase setup
 
-1. In an existing Supabase project, apply [0001_init.sql](migrations/0001_init.sql), then [0002_trip_confirm.sql](migrations/0002_trip_confirm.sql) in the SQL Editor. If TM-02 is already deployed, apply only 0002. For a linked project using the Supabase CLI, run `supabase db push` from the repo root.
+1. In an existing Supabase project, apply [0001_init.sql](migrations/0001_init.sql), then [0002_trip_confirm.sql](migrations/0002_trip_confirm.sql) in the SQL Editor. If TM-02 is already deployed, apply only 0002 at that step. Then apply 0003 as described below. For a linked project using the Supabase CLI, run `supabase db push` from the repo root.
 2. Enable anonymous sign-ins under **Authentication → Sign In / Providers → Anonymous Sign-Ins**. Supabase assigns these browser sessions the `authenticated` role.
 3. Copy `.env.example` to `.env.local`. Set `VITE_SUPABASE_URL` to the project URL and `VITE_SUPABASE_ANON_KEY` to the public anon key. Run `npm ci` and `npm run dev`. For GitHub Pages, supply the same variables during the Vite build.
 4. Use two browser profiles to try group creation, invite joining, duplicate-name confirmation, proposal creation and voting. Refresh the group to see changes made on another device.
@@ -48,10 +48,31 @@ Anyone with a valid invite and a member’s display name can impersonate that me
 
 ## Local database security tests
 
-Apply both migrations to a disposable local Supabase database, then run from the repository root:
+Apply 0001, 0002 and 0003 to a disposable local Supabase database, then run from the repository root:
 
 ```sh
 psql "$LOCAL_SUPABASE_DB_URL" -X -v ON_ERROR_STOP=1 -f supabase/tests/rls.sql
 ```
 
 Use the local Postgres connection string from `supabase status`. The SQL switches between the unauthenticated `anon` role and authenticated device identities, fails on an unexpected result, and rolls back its fixtures. It checks group isolation, anonymous access denial, voting identity and uniqueness, invite rejection, and access transfer on reclaim.
+
+
+## Phase 4a: discussion, votes, checklist and budget
+
+### Apply (owner only)
+
+1. Back up or export the project first. Verify the target project is the one for 旅伴 and that 0001 and 0002 are already applied. Do not rerun 0001 on that project.
+2. Open Supabase **SQL Editor → New query** and paste the complete [0003_discussion.sql](migrations/0003_discussion.sql) contents. Run the entire file once, from `begin` through `commit`; do not split it into separate queries. The same 0003 can be rerun without duplicating tables, rows or policies. If it fails, stop and inspect the SQL error before deploying the new frontend.
+3. Confirm you are on the expected frontend build. Keep the project URL and publishable/anon configuration in the existing build-time environment only. No setting or key changes are required by 0003.
+
+### Verify in two browser profiles
+
+1. In A, create or open a group and confirm a trip. In B, join using the invitation and a different display name. Before joining, B must not be able to see the group's discussion or lists.
+2. In **讨论**, create an item proposal with a day. With two members, let both adopt it. In **行程**, confirm that the item appears once in its note card and on the selected day after refreshing both profiles. Check the closed outcome, vote identities and a comment from each member; verify that only the comment author can delete it.
+3. Add a checklist item and budget entry in **全部**. Tick the item in B: its avatar should appear; A must not be able to untick it. Untick in B. Add, edit and delete a budget estimate and check the total after each edit. Totals remain separate by currency. Neither direct list creates a vote.
+4. Add a **时间线** item without enabling the proposal option: it should appear immediately. Add another with the option enabled: it should enter discussion first. Switch zh/en and check `#/demo` while offline to see sample data.
+5. For an exact four-member deadline test, use [the local RLS suite](tests/rls.sql) instead of editing live timestamps. The backend evaluates proposals on a discussion read and on a vote; it does not schedule jobs.
+
+### Undo safely
+
+0003 is transactional; if its one-shot execution fails, verify that the transaction rolled back rather than rerunning individual statements. For a full rollback after it committed, save/export 4a data you want to keep, restore the pre-0003 backup to a separate database first, verify the original destination proposals and votes, then use your normal project restore/cutover process and redeploy the prior frontend. A full restore can discard changes since the backup. Do not delete or narrow legacy vote tables in place just to disable this feature; the new and old vote modes share those tables.

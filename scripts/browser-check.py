@@ -2,6 +2,7 @@
 
 import argparse
 import os
+import re
 import time
 from pathlib import Path
 from datetime import datetime, timezone
@@ -29,7 +30,7 @@ def check_layout(page, width):
     if width == 1280:
         expect(page.locator(".app-shell")).to_have_css("max-width", "820px")
         assert page.get_by_role("main").bounding_box()["width"] == 820
-    for control in page.locator("a:visible, button:visible, input:visible, select:visible").all():
+    for control in page.locator("a:visible, button:visible, input:visible:not(.discussion-check input), select:visible, textarea:visible").all():
         box = control.bounding_box()
         assert box and box["width"] >= 44 and box["height"] >= 44, (control, box)
         if control.evaluate("el => !el.closest('.day-picker')"):
@@ -290,6 +291,58 @@ def check_postcard_lightbox(page, width, language, screenshots=None, fallback=Fa
     print(f"{language} {width}px: postcard overlay fits, keeps layout stable and restores focus")
 
 
+def check_discussion(page, width, language, screenshots=None):
+    local = {
+        "zh": ("旅行待办", "预算清单", "新增提议", "类型", "标题", "作为提议送交投票", "直接加入时间线",
+              "发布提议", "投票中的提议", "已结束的提议", "检查护照"),
+        "en": ("Checklist", "Estimated budget", "New proposal", "Type", "Title",
+               "Submit as a proposal for a vote", "Add directly to timeline",
+               "Post proposal", "Open proposals", "Closed proposals", "Check passports"),
+    }[language]
+    checklist, budget, new, kind, title, as_proposal, direct, publish, opened, closed, task_name = local
+    copy = COPY[language]
+    nav = page.get_by_role("navigation")
+    checklist_panel = page.get_by_role("region", name=checklist)
+    expect(checklist_panel).to_be_visible()
+    expect(page.get_by_role("region", name=budget)).to_be_visible()
+    tick = checklist_panel.get_by_role("button", name=re.compile(r"^(?:Tick|Untick|勾选|取消勾选): " + re.escape(task_name) + "$"))
+    tick.click()
+    expect(tick).to_have_attribute("aria-pressed", "true")
+    day = page.locator(".day-picker button").nth(1)
+    day.click()
+    expect(checklist_panel).to_have_count(0)
+    expect(page.get_by_role("region", name=budget)).to_have_count(0)
+    page.locator(".day-picker button").first.click()
+    expect(tick).to_have_attribute("aria-pressed", "true")
+    tick.click()
+    nav.get_by_role("button", name=copy["tabs"][1]).click()
+    expect(page.get_by_role("region", name=opened)).to_be_visible()
+    expect(page.get_by_role("region", name=closed)).to_be_visible()
+    check_layout(page, width)
+    if screenshots and width in (360, 1280):
+        page.screenshot(path=screenshots / f"discussion-{width}-{language}.png", full_page=True)
+    form = page.get_by_role("form", name=new)
+    form.get_by_role("combobox").first.select_option("timeline")
+    checkbox = form.get_by_role("checkbox", name=as_proposal)
+    expect(checkbox).not_to_be_checked()
+    assert checkbox.locator("xpath=..").bounding_box()["height"] >= 44
+    form.get_by_label(title, exact=True).fill("Direct museum stop")
+    form.get_by_role("button", name=direct).click()
+    expect(page.get_by_role("region", name=opened).get_by_text("Direct museum stop")).to_have_count(0)
+    form.get_by_role("combobox").first.select_option("timeline")
+    form.get_by_label(title, exact=True).fill("Voted museum stop")
+    checkbox.check()
+    form.get_by_role("button", name=publish).click()
+    expect(page.get_by_role("region", name=opened).get_by_text("Voted museum stop")).to_be_visible()
+    nav.get_by_role("button", name=copy["tabs"][2]).click()
+    expect(page.get_by_text("Direct museum stop")).to_be_visible()
+    expect(page.get_by_text("Voted museum stop")).to_have_count(0)
+    check_layout(page, width)
+    nav.get_by_role("button", name=copy["tabs"][0]).click()
+    expect(checklist_panel).to_be_visible()
+    print(f"{language} {width}px: discussion, checklist, budget and direct/voted timeline flows passed")
+
+
 def check_language(page, width, language, args):
     copy = COPY[language]
     page.clock.set_fixed_time(datetime(2026, 12, 3, 12, tzinfo=timezone.utc))
@@ -348,6 +401,7 @@ def check_language(page, width, language, args):
         check_layout(page, width)
     nav.get_by_role("button", name=copy["tabs"][0]).click()
     expect(page.get_by_text(copy["stop"])).to_be_visible()
+    check_discussion(page, width, language, args.screenshots)
     if args.screenshots:
         if width in (360, 768, 1280):
             page.locator(".boarding-pass").screenshot(path=args.screenshots / f"postcard-pt-{width}-{language}.png")
@@ -468,6 +522,8 @@ def check_country_postcards(browser, width, height, language, base_url, screensh
                     "meta": values,
                 }],
             }
+            data["discussion_read"] = {key: [] for key in ("proposals", "votes", "comments", "checklist", "budget")}
+            data["discussion_read"]["items"] = [{**row, "time": None} for row in data["items"]]
             route.fulfill(json=data[endpoint], headers={"access-control-allow-origin": "*"})
 
         patterns = ("**/auth/v1/**", "**/rest/v1/**")

@@ -1,6 +1,7 @@
 import { isCountry } from './countries'
 import { inclusiveDays, isIsoDate, maxTripDays } from './dates'
 import { createClient } from '@supabase/supabase-js'
+import type { DiscussionAction, DiscussionData, DiscussionSnapshot, DiscussionVoteChoice } from './phase4'
 
 function createConfiguredClient() {
   const url = import.meta.env.VITE_SUPABASE_URL?.trim()
@@ -37,7 +38,7 @@ type ProposalFields = {
 }
 type Proposal = {
   id: string; destination: string | null; country_code: string | null; rough_dates: string | null
-  start_date: string | null; end_date: string | null; budget_estimate: string | null; note: string | null
+  start_date: string | null; end_date: string | null; budget_estimate: string | null; note: string | null; item_type?: string | null
 }
 export const itemTypes = ['stay', 'transport', 'budget', 'see', 'eat', 'book'] as const
 export type ItemType = typeof itemTypes[number]
@@ -92,6 +93,67 @@ async function readPages<T>(read: (start: number, end: number) => PromiseLike<{ 
   }
 }
 
+const proposalColumns = 'id,destination,country_code,start_date,end_date,rough_dates,budget_estimate,note'
+
+function errorCode(error: unknown) {
+  return error && typeof error === 'object' && 'code' in error ? error.code : undefined
+}
+
+async function tripProposals(id: string) {
+  const read = (columns: string) => readPages<Proposal>((start, end) => database().from('proposals').select(columns)
+    .eq('group_id', id).order('created_at').order('id').range(start, end).returns<Proposal[]>())
+  try {
+    return (await read(proposalColumns + ',item_type')).filter(row => row.item_type == null)
+  } catch (error) {
+    // A 0002-only project can still display and confirm its legacy trip plans.
+    if (errorCode(error) !== '42703' && errorCode(error) !== 'PGRST204') throw error
+    return read(proposalColumns)
+  }
+}
+
+const phaseArrays = ['proposals', 'votes', 'comments', 'checklist', 'budget', 'items'] as const
+
+async function readDiscussion(id: string, memberId: string, members: Member[]): Promise<DiscussionSnapshot | null> {
+  const result = await database().rpc('discussion_read', { target_group: id })
+  if (errorCode(result.error) === 'PGRST202' || errorCode(result.error) === '42883') return null
+  const data: unknown = unwrap(result)
+  if (!data || typeof data !== 'object' || !phaseArrays.every(key => key in data && Array.isArray((data as DiscussionData)[key]))) {
+    return null
+  }
+  return { ...(data as DiscussionData), memberId, members }
+}
+
+export async function performDiscussionAction(target_group: string, action: DiscussionAction) {
+  const db = database()
+  switch (action.kind) {
+    case 'add': unwrap(await db.rpc('discussion_add', { target_group, entry: action.entry })); return true
+    case 'vote': {
+      const vote: DiscussionVoteChoice = action.choice
+      const result = unwrap(await db.rpc('discussion_vote', {
+        target_group, target_proposal: action.proposalId, vote_choice: vote,
+      }))
+      return result !== 'closed'
+    }
+    case 'comment': unwrap(await db.rpc('discussion_comment', {
+      target_group, target_proposal: action.proposalId, body: action.body,
+    })); return true
+    case 'removeComment': unwrap(await db.rpc('discussion_remove_comment', {
+      target_group, target_comment: action.commentId,
+    })); return true
+    case 'saveChecklist': unwrap(await db.rpc('checklist_save', {
+      target_group, target_item: action.id ?? null, entry_text: action.text,
+    })); return true
+    case 'removeChecklist': unwrap(await db.rpc('checklist_remove', { target_group, target_item: action.id })); return true
+    case 'tickChecklist': unwrap(await db.rpc('checklist_tick', {
+      target_group, target_item: action.id, ticked: action.ticked,
+    })); return true
+    case 'saveBudget': unwrap(await db.rpc('budget_save', {
+      target_group, target_item: action.id ?? null, entry: action.entry,
+    })); return true
+    case 'removeBudget': unwrap(await db.rpc('budget_remove', { target_group, target_item: action.id })); return true
+  }
+}
+
 const groupColumns = 'id,title,invite_code,creator_member_id,status,confirmed_proposal_id,confirmed_at'
 
 export async function listGroups(): Promise<Pick<Group, 'id' | 'title'>[]> {
@@ -122,15 +184,15 @@ export async function loadTrip(id: string) {
   const [members, proposals, votes, member] = await Promise.all([
     readPages<Member>((start, end) => db.from('members').select('id,display_name')
       .eq('group_id', id).order('display_name').order('id').range(start, end)),
-    readPages<Proposal>((start, end) => db.from('proposals').select('id,destination,country_code,start_date,end_date,rough_dates,budget_estimate,note')
-      .eq('group_id', id).order('created_at').order('id').range(start, end)),
+    tripProposals(id),
     readPages<Vote>((start, end) => db.from('votes').select('proposal_id,member_id,choice')
       .eq('group_id', id).order('proposal_id').order('member_id').range(start, end).returns<Vote[]>()),
     db.rpc('my_member', { target_group: id }),
   ])
   const memberId: string | null = unwrap(member)
   if (!memberId) return null
-  const items = group.status === 'confirmed' ? await readPages<Item>((start, end) =>
+  const discussion = group.status === 'confirmed' ? await readDiscussion(id, memberId, members) : null
+  const items = group.status === 'confirmed' && !discussion ? await readPages<Item>((start, end) =>
     db.from('items').select('id,type,title,body,day_date,cost_estimate,currency,meta')
       .eq('group_id', id).eq('status', 'adopted').order('created_at').order('id').range(start, end)) : []
   return {
@@ -139,7 +201,8 @@ export async function loadTrip(id: string) {
     memberId,
     members,
     proposals,
-    votes,
+    votes: votes.filter(vote => choices.includes(vote.choice)),
+    discussion,
   }
 }
 

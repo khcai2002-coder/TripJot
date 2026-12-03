@@ -422,3 +422,56 @@ test('shows legacy dates only when structured dates are unavailable', async () =
   expect(screen.getByText('2028-03-01')).toBeVisible()
   expect(screen.queryByText('Old estimate')).not.toBeInTheDocument()
 })
+
+test('confirmed discussion updates the adopted note exactly once and filters by trip day', async () => {
+  vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
+  const proposal = {
+    id: 'item-proposal', type: 'see', title: 'Visit the aquarium', body: null, day_date: '2028-03-02',
+    time: null, cost_estimate: null, currency: null, created_by: 'other',
+    created_at: new Date(Date.now() - 3_600_000).toISOString(),
+    deadline_at: new Date(Date.now() + 82_800_000).toISOString(),
+    status: 'open', as_proposal: true,
+  }
+  const data = {
+    groups: { id: groupId, title: 'Trip', status: 'confirmed', confirmed_proposal_id: 'plan',
+      creator_member_id: 'other', confirmed_at: '2028-02-01T12:00:00Z', invite_code: code },
+    proposals: [{ id: 'plan', country_code: 'PT', start_date: '2028-03-01', end_date: '2028-03-02', item_type: null },
+      { id: proposal.id, item_type: proposal.type }],
+    members: [{ id: 'ming', display_name: 'Ming' }, { id: 'other', display_name: 'Oli' }],
+    items: [], votes: [],
+  }
+  let adopted = false
+  from.mockImplementation((table: keyof typeof data) => {
+    const query = {
+      select: () => query, eq: () => query, order: () => query, range: () => query, returns: () => query,
+      maybeSingle: async () => ({ data: data[table], error: null }),
+      then: (resolve: (value: { data: unknown; error: null }) => void) => resolve({ data: data[table], error: null }),
+    }
+    return query
+  })
+  rpc.mockImplementation(async (name: string) => {
+    if (name === 'my_member') return { data: 'ming', error: null }
+    if (name === 'discussion_vote') { adopted = true; return { data: 'adopted', error: null } }
+    if (name === 'discussion_read') return { data: {
+      proposals: [{ ...proposal, status: adopted ? 'adopted' : 'open' }],
+      votes: [{ proposal_id: proposal.id, member_id: 'other', choice: 'adopt' }], comments: [], checklist: [], budget: [],
+      items: adopted ? [{ id: 'one-adopted-row', type: 'see', title: proposal.title, day_date: proposal.day_date,
+        body: null, time: null, cost_estimate: null, currency: null, meta: {} }] : [],
+    }, error: null }
+    throw new Error('Unexpected RPC: ' + name)
+  })
+  renderGroup()
+  fireEvent.click(await screen.findByRole('button', { name: '讨论' }))
+  fireEvent.click(await screen.findByRole('button', { name: /^采纳 \(1\)/ }))
+  expect(await screen.findByText('已采纳')).toBeVisible()
+  expect(rpc).toHaveBeenCalledWith('discussion_vote', {
+    target_group: groupId, target_proposal: proposal.id, vote_choice: 'adopt',
+  })
+  fireEvent.click(screen.getByRole('button', { name: '行程' }))
+  expect(screen.getAllByText(proposal.title)).toHaveLength(1)
+  fireEvent.click(screen.getByRole('button', { name: /^第1天/ }))
+  expect(screen.queryByText(proposal.title)).not.toBeInTheDocument()
+  expect(screen.queryByRole('region', { name: '预算清单' })).not.toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: /^第2天/ }))
+  expect(screen.getAllByText(proposal.title)).toHaveLength(1)
+})
