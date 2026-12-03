@@ -6,6 +6,7 @@ import { itemTypes, type Item } from './api'
 import { countdown, dayTabs, inclusiveDays, isIsoDate, localDate, shiftDate } from './dates'
 import { countryImage } from './countries'
 import { Postcard } from './Postcard'
+import { DemoPlanner } from './DemoPlanner'
 import './itinerary.css'
 
 const sections = [
@@ -177,7 +178,7 @@ function DayPicker({ start, end, selected, onSelect }: TripDates & {
     <button type="button" aria-pressed={selected === ''} onClick={() => onSelect('')}>{t('all')}</button>
     {dayTabs(start, end).map(({ date, day }) => {
       const label = labels(date)
-      return <button type="button" key={date} aria-pressed={selected === date} onClick={() => onSelect(date)}>
+      return <button type="button" key={date} data-plan-date={date} aria-pressed={selected === date} onClick={() => onSelect(date)}>
         {t('day').replace('{n}', String(day))}
         <time dateTime={date}>{label.date}<span>{label.weekday}</span></time>
       </button>
@@ -229,6 +230,14 @@ export function Itinerary({ title, start, end, country, confirmed, items, sample
   const { t } = useT()
   const [section, setSection] = useState<typeof sections[number]['key']>('plan')
   const [selected, setSelected] = useState('')
+  const controls = useRef<HTMLDivElement>(null)
+  function selectFromMap(date: string) {
+    setSelected(date)
+    const button = Array.from(controls.current?.querySelectorAll<HTMLButtonElement>('[data-plan-date]') ?? [])
+      .find(element => element.dataset.planDate === date)
+    button?.focus({ preventScroll: true })
+    button?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })
+  }
   const image = countryImage(country)
   return <div className="itinerary">
     <header className="itinerary-heading">
@@ -250,14 +259,16 @@ export function Itinerary({ title, start, end, country, confirmed, items, sample
     {actions}
     {section === 'plan' ? <>
       <BoardingPass country={country} start={start} end={end} items={items} />
-      <div className="itinerary-controls">
+      <div className="itinerary-controls" ref={controls}>
         <Countdown start={start} end={end} confirmed={confirmed} demoToday={demoToday} />
         <DayPicker start={start} end={end} selected={selected} onSelect={setSelected} />
       </div>
+      {sample ? <DemoPlanner start={start} end={end} selected={selected} onSelect={selectFromMap} /> : <>
       <section className="photo-slots" aria-label={t('photos')}>{photos.map(photo => <figure key={photo}>
         <Icon name="scraps" /><figcaption>{t(photo)}</figcaption>
       </figure>)}</section>
       <ItemCards items={selected ? items.filter(item => item.day_date === selected) : items} />
+      </>}
     </> : <section className="card itinerary-placeholder">
       <h2>{t(section)}</h2><p>{t(section === 'notes' ? 'notesEmpty' : 'timelineEmpty')}</p>
     </section>}

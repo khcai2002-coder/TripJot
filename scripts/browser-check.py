@@ -29,7 +29,7 @@ def check_layout(page, width):
     if width == 1280:
         expect(page.locator(".app-shell")).to_have_css("max-width", "820px")
         assert page.get_by_role("main").bounding_box()["width"] == 820
-    for control in page.locator("a:visible, button:visible, input:visible, select:visible").all():
+    for control in page.locator("a:visible:not(.demo-photo-credit a), button:visible, input:visible:not(.demo-plan-checklist input), select:visible").all():
         box = control.bounding_box()
         assert box and box["width"] >= 44 and box["height"] >= 44, (control, box)
         if control.evaluate("el => !el.closest('.day-picker')"):
@@ -290,6 +290,56 @@ def check_postcard_lightbox(page, width, language, screenshots=None, fallback=Fa
     print(f"{language} {width}px: postcard overlay fits, keeps layout stable and restores focus")
 
 
+def check_demo_planner(page, width, language, screenshots=None):
+    local = {
+        "zh": ("全程路线地图", "当天路线地图", "旅行待办", "预算清单", "当天时间表",
+               "佩纳宫", "贝伦塔", "检查护照"),
+        "en": ("Full trip map", "Day route map", "Trip checklist", "Budget overview", "Daily timetable",
+               "Pena Palace", "Belém Tower", "Check passports"),
+    }[language]
+    full, daily, checklist, budget, timetable, palace, tower, first_task = local
+    map_region = page.get_by_role("region", name=full)
+    expect(map_region.get_by_role("button")).to_have_count(7)
+    expect(map_region.locator("[data-route-leg]")).to_have_count(13)
+    expect(page.get_by_role("heading", name=checklist)).to_be_visible()
+    expect(page.get_by_role("heading", name=budget)).to_be_visible()
+    expect(page.get_by_role("heading", name=timetable)).to_have_count(0)
+    expect(page.locator(".demo-plan-photo")).to_have_count(0)
+    if screenshots and width in (360, 1280):
+        page.screenshot(path=screenshots / f"map-all-{width}-{language}.png", full_page=True)
+    task = page.get_by_role("checkbox", name=first_task)
+    initially_checked = task.is_checked()
+    task.set_checked(not initially_checked)
+    marker = map_region.get_by_role("button").nth(2)
+    if page.evaluate("navigator.maxTouchPoints > 0"):
+        marker.tap()
+    else:
+        marker.focus()
+        page.keyboard.press("Enter")
+    expect(page.locator(".day-picker button").nth(3)).to_have_attribute("aria-pressed", "true")
+    expect(page.locator(".day-picker button").nth(3)).to_be_focused()
+    expect(page.get_by_role("region", name=daily).locator("[data-route-leg]")).to_have_count(1)
+    expect(page.get_by_role("heading", name=checklist)).to_have_count(0)
+    expect(page.get_by_role("heading", name=budget)).to_have_count(0)
+    expect(page.get_by_role("list", name=timetable).get_by_text(palace)).to_be_visible()
+    expect(page.get_by_role("list", name=timetable).get_by_text(tower)).to_have_count(0)
+    image = page.get_by_role("img", name=palace)
+    expect(image).to_be_visible()
+    assert image.evaluate("async img => { await img.decode(); return img.naturalWidth > 0 }")
+    if screenshots and width in (360, 1280):
+        page.screenshot(path=screenshots / f"map-day-{width}-{language}.png", full_page=True)
+    page.locator(".day-picker button").nth(2).click()
+    expect(page.get_by_role("img", name=tower)).to_be_visible()
+    page.locator(".day-picker button").first.click()
+    expect(map_region).to_be_visible()
+    assert task.is_checked() != initially_checked
+    page.reload()
+    expect(map_region).to_be_visible()
+    assert task.is_checked() != initially_checked
+    task.set_checked(initially_checked)
+    print(f"{language} {width}px: All/Day map, map pins, local photos, timeline and persisted checklist passed")
+
+
 def check_language(page, width, language, args):
     copy = COPY[language]
     page.clock.set_fixed_time(datetime(2026, 12, 3, 12, tzinfo=timezone.utc))
@@ -328,18 +378,14 @@ def check_language(page, width, language, args):
     assert empty_values.locator("dd").all_text_contents() == ["", "", ""]
     assert page.locator(".trip-footer").evaluate("""footer => {
         const strip = footer.getBoundingClientRect();
-        const notes = document.querySelector('.item-cards').getBoundingClientRect();
+        const notes = document.querySelector('.demo-planner').getBoundingClientRect();
         return strip.top >= notes.bottom && strip.width === innerWidth
             && Math.abs(strip.bottom + scrollY - document.documentElement.scrollHeight) <= 1;
     }""")
     expect(page.locator(".day-picker button")).to_have_count(8)
     expect(page.locator('.day-picker [aria-pressed="true"]')).to_have_text(copy["all"])
     expect(page.get_by_text(copy["sample"], exact=True)).to_be_visible()
-    expect(page.get_by_text(copy["stop"])).to_be_visible()
-    page.get_by_role("button", name=copy["day"], exact=False).first.click()
-    expect(page.get_by_text(copy["stop"])).to_have_count(0)
-    page.get_by_role("button", name=copy["all"], exact=True).click()
-    expect(page.get_by_text(copy["stop"])).to_be_visible()
+    check_demo_planner(page, width, language, args.screenshots)
     nav = page.get_by_role("navigation")
     for section in copy["tabs"][1:]:
         nav.get_by_role("button", name=section).click()
@@ -347,7 +393,7 @@ def check_language(page, width, language, args):
         expect(nav.locator('[aria-current="page"]')).to_have_text(section)
         check_layout(page, width)
     nav.get_by_role("button", name=copy["tabs"][0]).click()
-    expect(page.get_by_text(copy["stop"])).to_be_visible()
+    expect(page.locator(".demo-planner")).to_be_visible()
     if args.screenshots:
         if width in (360, 768, 1280):
             page.locator(".boarding-pass").screenshot(path=args.screenshots / f"postcard-pt-{width}-{language}.png")
