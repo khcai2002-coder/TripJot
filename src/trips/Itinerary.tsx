@@ -1,4 +1,3 @@
-import { MemoryVideoAction } from './video/MemoryVideoAction'
 import { ArrangementPhotoStack } from './photos/ArrangementPhotoStack'
 import type { ArrangementPhoto } from './photos/arrangementPhotos'
 import { useArrangementPhotos, type ArrangementPhotoIndex } from './photos/useArrangementPhotos'
@@ -265,9 +264,6 @@ export function Itinerary({ title, start, end, country, confirmed, items, sample
   return <div className="itinerary">
     {archiveBack && <Link className="pill trip-history-back" to={archiveBack} replace
       onClick={() => window.scrollTo(0, 0)}>{t('backToPastTrips')}</Link>}
-    {archiveBack && (sample || photoGroup) && <MemoryVideoAction title={title} start={start} end={end}
-      demo={sample} groupId={photoGroup?.groupId} items={discussion?.snapshot.items ?? []}
-      demoAttachments={demoArrangementPhotos} />}
     <header className="itinerary-heading">
       <div className="itinerary-title-row">
         <svg className="title-rays" viewBox="0 0 24 32" aria-hidden="true"><path d="m20 10-8-7m5 14L3 14m14 10L6 29" /></svg>

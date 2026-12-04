@@ -866,6 +866,7 @@ def check_language(page, width, language, args):
     check_layout(page, width)
     past_trip.click()
     expect(page.get_by_role("heading", name=title, level=1)).to_be_visible()
+    expect(page.get_by_role("button", name="制作回忆视频" if language == "zh" else "Make a memory video")).to_have_count(0)
     expect(page.locator(".ticket-start time")).to_have_attribute("datetime", "2025-10-04")
     expect(page.locator(".countdown-label")).to_have_text("旅程已结束" if language == "zh" else "Trip ended")
     expect(nav).to_have_count(0)
