@@ -261,11 +261,15 @@ const photoBucket = 'trip-photos'
 const photoUrlSeconds = 300
 const photoColumns = 'id,group_id,day_date,uploader_member_id,storage_path,width,height,created_at'
 
-export async function loadPhotoDay(groupId: string, date: string): Promise<PhotoView[]> {
+export function loadPhotoDay(groupId: string, date: string): Promise<PhotoView[]> {
+  return loadPhotoRange(groupId, date, date)
+}
+
+export async function loadPhotoRange(groupId: string, firstDay: string, lastDay: string): Promise<PhotoView[]> {
   await ensureSession()
   const db = database()
   const read = (columns: string) => readPages<PhotoRecord>((start, end) => db.from('photos').select(columns)
-    .eq('group_id', groupId).eq('day_date', date).order('created_at').order('id').range(start, end)
+    .eq('group_id', groupId).gte('day_date', firstDay).lte('day_date', lastDay).order('day_date').order('created_at').order('id').range(start, end)
     .returns<PhotoRecord[]>())
   let rows: PhotoRecord[]
   try { rows = await read(photoColumns + ',caption') }
