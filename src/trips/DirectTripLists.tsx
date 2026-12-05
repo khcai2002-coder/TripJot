@@ -1,4 +1,4 @@
-import { useId, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { useT } from '../i18n/Language'
 import type { DiscussionAction, DiscussionSnapshot } from './phase4'
 import './direct-trip-lists.css'
@@ -7,6 +7,7 @@ type Props = {
   snapshot: DiscussionSnapshot
   perform: (action: DiscussionAction) => Promise<boolean>
   manage?: boolean
+  section?: 'checklist' | 'budget'
 }
 
 type BudgetCategory = DiscussionSnapshot['budget'][number]['category']
@@ -16,7 +17,13 @@ const dictionary = {
   zh: {
     checklist: '旅行待办', addTask: '添加待办', task: '待办事项', noTasks: '还没有待办事项。',
     tick: '勾选', untick: '取消勾选', tickedBy: '已勾选：', pendingMigration: '群组尚未升级多人勾选。', unknown: '成员',
-    budget: '预算清单', addBudget: '添加预算', noBudget: '还没有预算项目。',
+    budget: '预算清单', editBudget: '修改', noBudget: '还没有预算项目。',
+    noBudgetEdit: '没有可修改的手动预算。新增安排填写费用后，费用会自动出现在这里。',
+    setReminder: '设置提醒', editReminder: '修改提醒', clearReminder: '取消提醒',
+    reminderTime: '提醒时间（本地时间）', reminderAudience: '提醒对象', all: '全组成员', self: '仅自己',
+    reminderInfo: '到时间会在旅伴的旅行待办里显示提醒，关闭网站时不会收到推送。',
+    reminderUnavailable: '此小组尚未启用待办提醒。', reminderDue: '待办提醒已到时间',
+    reminderScheduled: '已设置提醒', invalidReminder: '请选择未来的提醒时间。',
     entry: '项目名称', category: '类别', amount: '金额', currency: '货币代码',
     arrangement: '来自行程安排', missingCurrency: '未填写货币，不计入合计',
     total: '合计', noTotal: '—', estimates: '仅供估算，不作分账。',
@@ -30,7 +37,13 @@ const dictionary = {
   en: {
     checklist: 'Checklist', addTask: 'Add checklist item', task: 'Checklist item', noTasks: 'No checklist items yet.',
     tick: 'Tick', untick: 'Untick', tickedBy: 'Ticked by ', pendingMigration: 'This group has not enabled member-by-member checks yet.', unknown: 'Member',
-    budget: 'Estimated budget', addBudget: 'Add budget entry', noBudget: 'No budget entries yet.',
+    budget: 'Estimated budget', editBudget: 'Edit', noBudget: 'No budget entries yet.',
+    noBudgetEdit: 'There are no manual estimates to edit. Costs entered on arrangements show up here automatically.',
+    setReminder: 'Set reminder', editReminder: 'Edit reminder', clearReminder: 'Remove reminder',
+    reminderTime: 'Reminder time (local time)', reminderAudience: 'Remind', all: 'Everyone in the group', self: 'Only me',
+    reminderInfo: 'Due reminders appear in the trip checklist. No push notifications are sent when the site is closed.',
+    reminderUnavailable: 'Reminders are not enabled for this group yet.', reminderDue: 'Checklist reminder due',
+    reminderScheduled: 'Reminder scheduled', invalidReminder: 'Choose a reminder time in the future.',
     entry: 'Entry name', category: 'Category', amount: 'Amount', currency: 'Currency code',
     arrangement: 'From trip arrangement', missingCurrency: 'No currency set; not included in totals',
     total: 'Total', noTotal: '—', estimates: 'Estimates only. No expense splitting.',
@@ -101,11 +114,60 @@ function FormActions({ copy, busy, cancel }: { copy: Copy; busy: boolean; cancel
   </div>
 }
 
-function Checklist({ snapshot, perform, copy, manage = false }: Props & { copy: Copy }) {
+type ReminderAudience = 'all' | 'self'
+type ReminderEditor = { id: string; value: string; audience: ReminderAudience; existing: boolean }
+
+function localDateTime(value: string) {
+  const date = new Date(value)
+  if (!Number.isFinite(date.getTime())) return ''
+  const pad = (part: number) => String(part).padStart(2, '0')
+  return date.getFullYear() + '-' + pad(date.getMonth() + 1) + '-' + pad(date.getDate())
+    + 'T' + pad(date.getHours()) + ':' + pad(date.getMinutes())
+}
+
+function Checklist({ snapshot, perform, copy, language, manage = false }: Props & { copy: Copy; language: 'zh' | 'en' }) {
   const heading = useId()
   const { busy, error, setError, run } = useMutation(perform, copy.failed)
   const [editor, setEditor] = useState<{ id?: string; text: string } | null>(null)
-  const open = (next: typeof editor) => { setError(''); setEditor(next) }
+  const [reminderEditor, setReminderEditor] = useState<ReminderEditor | null>(null)
+  const [now, setNow] = useState(Date.now)
+  const reminders = snapshot.reminders?.filter(row => row.audience === 'all' || row.owner_member_id === snapshot.memberId)
+  const firstFuture = reminders?.reduce((next, row) => {
+    const time = Date.parse(row.remind_at)
+    return time > now ? Math.min(next, time) : next
+  }, Infinity) ?? Infinity
+  useEffect(() => {
+    if (!Number.isFinite(firstFuture)) return
+    const refresh = () => setNow(Date.now())
+    const handle = window.setTimeout(refresh, Math.max(0, Math.min(60_000, firstFuture - Date.now())))
+    window.addEventListener('focus', refresh)
+    document.addEventListener('visibilitychange', refresh)
+    return () => {
+      window.clearTimeout(handle)
+      window.removeEventListener('focus', refresh)
+      document.removeEventListener('visibilitychange', refresh)
+    }
+  }, [now, firstFuture])
+  const open = (next: typeof editor) => { setError(''); setReminderEditor(null); setEditor(next) }
+  const showDate = new Intl.DateTimeFormat(language === 'zh' ? 'zh-CN' : 'en', { dateStyle: 'medium', timeStyle: 'short' })
+  const openReminder = (id: string) => {
+    const owned = reminders?.find(row => row.checklist_item_id === id && row.owner_member_id === snapshot.memberId)
+    setError('')
+    setEditor(null)
+    setReminderEditor({ id, value: owned ? localDateTime(owned.remind_at) : '', audience: owned?.audience ?? 'self', existing: !!owned })
+  }
+
+  async function saveReminder(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!reminderEditor) return
+    const timestamp = new Date(reminderEditor.value)
+    if (!Number.isFinite(timestamp.getTime()) || timestamp.getTime() <= Date.now()
+      || localDateTime(timestamp.toISOString()) !== reminderEditor.value) { setError(copy.invalidReminder); return }
+    if (await run({ kind: 'setReminder', id: reminderEditor.id, remindAt: timestamp.toISOString(), audience: reminderEditor.audience })) {
+      setNow(Date.now())
+      setReminderEditor(null)
+    }
+  }
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -120,17 +182,21 @@ function Checklist({ snapshot, perform, copy, manage = false }: Props & { copy: 
       <h2 id={heading}>{copy.checklist}</h2>
       {manage && !editor && <button type="button" disabled={busy} onClick={() => open({ text: '' })}>{copy.addTask}</button>}
     </header>
+    {manage && <p className="direct-trip-muted">{reminders ? copy.reminderInfo : copy.reminderUnavailable}</p>}
     {manage && editor && <form className="direct-trip-form" onSubmit={event => void save(event)}>
       <label>{copy.task}<input required maxLength={200} value={editor.text} disabled={busy} autoFocus
         onChange={event => setEditor({ ...editor, text: event.target.value })} /></label>
       <FormActions copy={copy} busy={busy} cancel={() => open(null)} />
     </form>}
-    {error && <p className="direct-trip-error" role="alert">{error}</p>}
+    {error && !reminderEditor && <p className="direct-trip-error" role="alert">{error}</p>}
     {!snapshot.checklist.length && <p className="direct-trip-muted">{copy.noTasks}</p>}
     <ul className="direct-trip-rows">
       {snapshot.checklist.map(row => {
         const tickers = row.ticked_members ?? (row.ticked_by ? [row.ticked_by] : [])
         const mine = tickers.includes(snapshot.memberId)
+        const rowReminders = reminders?.filter(reminder => reminder.checklist_item_id === row.id) ?? []
+        const reminderLabel = rowReminders.some(reminder => reminder.owner_member_id === snapshot.memberId) ? copy.editReminder : copy.setReminder
+        const edit = manage && reminderEditor?.id === row.id ? reminderEditor : null
         const legacyLocked = row.ticked_members === undefined && !mine && tickers.length > 0
         const avatars = tickers.filter(id => id !== snapshot.memberId).map(id => ({
           id, name: snapshot.members.find(member => member.id === id)?.display_name || copy.unknown,
@@ -154,7 +220,36 @@ function Checklist({ snapshot, perform, copy, manage = false }: Props & { copy: 
             </span>}
           </div>
           {manage && <RowActions name={row.text} copy={copy} busy={busy} edit={() => open({ id: row.id, text: row.text })}
-            remove={() => { void run({ kind: 'removeChecklist', id: row.id }) }} />}
+            remove={() => { if (edit) setReminderEditor(null); void run({ kind: 'removeChecklist', id: row.id }) }} />}
+          {(rowReminders.length > 0 || (manage && reminders)) && <div className="direct-trip-reminders">
+            {rowReminders.map(reminder => {
+              const timestamp = Date.parse(reminder.remind_at)
+              if (!Number.isFinite(timestamp)) return null
+              const due = timestamp <= now
+              return <p key={reminder.owner_member_id} role={due ? 'status' : undefined} className={due ? 'direct-trip-reminder-due' : 'direct-trip-muted'}>
+                <strong>{due ? copy.reminderDue : copy.reminderScheduled}</strong>
+                <span>{copy[reminder.audience]} · <time dateTime={reminder.remind_at}>{showDate.format(timestamp)}</time></span>
+              </p>
+            })}
+            {manage && reminders && !edit &&
+              <button type="button" className="direct-trip-reminder-button" disabled={busy}
+                aria-label={reminderLabel + ': ' + row.text} onClick={() => openReminder(row.id)}>{reminderLabel}</button>}
+            {edit && <form className="direct-trip-form direct-trip-reminder-form" onSubmit={event => void saveReminder(event)}>
+              <label>{copy.reminderTime}<input type="datetime-local" required autoFocus value={edit.value} disabled={busy}
+                onChange={event => setReminderEditor({ ...edit, value: event.target.value })} /></label>
+              <label>{copy.reminderAudience}<select value={edit.audience} disabled={busy}
+                onChange={event => setReminderEditor({ ...edit, audience: event.target.value === 'all' ? 'all' : 'self' })}>
+                <option value="self">{copy.self}</option><option value="all">{copy.all}</option>
+              </select></label>
+              <FormActions copy={copy} busy={busy} cancel={() => { setError(''); setReminderEditor(null) }} />
+              {edit.existing && <button type="button" disabled={busy} className="direct-trip-reminder-button" onClick={() => {
+                const existing = rowReminders.find(reminder => reminder.owner_member_id === snapshot.memberId)
+                void run({ kind: 'setReminder', id: row.id, remindAt: null, audience: existing?.audience ?? edit.audience })
+                  .then(ok => { if (ok) setReminderEditor(null) })
+              }}>{copy.clearReminder}</button>}
+              {error && <p className="direct-trip-error" role="alert">{error}</p>}
+            </form>}
+          </div>}
         </li>
       })}
     </ul>
@@ -164,7 +259,7 @@ function Checklist({ snapshot, perform, copy, manage = false }: Props & { copy: 
 function Budget({ snapshot, perform, copy, language, manage = false }: Props & { copy: Copy; language: 'zh' | 'en' }) {
   const heading = useId()
   const { busy, error, setError, run } = useMutation(perform, copy.failed)
-  const [editor, setEditor] = useState<{ id?: string; title: string; category: BudgetCategory; amount: string; currency: string } | null>(null)
+  const [editor, setEditor] = useState<{ id: string; title: string; category: BudgetCategory; amount: string; currency: string } | null>(null)
   const open = (next: typeof editor) => { setError(''); setEditor(next) }
 
   // The itinerary snapshot contains only accepted items. Derive estimates
@@ -194,7 +289,7 @@ function Budget({ snapshot, perform, copy, language, manage = false }: Props & {
       return
     }
     if (await run({
-      kind: 'saveBudget', ...(editor.id ? { id: editor.id } : {}),
+      kind: 'saveBudget', id: editor.id,
       entry: { title, category: editor.category, amount, currency },
     })) setEditor(null)
   }
@@ -202,8 +297,6 @@ function Budget({ snapshot, perform, copy, language, manage = false }: Props & {
   return <section className="direct-trip-card trip-budget" aria-labelledby={heading}>
     <header className="direct-trip-heading">
       <h2 id={heading}>{copy.budget}</h2>
-      {manage && !editor && <button type="button" disabled={busy}
-        onClick={() => open({ title: '', category: 'other', amount: '', currency: snapshot.budget[0]?.currency ?? '' })}>{copy.addBudget}</button>}
     </header>
     <p className="direct-trip-muted">{copy.estimates}</p>
     {manage && editor && <form className="direct-trip-form direct-trip-budget-form" onSubmit={event => void save(event)}>
@@ -228,16 +321,16 @@ function Budget({ snapshot, perform, copy, language, manage = false }: Props & {
       <FormActions copy={copy} busy={busy} cancel={() => open(null)} />
     </form>}
     {error && <p className="direct-trip-error" role="alert">{error}</p>}
-    {!snapshot.budget.length && !arrangements.length && <p className="direct-trip-muted">{copy.noBudget}</p>}
+    {manage && !snapshot.budget.length ? <p className="direct-trip-muted">{copy.noBudgetEdit}</p>
+      : !snapshot.budget.length && !arrangements.length && <p className="direct-trip-muted">{copy.noBudget}</p>}
     <ul className="direct-trip-rows">
       {snapshot.budget.map(row => <li key={'manual-' + row.id} className={manage ? "direct-trip-row" : "direct-trip-row direct-trip-budget-result"}>
         <div className="direct-trip-row-name">
           <strong>{row.title}</strong>
           <span className="direct-trip-subtitle">{copy.categories[row.category]} · {presentAmount(Number(row.amount), row.currency, language)}</span>
         </div>
-        {manage && <RowActions name={row.title} copy={copy} busy={busy}
-          edit={() => open({ id: row.id, title: row.title, category: row.category, amount: String(row.amount), currency: row.currency })}
-          remove={() => { void run({ kind: 'removeBudget', id: row.id }) }} />}
+        {manage && <button type="button" className="direct-trip-budget-edit" aria-label={copy.editBudget + ': ' + row.title}
+          disabled={busy} onClick={() => open({ id: row.id, title: row.title, category: row.category, amount: String(row.amount), currency: row.currency })}>{copy.editBudget}</button>}
       </li>)}
       {arrangements.map(row => <li key={'arrangement-' + row.id}
         className="direct-trip-row direct-trip-budget-result direct-trip-arrangement-estimate">
@@ -270,8 +363,8 @@ function Budget({ snapshot, perform, copy, language, manage = false }: Props & {
 export function DirectTripLists(props: Props) {
   const { language } = useT()
   const copy = dictionary[language]
-  return <div className="direct-trip-lists">
-    <Checklist {...props} copy={copy} />
-    <Budget {...props} copy={copy} language={language} />
+  return <div className={'direct-trip-lists' + (props.section ? ' direct-trip-single' : '')}>
+    {props.section !== 'budget' && <Checklist {...props} copy={copy} language={language} />}
+    {props.section !== 'checklist' && <Budget {...props} copy={copy} language={language} />}
   </div>
 }

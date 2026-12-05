@@ -451,6 +451,7 @@ test('confirmed discussion retains adopted places on the right map without repea
   })
   rpc.mockImplementation(async (name: string) => {
     if (name === 'my_member') return { data: 'ming', error: null }
+    if (name === 'read_checklist_reminders') return { data: [], error: null }
     if (name === 'discussion_vote') { adopted = true; return { data: 'adopted', error: null } }
     if (name === 'discussion_read') return { data: {
       proposals: [{ ...proposal, status: adopted ? 'adopted' : 'open' }],
@@ -463,7 +464,9 @@ test('confirmed discussion retains adopted places on the right map without repea
   })
   renderGroup()
   fireEvent.click(await screen.findByRole('button', { name: '讨论' }))
+  fireEvent.click(screen.getByRole('tab', { name: '投票中的提议' }))
   fireEvent.click(await screen.findByRole('button', { name: /^采纳 \(1\)/ }))
+  fireEvent.click(screen.getByRole('tab', { name: '已结束的提议' }))
   expect(await screen.findByText('已采纳')).toBeVisible()
   expect(rpc).toHaveBeenCalledWith('discussion_vote', {
     target_group: groupId, target_proposal: proposal.id, vote_choice: 'adopt',

@@ -18,6 +18,7 @@ import { countdown, dayTabs, inclusiveDays, isIsoDate, localDate, shiftDate } fr
 import { countryImage } from './countries'
 import { Postcard } from './Postcard'
 import { DiscussionPanel } from './DiscussionPanel'
+import { GroupNameEditor } from './GroupNameEditor'
 import { DirectTripLists } from './DirectTripLists'
 import { PhotoSection } from './photos/PhotoSection'
 import { usePreviewPhotoWall, type PreviewPhotoWall } from './photos/usePreviewPhotoWall'
@@ -299,10 +300,8 @@ export function Itinerary({ title, start, end, country, confirmed, items, sample
         </div>
       </div>
     </> : section === 'notes' ?
-      (discussion ? <>
+      (discussion ?
         <DiscussionPanel snapshot={discussion.snapshot} start={start} end={end} perform={discussion.perform} demo={sample} photosByProposal={arrangementPhotos?.byProposal} />
-        <DirectTripLists snapshot={discussion.snapshot} perform={discussion.perform} manage />
-      </>
         : <section className="card itinerary-placeholder"><h2>{t('notes')}</h2><p>{t('phaseDiscussionUnavailable')}</p></section>)
       : <TripHistoryPanel demo={sample} />}
     <footer className="trip-footer" aria-hidden="true">{image && <img src={image} alt="" />}</footer>
@@ -323,6 +322,7 @@ export function DemoPage({ past = false }: { past?: boolean }) {
   const archiveBack = useArchiveBack('/demo')
   const historyTab = useHistoryTab()
   const [started] = useState(Date.now)
+  const [demoName, setDemoName] = useState('')
   const [now, setNow] = useState(started)
   const previewPhotoUrls = useRef(new Set<string>())
   useEffect(() => {
@@ -374,7 +374,8 @@ export function DemoPage({ past = false }: { past?: boolean }) {
     byItem: Object.fromEntries(snapshot.items.flatMap(item => allDemoPhotos[item.id] ? [[item.id, allDemoPhotos[item.id]]] : [])),
     byProposal: Object.fromEntries(snapshot.proposals.flatMap(item => allDemoPhotos[item.id] ? [[item.id, allDemoPhotos[item.id]]] : [])),
   }
-  return <Itinerary historyTab={historyTab} photoPreview={photoPreview} demoArrangementPhotos={demoArrangementPhotos} archiveBack={past ? archiveBack : undefined} title={t(past ? 'demoPastTitle' : 'demoTitle')} country="PT"
+  return <Itinerary historyTab={historyTab} photoPreview={photoPreview} demoArrangementPhotos={demoArrangementPhotos} archiveBack={past ? archiveBack : undefined} title={(!past && demoName) || t(past ? 'demoPastTitle' : 'demoTitle')} country="PT"
+    actions={!past && <GroupNameEditor title={demoName || t('demoTitle')} save={async title => { setDemoName(title) }} />}
     start={start} end={past ? demoPastTrip.end : shiftDate(start, 6)}
     confirmed={past ? demoPastTrip.confirmed : '2026-11-21T12:00:00'} items={items} sample demoToday={demoToday}
     discussion={{ snapshot, perform }} />

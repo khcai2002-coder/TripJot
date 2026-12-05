@@ -1,0 +1,17 @@
+.group-name-editor dialog {
+  box-sizing: border-box;
+  width: min(27rem, calc(100vw - 2rem));
+  margin: auto;
+  padding: 1rem;
+  border: 2px solid #1e1e1e;
+  border-radius: 12px;
+  box-shadow: 4px 4px #1e1e1e;
+  background: #fffdf5;
+  color: #1e1e1e;
+}
+.group-name-editor dialog::backdrop { background: #17141299; }
+.group-name-editor form, .group-name-editor label { display: grid; gap: .55rem; }
+.group-name-editor h2, .group-name-editor p { margin: 0; }
+.group-name-editor label { font-weight: 700; }
+.group-name-editor input { min-width: 0; min-height: 44px; padding: .45rem; font: inherit; }
+.group-name-buttons { display: flex; flex-wrap: wrap; gap: .5rem; }

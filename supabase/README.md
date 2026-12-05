@@ -48,7 +48,7 @@ Anyone with a valid invite and a member’s display name can impersonate that me
 
 ## Local database security tests
 
-Apply 0001 through 0011 to a disposable local Supabase database, then run from the repository root:
+Apply 0001 through 0012 to a disposable local Supabase database, then run from the repository root:
 
 ```sh
 psql "$LOCAL_SUPABASE_DB_URL" -X -v ON_ERROR_STOP=1 -f supabase/tests/rls.sql
@@ -133,3 +133,10 @@ For the integrated 4b + 4c release, apply any missing migrations in order: 0001,
 2. After deploying the matching frontend, verify using two group members and an unrelated browser profile. Add a direct arrangement with photos and a proposal with photos; the proposal photos only appear on the itinerary after adoption. Separately, select multiple photos from the day gallery and enter different captions for the photos (up to 80 characters each; one may be left blank). Verify the captions follow their own photos as the wall rotates, appear in the expanded gallery image, and are not visible to someone outside the group. Existing photos with no caption remain unlabelled.
 3. On a disposable local database, run `supabase/tests/rls.sql` and `supabase/tests/arrangement_photos.sql` with `psql -X -v ON_ERROR_STOP=1`. Never run test fixtures in production.
 4. To undo the UI, redeploy the previous frontend and leave the migrations and data intact. Do not reinstate the earlier Storage constraints over existing original files. If necessary, restore a verified pre-0011 backup after exporting new objects and metadata. A destructive 0010 rollback removes the captions only: export them first, then run `alter table public.photos drop column if exists caption;`. To undo 0009, first export and download the arrangement attachment metadata and objects. Empty and remove only the `arrangement-photos` bucket through Storage UI/API, not SQL deletes. Then remove the 0009 Storage policies named `arrangement_photo_object_*`, remove the functions added by 0009, and drop `public.arrangement_photos`. Validate any destructive rollback on a disposable copy first.
+
+## Discussion notebook, group title, and checklist reminders (0012)
+
+1. Back up and verify the TripMate project. Confirm migrations 0001–0011 are installed. Run the full [0012_notebook.sql](migrations/0012_notebook.sql) as one SQL Editor query before deploying the matching site. It is transactional and safe to rerun. No new Storage bucket, credentials, or notification service is required.
+2. Test in two distinct browser profiles with different group members. Rename the group as its creator; check that the other member sees the name after refresh and the original invitation is unchanged. Only the creator may rename. Schedule a reminder for yourself and check that the second member cannot see it; change it to everyone and check that both see it. Clearing one's own reminder leaves reminders set by others untouched. Deleting the checklist entry also removes its reminders.
+3. Reminders are in-site only: they appear when a member has the group open or returns to it after the due time. They do not send push notifications or email while the site is closed. Dates represent absolute instants; the browser shows them in the viewer's local time.
+4. To roll back, redeploy the prior frontend first. Existing renamed titles and invitation codes are retained. Normally leave the additive migration in place; if removing it, export reminders, then drop the three 0012 functions (`rename_group(uuid,text)`, `set_checklist_reminder(uuid,uuid,timestamptz,text)`, `read_checklist_reminders(uuid)`) and the `public.checklist_reminders` table in a transaction. This removes reminder data; validate on a disposable copy before touching production.

@@ -123,7 +123,11 @@ async function readDiscussion(id: string, memberId: string, members: Member[]): 
   if (!data || typeof data !== 'object' || !phaseArrays.every(key => key in data && Array.isArray((data as DiscussionData)[key]))) {
     return null
   }
-  return { ...(data as DiscussionData), memberId, members }
+  const reminders = await database().rpc('read_checklist_reminders', { target_group: id })
+  // An existing deployment can still load the checklist before applying 0012.
+  const reminderCode = errorCode(reminders.error)
+  const enabled = reminderCode !== 'PGRST202' && reminderCode !== '42883'
+  return { ...(data as DiscussionData), memberId, members, ...(enabled ? { reminders: unwrap(reminders) ?? [] } : {}) }
 }
 
 export async function performDiscussionAction(target_group: string, action: DiscussionAction) {
@@ -149,6 +153,9 @@ export async function performDiscussionAction(target_group: string, action: Disc
     case 'removeChecklist': unwrap(await db.rpc('checklist_remove', { target_group, target_item: action.id })); return true
     case 'tickChecklist': unwrap(await db.rpc('checklist_tick', {
       target_group, target_item: action.id, ticked: action.ticked,
+    })); return true
+    case 'setReminder': unwrap(await db.rpc('set_checklist_reminder', {
+      target_group, target_item: action.id, remind_at: action.remindAt, audience: action.audience,
     })); return true
     case 'saveBudget': unwrap(await db.rpc('budget_save', {
       target_group, target_item: action.id ?? null, entry: action.entry,
@@ -182,6 +189,11 @@ export async function listPastTrips() {
     ? [{ id, title, country: plan.country_code, start: plan.start_date, end: plan.end_date, to: '/groups/' + id + '/past' }]
     : []), localDate())
 }
+export async function renameGroup(target_group: string, new_title: string): Promise<string> {
+  await ensureSession()
+  return unwrap(await database().rpc('rename_group', { target_group, new_title }))
+}
+
 export async function createGroup(title: string, name: string): Promise<string> {
   await ensureSession()
   return unwrap(await database().rpc('create_group', { title, dates: null, name }))

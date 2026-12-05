@@ -102,7 +102,13 @@
   background: var(--paper-base);
 }
 .ticket-main::before { top: -2px; border-top: 0; border-radius: 0 0 12px 12px; }
-.ticket-main::after { bottom: -2px; border-bottom: 0; border-radius: 12px 12px 0 0; }
+.ticket-main::after {
+  bottom: -2px;
+  border-bottom: 0;
+  border-radius: 12px 12px 0 0;
+  /* Continue the cutout through the ticket's 2px hard shadow. */
+  box-shadow: 0 2px 0 var(--paper-base);
+}
 .ticket-main h2 {
   display: flex;
   align-items: center;

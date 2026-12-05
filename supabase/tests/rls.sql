@@ -1,4 +1,4 @@
--- Run against a local Supabase database after applying migrations 0001–0011.
+-- Run against a local Supabase database after applying migrations 0001–0012.
 begin;
 
 create function pg_temp.check_result(ok boolean, label text) returns void
@@ -776,6 +776,104 @@ select pg_temp.expect_error(
   'insert into storage.objects (bucket_id,name) values (''trip-photos'',
     ''bb500000-0000-4000-8000-000000000001/cc500000-0000-4000-8000-000000000002/ee500000-0000-4000-8000-000000000005.webp'')',
   '42501','anonymous Storage upload denied even with broad permissive policy');
+reset role;
+
+-- Notebook: creator-only renaming and per-member reminder privacy.
+set local role anon;
+select pg_temp.expect_error('select public.rename_group(null, null)', '42501', 'anon cannot rename');
+select pg_temp.expect_error('select public.set_checklist_reminder(null, null, null, null)', '42501', 'anon cannot set reminders');
+select pg_temp.expect_error('select * from public.read_checklist_reminders(null)', '42501', 'anon cannot read reminders');
+reset role;
+set local role authenticated;
+
+do $$
+declare
+  alice_user constant text := '10000000-0000-4000-8000-000000000001';
+  bob_user constant text := '10000000-0000-4000-8000-000000000002';
+  outsider_user constant text := '10000000-0000-4000-8000-000000000003';
+  group_a uuid;
+  group_b uuid;
+  alice uuid;
+  bob uuid;
+  item_a uuid;
+  item_b uuid;
+  invite_before text;
+  when_a constant timestamptz := '2035-01-02 09:30:00+08';
+  when_b constant timestamptz := '2035-01-02 01:45:00+00';
+begin
+  perform set_config('request.jwt.claim.sub', outsider_user, true);
+  group_b := public.create_group('Unrelated trip', null, 'Outsider');
+  item_b := public.checklist_save(group_b, null, 'Another group item');
+
+  perform set_config('request.jwt.claim.sub', alice_user, true);
+  group_a := public.create_group('Original notebook title', null, 'Alice');
+  alice := public.my_member(group_a);
+  select invite_code into invite_before from public.groups where id = group_a;
+  perform set_config('request.jwt.claim.sub', bob_user, true);
+  perform public.join_group(invite_before, 'Bob');
+  bob := public.my_member(group_a);
+  perform set_config('request.jwt.claim.sub', alice_user, true);
+  perform pg_temp.check_result(public.rename_group(group_a, '  Notebook trip  ') = 'Notebook trip', 'creator can rename own group');
+  perform pg_temp.check_result((select title = 'Notebook trip' and invite_code = invite_before
+    from public.groups where id = group_a), 'new title persists without changing invitation');
+  perform pg_temp.expect_error(format('select public.rename_group(%L,%L)', group_a, '   '),
+    '22023', 'blank title rejected');
+  perform pg_temp.expect_error(format('select public.rename_group(%L,%L)', group_a, repeat('a', 101)),
+    '22023', 'overlength title rejected');
+
+  item_a := public.checklist_save(group_a, null, 'Pack raincoat');
+  perform public.set_checklist_reminder(group_a, item_a, when_a, 'self');
+  perform pg_temp.check_result((select count(*) = 1 and bool_and(
+    owner_member_id = alice and audience = 'self' and remind_at = '2035-01-02 01:30:00+00'::timestamptz)
+    from public.read_checklist_reminders(group_a)), 'self reminder visible to owner with correct instant');
+  perform pg_temp.expect_error(format('select public.set_checklist_reminder(%L,%L,%L,%L)', group_a, item_b, when_a, 'all'),
+    '22023', 'cross-group checklist item rejected');
+  perform pg_temp.expect_error(format('select public.set_checklist_reminder(%L,%L,%L,%L)', group_a, item_a, when_a, 'public'),
+    '22023', 'invalid audience rejected');
+  perform pg_temp.expect_error(format('select public.set_checklist_reminder(%L,%L,%L,%L)', group_a, item_a, 'infinity', 'all'),
+    '22023', 'infinite time rejected');
+
+  perform set_config('request.jwt.claim.sub', bob_user, true);
+  perform pg_temp.expect_error(format('select public.rename_group(%L,%L)', group_a, 'Stolen title'),
+    '42501', 'ordinary member cannot rename');
+  perform pg_temp.expect_error(format('update public.groups set title = %L where id = %L', 'Stolen title', group_a),
+    '42501', 'direct group update is not permitted');
+  perform pg_temp.check_result((select title = 'Notebook trip' from public.groups where id = group_a),
+    'group members see the renamed title');
+  perform pg_temp.check_result(not exists (select 1 from public.read_checklist_reminders(group_a)) and
+    not exists (select 1 from public.checklist_reminders where group_id = group_a),
+    'private reminder hidden from fellow member through both read paths');
+  perform public.set_checklist_reminder(group_a, item_a, when_b, 'all');
+  perform pg_temp.expect_error(format('update public.checklist_reminders set audience = %L where group_id = %L', 'self', group_a),
+    '42501', 'direct reminder update is not permitted');
+
+  perform set_config('request.jwt.claim.sub', alice_user, true);
+  perform pg_temp.check_result((select count(*) = 2
+    and bool_or(owner_member_id = alice and audience = 'self')
+    and bool_or(owner_member_id = bob and audience = 'all' and remind_at = when_b)
+    from public.read_checklist_reminders(group_a)), 'same item stores separate reminders; all is visible to peers');
+  perform public.set_checklist_reminder(group_a, item_a, when_b, 'all');
+  perform pg_temp.check_result((select count(*) = 1 and bool_and(audience = 'all' and remind_at = when_b)
+    from public.read_checklist_reminders(group_a) where owner_member_id = alice), 'changing reminder updates one row');
+  perform public.set_checklist_reminder(group_a, item_a, null, 'self');
+  perform pg_temp.check_result((select count(*) = 1 and bool_and(owner_member_id = bob)
+    from public.read_checklist_reminders(group_a)), 'clearing own reminder cannot clear a peer reminder');
+
+  perform set_config('request.jwt.claim.sub', outsider_user, true);
+  perform pg_temp.check_result(not exists (select 1 from public.read_checklist_reminders(group_a)) and
+    not exists (select 1 from public.checklist_reminders where group_id = group_a),
+    'outsider cannot read even group-wide reminders');
+  perform pg_temp.expect_error(format('select public.set_checklist_reminder(%L,%L,%L,%L)', group_a, item_a, when_a, 'all'),
+    '42501', 'outsider cannot schedule in another group');
+  perform pg_temp.expect_error(format('select public.rename_group(%L,%L)', group_a, 'Stolen title'),
+    '42501', 'outsider cannot rename');
+
+  perform set_config('request.jwt.claim.sub', alice_user, true);
+  perform public.checklist_remove(group_a, item_a);
+  perform pg_temp.check_result(not exists (select 1 from public.read_checklist_reminders(group_a)
+    where checklist_item_id = item_a), 'deleting a checklist item removes its reminders');
+end;
+$$;
 reset role;
 
 rollback;

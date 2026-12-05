@@ -47,6 +47,7 @@ export function makeDemoDiscussion(language: 'zh' | 'en', now: number, start: st
       { id: 'demo-pack-booking', text: tr('保存住宿确认单', 'Save accommodation confirmation'),
         created_by: 'demo-jia', ticked_by: 'demo-jia', ticked_at: open.created_at, ticked_members: ['demo-jia'] },
     ],
+    reminders: [],
     budget: [
       { id: 'demo-budget-room', title: tr('住宿估算', 'Accommodation estimate'), category: 'stay', amount: 270, currency: 'EUR' },
       { id: 'demo-budget-food', title: tr('餐费估算', 'Food estimate'), category: 'food', amount: 120, currency: 'EUR' },
@@ -135,7 +136,17 @@ export function applyDemoDiscussion(snapshot: DiscussionSnapshot, action: Discus
     case 'saveChecklist': return { ...latest, checklist: action.id ?
       latest.checklist.map(item => item.id === action.id ? { ...item, text: action.text } : item)
       : [...latest.checklist, { id, text: action.text, created_by: memberId, ticked_by: null, ticked_at: null, ticked_members: [] }] }
-    case 'removeChecklist': return { ...latest, checklist: latest.checklist.filter(item => item.id !== action.id) }
+    case 'removeChecklist': return { ...latest, checklist: latest.checklist.filter(item => item.id !== action.id),
+      reminders: latest.reminders?.filter(reminder => reminder.checklist_item_id !== action.id) }
+    case 'setReminder': {
+      if (!latest.checklist.some(item => item.id === action.id)) return latest
+      const reminders = (latest.reminders ?? []).filter(reminder =>
+        reminder.checklist_item_id !== action.id || reminder.owner_member_id !== memberId)
+      if (action.remindAt) reminders.push({
+        checklist_item_id: action.id, owner_member_id: memberId, audience: action.audience, remind_at: action.remindAt,
+      })
+      return { ...latest, reminders }
+    }
     case 'tickChecklist': return { ...latest, checklist: latest.checklist.map(item => {
       if (item.id !== action.id) return item
       const members = item.ticked_members ?? (item.ticked_by ? [item.ticked_by] : [])

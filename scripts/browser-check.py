@@ -10,7 +10,7 @@ from email.parser import BytesParser
 from urllib.parse import parse_qs, quote, urlparse
 import time
 from pathlib import Path
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from playwright.sync_api import expect, sync_playwright
 
@@ -38,7 +38,7 @@ def check_layout(page, width):
     for control in page.locator("a:visible, button:visible, input:visible:not(.discussion-check input):not([type=\"file\"]), select:visible, textarea:visible").all():
         box = control.bounding_box()
         assert box and box["width"] >= 44 and box["height"] >= 44, (control, box)
-        if control.evaluate("el => !el.closest('.day-picker')"):
+        if control.evaluate("el => !el.closest('.day-picker, .notebook-tabs')"):
             assert box["x"] >= 0 and box["x"] + box["width"] <= width, (control, box)
     for node in page.locator(".postcard-country, .ticket-dates, .ticket-fields > div, .ticket-fields dd, .photo-slots figure, .finished-nav button").all():
         assert node.evaluate("el => el.scrollWidth <= el.clientWidth + 1 && el.scrollHeight <= el.clientHeight + 1"), node
@@ -400,11 +400,24 @@ def check_discussion(page, width, language, screenshots=None):
     expect(tick).to_have_attribute("aria-pressed", "true")
     tick.click()
     nav.get_by_role("button", name=copy["tabs"][1]).click()
+    tabs = page.get_by_role("tablist").get_by_role("tab")
+    expect(tabs).to_have_count(5)
+    page.get_by_role("tab", name=checklist).click()
     expect(page.get_by_role("button", name=add_task)).to_be_visible()
-    expect(page.get_by_role("button", name=add_budget)).to_be_visible()
+    reminder = checklist_panel.get_by_role("button", name=re.compile(r"^(?:设置提醒|Set reminder): " + re.escape(task_name) + "$"))
+    reminder.click()
+    future = (datetime.now() + timedelta(minutes=30)).strftime("%Y-%m-%dT%H:%M")
+    checklist_panel.get_by_label(re.compile("提醒时间|Reminder time")).fill(future)
+    checklist_panel.get_by_label(re.compile("提醒对象|Remind")).select_option("all")
+    checklist_panel.get_by_role("button", name="保存" if language == "zh" else "Save", exact=True).click()
+    expect(checklist_panel.get_by_text(re.compile("已设置提醒|Reminder scheduled"))).to_be_visible()
     expect(checklist_panel.locator(".direct-trip-tick")).to_have_count(0)
-    expect(page.get_by_role("region", name=opened)).to_be_visible()
+    page.get_by_role("tab", name=budget).click()
+    expect(page.get_by_role("button", name=add_budget)).to_have_count(0)
+    expect(budget_panel.get_by_role("button", name=re.compile("修改|Edit")).first).to_be_visible()
+    page.get_by_role("tab", name=closed).click()
     expect(page.get_by_role("region", name=closed)).to_be_visible()
+    page.get_by_role("tab", name=new).click()
     check_layout(page, width)
     if screenshots and width in (360, 1280):
         page.screenshot(path=screenshots / f"discussion-{width}-{language}.png", full_page=True)
@@ -451,6 +464,7 @@ def check_discussion(page, width, language, screenshots=None):
     form.get_by_label(currency_label, exact=True).fill("EUR")
     checkbox.check()
     form.get_by_role("button", name=publish).click()
+    page.get_by_role("tab", name=opened).click()
     voted = page.get_by_role("article", name="Voted museum stop")
     expect(voted).to_be_visible()
     expect(voted.get_by_text("16:00", exact=False)).to_be_visible()
@@ -461,6 +475,7 @@ def check_discussion(page, width, language, screenshots=None):
     expect(page.get_by_role("region", name=opened).get_by_role("article", name=cruise)).to_be_visible()
     expect(card.locator(".arrangement-photo-stack img")).to_have_count(3)
     card.get_by_role("button", name="采纳 (2)" if language == "zh" else "Adopt (2)", exact=True).click()
+    page.get_by_role("tab", name=closed).click()
     expect(page.get_by_role("region", name=closed).get_by_role("article", name=cruise)).to_be_visible()
     nav.get_by_role("button", name=copy["tabs"][0]).click()
     expect(checklist_panel).to_be_visible()
@@ -900,10 +915,14 @@ def check_postcard(page, country, language):
     assert abs(card["height"] - stub["height"] - 4) < 1, (card, stub)
     assert abs(card["x"] + card["width"] - (stub["x"] + stub["width"]) - 2) < 1, (card, stub)
     assert postcard.evaluate("""stub => {
-        const card = getComputedStyle(stub.closest('.boarding-pass'));
+        const pass = stub.closest('.boarding-pass');
+        const card = getComputedStyle(pass);
         const inner = getComputedStyle(stub);
+        const lowerCutout = getComputedStyle(pass.querySelector('.ticket-main'), '::after');
         return card.borderRightWidth === '2px' && card.borderRightWidth === card.borderLeftWidth
             && card.borderRightColor === 'rgb(30, 30, 30)'
+            && lowerCutout.borderBottomWidth === '0px'
+            && lowerCutout.boxShadow === `${lowerCutout.backgroundColor} 0px 2px 0px 0px`
             && parseFloat(card.borderTopRightRadius) > 0
             && card.borderTopRightRadius === card.borderTopLeftRadius
             && card.borderBottomRightRadius === card.borderBottomLeftRadius

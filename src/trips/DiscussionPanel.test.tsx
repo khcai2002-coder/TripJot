@@ -58,6 +58,7 @@ function openPanel(language: 'zh' | 'en' = 'en', data = snapshot()) {
 
 test('shows English vote counts and who voted, lets the member change their vote or manage their own comment', async () => {
   const perform = openPanel()
+  fireEvent.click(screen.getByRole('tab', { name: 'Open proposals' }))
   const open = screen.getByRole('region', { name: 'Open proposals' })
   expect(within(open).getByRole('button', { name: 'Adopt (1)', pressed: true })).toBeVisible()
   expect(within(open).getByRole('button', { name: 'Do not adopt (0)', pressed: false })).toBeVisible()
@@ -76,6 +77,7 @@ test('shows English vote counts and who voted, lets the member change their vote
   fireEvent.click(within(open).getByRole('button', { name: 'Delete comment' }))
   expect(perform).toHaveBeenLastCalledWith({ kind: 'removeComment', commentId: 'comment-me' })
   await waitFor(() => expect(comment).toBeEnabled())
+  fireEvent.click(screen.getByRole('tab', { name: 'Closed proposals' }))
   expect(within(screen.getByRole('region', { name: 'Closed proposals' })).getByText('Adopted')).toBeVisible()
 })
 
@@ -123,6 +125,7 @@ test('elapsed proposals cannot be voted on until the snapshot reports the result
   const data = snapshot()
   data.proposals[0] = { ...data.proposals[0], deadline_at: new Date(0).toISOString() }
   openPanel('en', data)
+  fireEvent.click(screen.getByRole('tab', { name: 'Open proposals' }))
   const open = screen.getByRole('region', { name: 'Open proposals' })
   expect(within(open).getByRole('button', { name: 'Adopt (1)' })).toBeDisabled()
   expect(within(open).getByText('Voting ended; awaiting the result.')).toBeVisible()
@@ -193,4 +196,23 @@ test('arrangement photos are optional, removable and submitted with the arrangem
   fireEvent.click(within(form).getByRole('button', { name: 'Add directly' }))
   expect(perform).toHaveBeenLastCalledWith(expect.objectContaining({ files: [second] }))
   await waitFor(() => expect(within(form).queryByText('two.png')).not.toBeInTheDocument())
+})
+
+test('folder tabs open one page, support keyboard navigation, and preserve the notebook draft', () => {
+  openPanel()
+  const list = screen.getByRole('tablist')
+  const [add, open, , , budget] = within(list).getAllByRole('tab')
+  expect(add).toHaveAttribute('aria-selected', 'true')
+  const title = screen.getByLabelText('Title')
+  fireEvent.change(title, { target: { value: 'Unfinished note' } })
+  fireEvent.keyDown(add, { key: 'ArrowRight' })
+  expect(open).toHaveFocus()
+  expect(screen.getByRole('tabpanel')).toHaveAccessibleName('Open proposals')
+  fireEvent.keyDown(open, { key: 'End' })
+  expect(budget).toHaveFocus()
+  expect(screen.getByRole('tabpanel')).toHaveAccessibleName('Estimated budget')
+  fireEvent.keyDown(budget, { key: 'Home' })
+  expect(screen.getByRole('tabpanel')).toHaveAccessibleName('Add arrangement')
+  expect(title).toBeVisible()
+  expect(title).toHaveValue('Unfinished note')
 })

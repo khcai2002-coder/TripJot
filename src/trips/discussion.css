@@ -158,3 +158,78 @@
   .discussion-fields { grid-template-columns: minmax(0, 1fr); }
   .discussion-span { grid-column: auto; }
 }
+
+/* Ink-outlined file-folder tabs, with the active tab continuous with the page. */
+.notebook { min-width: 0; --notebook-paper: #fffdf5; }
+.notebook-tabs {
+  display: flex;
+  overflow-x: auto;
+  padding: 2px 2px 0;
+  margin: 0 0 -2px;
+  scrollbar-width: thin;
+  scrollbar-color: #868477 transparent;
+}
+.notebook-tabs button {
+  --tab-slant: 13px;
+  position: relative;
+  isolation: isolate;
+  flex: 1 0 max-content;
+  min-height: 48px;
+  min-width: 85px;
+  padding: .45rem calc(.55rem + var(--tab-slant)) .45rem .65rem;
+  border: none;
+  background: none;
+  color: var(--discussion-ink);
+  font: inherit;
+  font-size: .9rem;
+  font-weight: 750;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.notebook-tabs button + button { margin-left: -7px; }
+.notebook-tabs button::before, .notebook-tabs button::after {
+  position: absolute;
+  content: "";
+  z-index: -1;
+  inset: 0;
+  clip-path: polygon(0 5px, 4px 0, calc(100% - 16px) 0, calc(100% - 12px) 4px, 100% 100%, 0 100%);
+  background: var(--discussion-ink);
+}
+.notebook-tabs button::after { inset: 2px 2px 0; background: #c7e7df; }
+.notebook-tabs button[aria-selected=true] { z-index: 1; }
+.notebook-tabs button[aria-selected=true]::after { background: var(--notebook-paper); }
+.notebook-tabs button:focus-visible { outline-offset: -6px; }
+.notebook-paper {
+  min-width: 0;
+  min-height: 14rem;
+  padding: clamp(.75rem, 3vw, 1.25rem);
+  border: 2px solid var(--discussion-ink);
+  border-radius: 0 5px 8px 8px;
+  background: var(--notebook-paper);
+  box-shadow: 3px 3px var(--discussion-ink);
+}
+.notebook-editor { display: grid; min-width: 0; gap: .7rem; }
+.notebook-paper .notebook-note-title input {
+  border: 0;
+  border-bottom: 2px solid #756c59;
+  border-radius: 0;
+  background: transparent;
+  font-size: 1.12rem;
+  font-weight: 650;
+}
+.notebook-paper .notebook-note-body textarea {
+  border: 0;
+  border-radius: 0;
+  padding: 0 .45rem;
+  line-height: 1.75rem;
+  background: repeating-linear-gradient(to bottom, transparent 0 calc(1.75rem - 1px), #c7bfad calc(1.75rem - 1px) 1.75rem);
+}
+.notebook-extras { min-width: 0; }
+.notebook-extras summary {
+  min-height: 44px;
+  padding: .6rem 0;
+  color: #514333;
+  cursor: pointer;
+}
+.notebook-extras[open] summary { margin-bottom: .3rem; }
+.notebook-paper .direct-trip-card { box-shadow: none; }

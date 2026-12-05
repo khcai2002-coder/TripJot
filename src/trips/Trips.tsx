@@ -5,10 +5,11 @@ import { Card, PageTitle, PillButton } from '../components/Shell'
 import { useT } from '../i18n/Language'
 import type { MessageKey } from '../i18n/zh'
 import { DateRange, useDateRange } from './DateRange'
-import { addProposal, castVote, choices, confirmTrip, createGroup, isConfigured, joinGroup, listGroups, loadTrip, performDiscussionAction, reopenTrip, tallyVotes, type Group } from './api'
+import { addProposal, castVote, choices, confirmTrip, createGroup, isConfigured, joinGroup, listGroups, loadTrip, performDiscussionAction, renameGroup, reopenTrip, tallyVotes, type Group } from './api'
 
 import { CountryPicker } from './CountryPicker'
 import { countryName } from './countries'
+import { GroupNameEditor } from './GroupNameEditor'
 import { Itinerary } from './Itinerary'
 import { localDate } from './dates'
 import { useArchiveBack, useHistoryTab } from './historyNavigation'
@@ -255,6 +256,10 @@ function GroupRoute({ id, archive }: { id: string; archive: boolean }) {
 
   const { group, members, memberId, proposals, votes, items, discussion } = result.data
   const creator = group.creator_member_id === memberId
+  const renameControl = creator && !archive && <GroupNameEditor title={group.title} save={async name => {
+    await renameGroup(id, name)
+    refresh()
+  }} />
   if (archive && group.status !== 'confirmed') return <Navigate to={groupPath} replace />
   if (group.status === 'confirmed') {
     const plan = proposals.find(proposal => proposal.id === group.confirmed_proposal_id)
@@ -286,6 +291,7 @@ function GroupRoute({ id, archive }: { id: string; archive: boolean }) {
       discussion={discussion ? { snapshot: discussion, perform } : undefined}
       photoGroup={{ groupId: id, memberId, creatorMemberId: group.creator_member_id, members }}
       actions={((creator && !archive) || discussionError) && <div className="itinerary-actions">
+        {renameControl}
         {creator && !archive && <PillButton disabled={voteDisabled} onClick={() => void tripAction.run(async () => {
           await reopenTrip(id)
           refresh()
@@ -296,6 +302,7 @@ function GroupRoute({ id, archive }: { id: string; archive: boolean }) {
   }
   return <>
     <PageTitle>{group.title}</PageTitle>
+    {renameControl}
     {group.creator_member_id === null && <Card className="trip-panel">
       <Status message="missingCreator" />
     </Card>}
