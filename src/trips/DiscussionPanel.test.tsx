@@ -56,9 +56,27 @@ function openPanel(language: 'zh' | 'en' = 'en', data = snapshot()) {
   return perform
 }
 
+function arrangementForm(name = 'Add arrangement') {
+  fireEvent.click(screen.getByRole('button', { name }))
+  return screen.getByRole('form', { name })
+}
+
+test('opens on voting, with new arrangements in a sheet behind the add button', () => {
+  openPanel()
+  expect(screen.getByRole('tab', { name: /^Voting/ })).toHaveAttribute('aria-selected', 'true')
+  expect(screen.queryByRole('form', { name: 'Add arrangement' })).not.toBeInTheDocument()
+  const add = screen.getByRole('button', { name: 'Add arrangement' })
+  expect(add).toHaveAttribute('aria-haspopup', 'dialog')
+  fireEvent.click(add)
+  expect(screen.getByRole('dialog', { name: 'Add arrangement' })).toBeVisible()
+  expect(arrangementForm()).toBeVisible()
+  fireEvent.click(screen.getByRole('button', { name: 'Close' }))
+  expect(screen.queryByRole('form', { name: 'Add arrangement' })).not.toBeInTheDocument()
+})
+
 test('shows English vote counts and who voted, lets the member change their vote or manage their own comment', async () => {
   const perform = openPanel()
-  fireEvent.click(screen.getByRole('tab', { name: 'Open proposals' }))
+  fireEvent.click(screen.getByRole('tab', { name: /^Voting/ }))
   const open = screen.getByRole('region', { name: 'Open proposals' })
   expect(within(open).getByRole('button', { name: 'Adopt (1)', pressed: true })).toBeVisible()
   expect(within(open).getByRole('button', { name: 'Do not adopt (0)', pressed: false })).toBeVisible()
@@ -77,13 +95,13 @@ test('shows English vote counts and who voted, lets the member change their vote
   fireEvent.click(within(open).getByRole('button', { name: 'Delete comment' }))
   expect(perform).toHaveBeenLastCalledWith({ kind: 'removeComment', commentId: 'comment-me' })
   await waitFor(() => expect(comment).toBeEnabled())
-  fireEvent.click(screen.getByRole('tab', { name: 'Closed proposals' }))
+  fireEvent.click(screen.getByRole('tab', { name: 'Closed' }))
   expect(within(screen.getByRole('region', { name: 'Closed proposals' })).getByText('Adopted')).toBeVisible()
 })
 
 test('the single arrangement form defaults to direct and only requests a vote when selected, in Chinese', async () => {
   const perform = openPanel('zh')
-  const form = screen.getByRole('form', { name: '新增安排' })
+  const form = arrangementForm('新增安排')
   expect(screen.queryByText('新增时间线')).not.toBeInTheDocument()
   expect(screen.queryByText('新增提议')).not.toBeInTheDocument()
   const checkbox = within(form).getByRole('checkbox', { name: '发起投票' })
@@ -95,8 +113,9 @@ test('the single arrangement form defaults to direct and only requests a vote wh
   expect(perform).toHaveBeenLastCalledWith({
     kind: 'add', entry: { type: 'place', simple_proposal: true, arrangement: true, title: '早午餐', day_date: '2026-12-16', time: '11:15', as_proposal: false },
   })
-  await waitFor(() => expect(within(form).getByRole('status')).toHaveTextContent('已加入时间线，无需投票。'))
+  await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('已加入时间线，无需投票。'))
   expect(within(form).getByLabelText('标题')).toHaveValue('')
+  fireEvent.click(screen.getByRole('button', { name: '新增安排' }))
   fireEvent.change(within(form).getByLabelText('标题'), { target: { value: '音乐会' } })
   fireEvent.click(within(form).getByRole('radio', { name: '第2天' }))
   fireEvent.click(checkbox)
@@ -108,7 +127,7 @@ test('the single arrangement form defaults to direct and only requests a vote wh
 
 test('arrangements require only the day and title, without a category', async () => {
   const perform = openPanel()
-  const form = screen.getByRole('form', { name: 'Add arrangement' })
+  const form = arrangementForm()
   expect(within(form).queryByLabelText('Type')).not.toBeInTheDocument()
   expect(within(form).getByRole('button', { name: 'Add directly' })).toBeDisabled()
   fireEvent.change(within(form).getByLabelText('Title'), { target: { value: 'Walk after lunch' } })
@@ -125,7 +144,7 @@ test('elapsed proposals cannot be voted on until the snapshot reports the result
   const data = snapshot()
   data.proposals[0] = { ...data.proposals[0], deadline_at: new Date(0).toISOString() }
   openPanel('en', data)
-  fireEvent.click(screen.getByRole('tab', { name: 'Open proposals' }))
+  fireEvent.click(screen.getByRole('tab', { name: /^Voting/ }))
   const open = screen.getByRole('region', { name: 'Open proposals' })
   expect(within(open).getByRole('button', { name: 'Adopt (1)' })).toBeDisabled()
   expect(within(open).getByText('Voting ended; awaiting the result.')).toBeVisible()
@@ -134,7 +153,7 @@ test('elapsed proposals cannot be voted on until the snapshot reports the result
 
 test('an unresolved name and an amount without currency can still be saved', async () => {
   const perform = openPanel()
-  const form = screen.getByRole('form', { name: 'Add arrangement' })
+  const form = arrangementForm()
   fireEvent.change(within(form).getByLabelText('Title'), { target: { value: 'Meet for coffee' } })
   fireEvent.click(within(form).getByRole('radio', { name: 'Day 2' }))
   fireEvent.change(within(form).getByLabelText('Place'), { target: { value: '  Local café  ' } })
@@ -156,7 +175,7 @@ test('place search is debounced and selecting a matching name does not overwrite
   vi.stubGlobal('fetch', fetchPlace)
   try {
     const perform = openPanel()
-    const form = screen.getByRole('form', { name: 'Add arrangement' })
+    const form = arrangementForm()
     fireEvent.click(within(form).getByRole('radio', { name: 'Day 2' }))
     fireEvent.change(within(form).getByLabelText('Title'), { target: { value: 'Meet there' } })
     const input = within(form).getByLabelText('Place')
@@ -183,7 +202,7 @@ test('place search is debounced and selecting a matching name does not overwrite
 
 test('arrangement photos are optional, removable and submitted with the arrangement', async () => {
   const perform = openPanel()
-  const form = screen.getByRole('form', { name: 'Add arrangement' })
+  const form = arrangementForm()
   const photos = within(form).getByLabelText('Photos (optional)')
   expect(photos).not.toBeRequired()
   expect(photos).toHaveAttribute('multiple')
@@ -198,21 +217,22 @@ test('arrangement photos are optional, removable and submitted with the arrangem
   await waitFor(() => expect(within(form).queryByText('two.png')).not.toBeInTheDocument())
 })
 
-test('folder tabs open one page, support keyboard navigation, and preserve the notebook draft', () => {
+test('folder tabs open one page, support keyboard navigation, and the sheet keeps an unfinished draft', () => {
   openPanel()
   const list = screen.getByRole('tablist')
-  const [add, open, , , budget] = within(list).getAllByRole('tab')
-  expect(add).toHaveAttribute('aria-selected', 'true')
-  const title = screen.getByLabelText('Title')
-  fireEvent.change(title, { target: { value: 'Unfinished note' } })
-  fireEvent.keyDown(add, { key: 'ArrowRight' })
-  expect(open).toHaveFocus()
-  expect(screen.getByRole('tabpanel')).toHaveAccessibleName('Open proposals')
-  fireEvent.keyDown(open, { key: 'End' })
+  const [open, closed, , budget] = within(list).getAllByRole('tab')
+  expect(open).toHaveAttribute('aria-selected', 'true')
+  fireEvent.keyDown(open, { key: 'ArrowRight' })
+  expect(closed).toHaveFocus()
+  expect(screen.getByRole('tabpanel')).toHaveAccessibleName('Closed')
+  fireEvent.keyDown(closed, { key: 'End' })
   expect(budget).toHaveFocus()
-  expect(screen.getByRole('tabpanel')).toHaveAccessibleName('Estimated budget')
+  expect(screen.getByRole('tabpanel')).toHaveAccessibleName('Budget')
   fireEvent.keyDown(budget, { key: 'Home' })
-  expect(screen.getByRole('tabpanel')).toHaveAccessibleName('Add arrangement')
-  expect(title).toBeVisible()
-  expect(title).toHaveValue('Unfinished note')
+  expect(screen.getByRole('tabpanel')).toHaveAccessibleName(/^Voting/)
+  const form = arrangementForm()
+  fireEvent.change(within(form).getByLabelText('Title'), { target: { value: 'Unfinished note' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Close' }))
+  expect(arrangementForm()).toBeVisible()
+  expect(screen.getByLabelText('Title')).toHaveValue('Unfinished note')
 })

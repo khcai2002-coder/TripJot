@@ -19,7 +19,8 @@ type TripDay = ReturnType<typeof dayTabs>[number]
 
 const copy = {
   zh: {
-    heading: '讨论', notebook: '旅行讨论笔记本', extra: '时间、地点、费用和图片（选填）', arrangement: '新增安排', open: '投票中的提议', closed: '已结束的提议',
+    heading: '讨论', notebook: '旅行讨论笔记本', newArrangement: '新增安排', closeSheet: '关闭',
+    shortTabs: { open: '投票中', closed: '已结束', checklist: '待办', budget: '预算' }, extra: '时间、地点、费用和图片（选填）', arrangement: '新增安排', open: '投票中的提议', closed: '已结束的提议',
     noOpen: '目前没有投票中的提议。', noClosed: '还没有已结束的提议。', place: '地点', placeHint: '搜索地名，或直接保留输入的名称', required: '日期和标题必填，其余选填。', missingDay: '请选择行程日期。',
     photos: '图片（选填）', photoHint: '最多 5 张 JPG、PNG、WebP 或 GIF，每张最多 20 MB。仅本组可见，原图可能含拍摄位置。', tooManyPhotos: '每项安排最多添加 5 张照片。', removePhoto: '移除 ',
     saving: '正在保存…', title: '标题', description: '说明', day: '行程日期', time: '时间',
@@ -35,7 +36,8 @@ const copy = {
     decision: { adopt: '采纳', reject: '不采纳' },
   },
   en: {
-    heading: 'Discussion', notebook: 'Trip discussion notebook', extra: 'Time, place, cost and photos (optional)', arrangement: 'Add arrangement', open: 'Open proposals', closed: 'Closed proposals',
+    heading: 'Discussion', notebook: 'Trip discussion notebook', newArrangement: 'Add arrangement', closeSheet: 'Close',
+    shortTabs: { open: 'Voting', closed: 'Closed', checklist: 'To-dos', budget: 'Budget' }, extra: 'Time, place, cost and photos (optional)', arrangement: 'Add arrangement', open: 'Open proposals', closed: 'Closed proposals',
     noOpen: 'There are no open proposals.', noClosed: 'There are no closed proposals yet.', place: 'Place', placeHint: 'Search by name, or keep what you type', required: 'Only the trip day and title are required.', missingDay: 'Choose a trip day.',
     photos: 'Photos (optional)', photoHint: 'Up to 5 JPG, PNG, WebP or GIF files, 20 MB each. Only this group can view them. Originals may contain location data.', tooManyPhotos: 'Choose up to 5 photos per arrangement.', removePhoto: 'Remove ',
     saving: 'Saving…', title: 'Title', description: 'Details', day: 'Trip day', time: 'Time',
@@ -99,7 +101,9 @@ const freshFields = {
   title: '', description: '', place: '', day: '', time: '', amount: '', currency: '', asProposal: false,
 }
 
-function ArrangementForm({ days, perform, demo }: { days: TripDay[]; perform: Perform; demo: boolean }) {
+function ArrangementForm({ days, perform, demo, onDone }: {
+  days: TripDay[]; perform: Perform; demo: boolean; onDone?: (result: 'posted' | 'addedDirect') => void
+}) {
   const { language } = useT()
   const l = copy[language]
   const formId = useId()
@@ -152,7 +156,9 @@ function ArrangementForm({ days, perform, demo }: { days: TripDay[]; perform: Pe
       setFields(freshFields)
       setCoordinates(null)
       setFiles([])
-      setSuccess(asProposal ? 'posted' : 'addedDirect')
+      const result = asProposal ? 'posted' : 'addedDirect'
+      if (onDone) onDone(result)
+      else setSuccess(result)
     }
   }
 
@@ -175,7 +181,7 @@ function ArrangementForm({ days, perform, demo }: { days: TripDay[]; perform: Pe
             </label>)}
           </div>
         </fieldset>
-        <details className="discussion-span notebook-extras" open>
+        <details className="discussion-span notebook-extras">
           <summary>{l.extra}</summary>
           <div className="discussion-fields">
         <div className="discussion-span">
@@ -305,14 +311,31 @@ export function DiscussionPanel({ snapshot, start, end, perform, demo = false, p
   const { language } = useT()
   const l = copy[language]
   const sectionId = useId()
-  const tabs = ['arrangement', 'open', 'closed', 'checklist', 'budget'] as const
+  const tabs = ['open', 'closed', 'checklist', 'budget'] as const
   type Tab = typeof tabs[number]
-  const [active, setActive] = useState<Tab>('arrangement')
+  const [active, setActive] = useState<Tab>('open')
   const tabRefs = useRef<Partial<Record<Tab, HTMLButtonElement | null>>>({})
-  const labels = { ...l, checklist: language === 'zh' ? '旅行待办' : 'Checklist', budget: language === 'zh' ? '预算清单' : 'Estimated budget' }
+  const sheet = useRef<HTMLDialogElement>(null)
+  const sheetTrigger = useRef<HTMLButtonElement>(null)
+  const [sheetOpen, setSheetOpen] = useState(false)
+  const [added, setAdded] = useState<'posted' | 'addedDirect' | ''>('')
   const [now, setNow] = useState(() => Date.now())
   const proposals = snapshot.proposals.filter(proposal => proposal.as_proposal)
-  const hasOpen = proposals.some(proposal => proposal.status === 'open')
+  const openCount = proposals.filter(proposal => proposal.status === 'open').length
+  const hasOpen = openCount > 0
+  const showSheet = () => {
+    const dialog = sheet.current
+    if (!dialog) return
+    setAdded('')
+    if (typeof dialog.showModal === 'function') dialog.showModal()
+    else dialog.setAttribute('open', '')
+    setSheetOpen(true)
+  }
+  const hideSheet = () => {
+    const dialog = sheet.current
+    if (dialog && typeof dialog.close === 'function') dialog.close()
+    else { dialog?.removeAttribute('open'); setSheetOpen(false); sheetTrigger.current?.focus() }
+  }
   const days = isIsoDate(start) && isIsoDate(end) ? dayTabs(start, end) : []
   useEffect(() => {
     if (!hasOpen) return
@@ -322,9 +345,28 @@ export function DiscussionPanel({ snapshot, start, end, perform, demo = false, p
 
   return <section className="discussion-panel" aria-labelledby={sectionId}>
     <header className="discussion-intro">
-      <h2 id={sectionId}>{l.heading}</h2>
+      <div className="discussion-intro-row">
+        <h2 id={sectionId}>{l.heading}</h2>
+        <button ref={sheetTrigger} type="button" className="discussion-btn discussion-primary discussion-add"
+          aria-haspopup="dialog" aria-expanded={sheetOpen} onClick={showSheet}>
+          <span aria-hidden="true">＋</span>{l.newArrangement}
+        </button>
+      </div>
       <p>{l.rule}</p>
     </header>
+    {added && <p role="status" className="discussion-added">{l[added]}</p>}
+    <dialog ref={sheet} className="arrangement-sheet" aria-label={l.newArrangement}
+      onClose={() => { setSheetOpen(false); sheetTrigger.current?.focus() }}>
+      <div className="arrangement-sheet-head">
+        <span className="arrangement-sheet-grip" aria-hidden="true" />
+        <button type="button" className="discussion-btn arrangement-sheet-close" aria-label={l.closeSheet} onClick={hideSheet}>×</button>
+      </div>
+      <ArrangementForm days={days} perform={perform} demo={demo} onDone={result => {
+        hideSheet()
+        setAdded(result)
+        if (result === 'posted') setActive('open')
+      }} />
+    </dialog>
     <div className="notebook">
       <div role="tablist" aria-label={l.notebook} className="notebook-tabs">
         {tabs.map((tab, index) => <button type="button" key={tab} role="tab"
@@ -340,7 +382,8 @@ export function DiscussionPanel({ snapshot, start, end, perform, demo = false, p
             event.preventDefault()
             setActive(tabs[next])
             tabRefs.current[tabs[next]]?.focus()
-          }}><span>{labels[tab]}</span></button>)}
+          }}><span>{l.shortTabs[tab]}</span>
+          {tab === 'open' && openCount > 0 && <span className="notebook-tab-count" aria-hidden="true">{openCount}</span>}</button>)}
       </div>
       <div className="notebook-paper">
         {tabs.map(tab => {
@@ -348,8 +391,7 @@ export function DiscussionPanel({ snapshot, start, end, perform, demo = false, p
           const titleId = sectionId + '-' + tab
           return <div key={tab} role="tabpanel" tabIndex={0} hidden={active !== tab}
             id={sectionId + '-page-' + tab} aria-labelledby={sectionId + '-tab-' + tab}>
-            {tab === 'arrangement' ? <ArrangementForm days={days} perform={perform} demo={demo} />
-              : tab === 'checklist' || tab === 'budget' ?
+            {tab === 'checklist' || tab === 'budget' ?
                 <DirectTripLists snapshot={snapshot} perform={perform} manage section={tab} />
               : <section aria-labelledby={titleId} className="discussion-proposals">
                 <h3 id={titleId}>{l[tab]}</h3>

@@ -126,15 +126,29 @@ function localDateTime(value: string) {
     + 'T' + pad(date.getHours()) + ':' + pad(date.getMinutes())
 }
 
+function visibleReminders(snapshot: DiscussionSnapshot, manage: boolean) {
+  return snapshot.reminders?.filter(row => row.audience === 'all' || (row.audience === 'self' && row.owner_member_id === snapshot.memberId)
+    || (row.audience === 'members' && (row.recipient_member_ids?.includes(snapshot.memberId)
+      || (manage && row.owner_member_id === snapshot.memberId))))
+}
+
+/** Reminders that are due for the current member, as shown with "Checklist reminder due" in the trip checklist. */
+export function dueReminders(snapshot: DiscussionSnapshot, now: number) {
+  const ids = new Set(snapshot.checklist.map(row => row.id))
+  return (visibleReminders(snapshot, false) ?? []).filter(row => {
+    const time = Date.parse(row.remind_at)
+    return ids.has(row.checklist_item_id) && Number.isFinite(time) && time <= now
+      && (row.audience !== 'members' || !!row.recipient_member_ids?.includes(snapshot.memberId))
+  })
+}
+
 function Checklist({ snapshot, perform, copy, language, manage = false }: Props & { copy: Copy; language: 'zh' | 'en' }) {
   const heading = useId()
   const { busy, error, setError, run } = useMutation(perform, copy.failed)
   const [editor, setEditor] = useState<{ id?: string; text: string } | null>(null)
   const [reminderEditor, setReminderEditor] = useState<ReminderEditor | null>(null)
   const [now, setNow] = useState(Date.now)
-  const reminders = snapshot.reminders?.filter(row => row.audience === 'all' || (row.audience === 'self' && row.owner_member_id === snapshot.memberId)
-    || (row.audience === 'members' && (row.recipient_member_ids?.includes(snapshot.memberId)
-      || (manage && row.owner_member_id === snapshot.memberId))))
+  const reminders = visibleReminders(snapshot, manage)
   const firstFuture = reminders?.reduce((next, row) => {
     const time = Date.parse(row.remind_at)
     return time > now ? Math.min(next, time) : next
@@ -184,17 +198,19 @@ function Checklist({ snapshot, perform, copy, language, manage = false }: Props 
     if (await run({ kind: 'saveChecklist', ...(editor.id ? { id: editor.id } : {}), text: clean })) setEditor(null)
   }
 
+  const editorForm = editor && <form className="direct-trip-form" onSubmit={event => void save(event)}>
+    <label>{copy.task}<input required maxLength={200} value={editor.text} disabled={busy} autoFocus
+      onChange={event => setEditor({ ...editor, text: event.target.value })} /></label>
+    <FormActions copy={copy} busy={busy} cancel={() => open(null)} />
+  </form>
+
   return <section className="direct-trip-card trip-checklist" aria-labelledby={heading}>
     <header className="direct-trip-heading">
       <h2 id={heading}>{copy.checklist}</h2>
       {manage && !editor && <button type="button" disabled={busy} onClick={() => open({ text: '' })}>{copy.addTask}</button>}
     </header>
     {manage && <p className="direct-trip-muted">{reminders ? copy.reminderInfo : copy.reminderUnavailable}</p>}
-    {manage && editor && <form className="direct-trip-form" onSubmit={event => void save(event)}>
-      <label>{copy.task}<input required maxLength={200} value={editor.text} disabled={busy} autoFocus
-        onChange={event => setEditor({ ...editor, text: event.target.value })} /></label>
-      <FormActions copy={copy} busy={busy} cancel={() => open(null)} />
-    </form>}
+    {manage && editorForm}
     {error && !reminderEditor && <p className="direct-trip-error" role="alert">{error}</p>}
     {!snapshot.checklist.length && <p className="direct-trip-muted">{copy.noTasks}</p>}
     <ul className="direct-trip-rows">
@@ -283,6 +299,8 @@ function Checklist({ snapshot, perform, copy, language, manage = false }: Props 
         </li>
       })}
     </ul>
+    {!manage && (editorForm || <button type="button" className="direct-trip-add-row" disabled={busy}
+      onClick={() => open({ text: '' })}><span aria-hidden="true">＋</span>{copy.addTask}</button>)}
   </section>
 }
 

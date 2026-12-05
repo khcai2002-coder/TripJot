@@ -47,7 +47,9 @@ export function makeDemoDiscussion(language: 'zh' | 'en', now: number, start: st
       { id: 'demo-pack-booking', text: tr('保存住宿确认单', 'Save accommodation confirmation'),
         created_by: 'demo-jia', ticked_by: 'demo-jia', ticked_at: open.created_at, ticked_members: ['demo-jia'] },
     ],
-    reminders: [],
+    // One sample reminder that is already due, so the preview shows the in-site reminder bell.
+    reminders: [{ checklist_item_id: 'demo-pack-passport', owner_member_id: 'demo-ming', audience: 'all',
+      remind_at: new Date(now - 60 * 60 * 1000).toISOString() }],
     budget: [
       { id: 'demo-budget-room', title: tr('住宿估算', 'Accommodation estimate'), category: 'stay', amount: 270, currency: 'EUR' },
       { id: 'demo-budget-food', title: tr('餐费估算', 'Food estimate'), category: 'food', amount: 120, currency: 'EUR' },

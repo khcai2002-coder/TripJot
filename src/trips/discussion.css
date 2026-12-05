@@ -209,7 +209,7 @@
   box-shadow: 3px 3px var(--discussion-ink);
 }
 .notebook-editor { display: grid; min-width: 0; gap: .7rem; }
-.notebook-paper .notebook-note-title input {
+:is(.notebook-paper, .arrangement-sheet) .notebook-note-title input {
   border: 0;
   border-bottom: 2px solid #756c59;
   border-radius: 0;
@@ -217,7 +217,7 @@
   font-size: 1.12rem;
   font-weight: 650;
 }
-.notebook-paper .notebook-note-body textarea {
+:is(.notebook-paper, .arrangement-sheet) .notebook-note-body textarea {
   border: 0;
   border-radius: 0;
   padding: 0 .45rem;
@@ -270,3 +270,41 @@
 .discussion-panel .notebook-day:has(:checked) { background: #ffe584; }
 .notebook-day:has(:focus-visible) { outline: 2px solid #285541; outline-offset: 2px; }
 .notebook-day:has(:disabled) { opacity: .65; cursor: not-allowed; }
+
+/* Discussion opens on voting; new arrangements live in a bottom sheet. */
+.discussion-intro-row { display: flex; align-items: center; justify-content: space-between; gap: .6rem; flex-wrap: wrap; }
+.discussion-panel .discussion-add { display: inline-flex; align-items: center; gap: .3rem; min-height: 44px; box-shadow: 2px 2px var(--discussion-ink); }
+.discussion-added { padding: .5rem .7rem; border: 1.5px solid var(--discussion-ink); border-radius: 10px; background: #e3f1d4; font-weight: 600; }
+.notebook-tabs button { min-width: 72px; }
+.notebook-tab-count {
+  display: inline-grid; place-items: center; min-width: 1.35rem; height: 1.35rem; margin-left: .3rem; padding: 0 .3rem;
+  border: 1.5px solid var(--discussion-ink); border-radius: 99px; background: #fde068; font-size: .78rem; line-height: 1;
+}
+.arrangement-sheet {
+  --discussion-ink: #1e1e1e;
+  box-sizing: border-box;
+  width: min(40rem, 100vw);
+  max-width: 100vw;
+  max-height: 88dvh;
+  margin: auto auto 0;
+  padding: .5rem clamp(.85rem, 4vw, 1.4rem) calc(1rem + env(safe-area-inset-bottom));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 2px solid var(--discussion-ink);
+  border-bottom: 0;
+  border-radius: 20px 20px 0 0;
+  background: #fffbef;
+  color: var(--discussion-ink);
+}
+.arrangement-sheet::backdrop { background: #17141299; }
+.arrangement-sheet[open] { animation: sheet-up .22s ease-out; }
+@keyframes sheet-up { from { transform: translateY(40px); opacity: .4; } }
+@media (prefers-reduced-motion: reduce) { .arrangement-sheet[open] { animation: none; } }
+@media (min-width: 760px) { .arrangement-sheet { margin: auto; border-bottom: 2px solid var(--discussion-ink); border-radius: 20px; } }
+.arrangement-sheet-head { position: sticky; top: -.5rem; z-index: 1; display: grid; justify-items: end; margin: -.5rem 0 .2rem; padding-top: .45rem; background: #fffbef; }
+.arrangement-sheet-grip { justify-self: center; width: 42px; height: 5px; border-radius: 5px; background: #1e1e1e55; }
+.arrangement-sheet-close { min-width: 44px; min-height: 44px; font-size: 1.4rem; line-height: 1; margin-top: -.6rem; }
+@media (max-width: 359px) {
+  .notebook-tabs button { --tab-slant: 8px; min-width: 0; padding-inline: .5rem calc(.4rem + var(--tab-slant)); font-size: .82rem; }
+  .notebook-tab-count { margin-left: .2rem; }
+}

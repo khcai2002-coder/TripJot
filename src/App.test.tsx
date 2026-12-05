@@ -58,8 +58,15 @@ test('demo shows only the requested itinerary panels in All and Day without the 
   expect(screen.queryByRole('heading', { name: zh.phaseTimelineForDay })).not.toBeInTheDocument()
   checkNoCategories()
   fireEvent.click(within(screen.getByRole('group', { name: zh.tripDays })).getByRole('button', { name: /^第1天/ }))
+  const dayTimeline = screen.getByRole('heading', { name: zh.phaseTimelineForDay })
+  expect(dayTimeline).toBeVisible()
+  const toggle = screen.getByText(zh.dayMapToggle, { selector: 'summary span' })
+  const fold = toggle.closest('details')!
+  expect(fold).not.toHaveAttribute('open')
+  expect(dayTimeline.compareDocumentPosition(fold) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  fireEvent.click(toggle)
+  expect(fold).toHaveAttribute('open')
   expect(screen.getByRole('region', { name: '当天地图' })).toBeVisible()
-  expect(screen.getByRole('heading', { name: zh.phaseTimelineForDay })).toBeVisible()
   expect(checklist()).not.toBeInTheDocument()
   expect(budget()).not.toBeInTheDocument()
   checkNoCategories()
@@ -218,7 +225,7 @@ test('demo manages checklist and budget in Discussion, and keeps personal ticks 
   const task = '保存住宿确认单'
   const mine = () => within(screen.getByRole('region', { name: '旅行待办' }))
     .getByRole('button', { name: new RegExp('^(勾选|取消勾选): ' + task + '$') })
-  expect(screen.queryByRole('button', { name: '添加待办' })).not.toBeInTheDocument()
+  expect(within(screen.getByRole('region', { name: '旅行待办' })).getByRole('button', { name: '添加待办' })).toBeVisible()
   expect(screen.queryByRole('button', { name: '添加预算' })).not.toBeInTheDocument()
   expect(mine()).toHaveAttribute('aria-pressed', 'false')
   expect(screen.getByLabelText('已勾选：佳怡')).toBeVisible()
@@ -230,10 +237,10 @@ test('demo manages checklist and budget in Discussion, and keeps personal ticks 
   expect(mine()).toHaveAttribute('aria-pressed', 'false')
   expect(screen.getByLabelText('已勾选：佳怡')).toBeVisible()
   fireEvent.click(screen.getByRole('button', { name: '讨论' }))
-  fireEvent.click(screen.getByRole('tab', { name: '预算清单' }))
+  fireEvent.click(screen.getByRole('tab', { name: '预算' }))
   expect(screen.queryByRole('button', { name: '添加预算' })).not.toBeInTheDocument()
   expect(screen.getAllByRole('button', { name: /^修改:/ }).length).toBeGreaterThan(0)
-  fireEvent.click(screen.getByRole('tab', { name: '旅行待办' }))
+  fireEvent.click(screen.getByRole('tab', { name: '待办' }))
   expect(screen.getByRole('button', { name: '添加待办' })).toBeVisible()
   expect(screen.queryByRole('button', { name: '勾选: ' + task })).not.toBeInTheDocument()
   fireEvent.click(screen.getByRole('button', { name: '添加待办' }))
@@ -242,6 +249,39 @@ test('demo manages checklist and budget in Discussion, and keeps personal ticks 
   expect(await screen.findByText('带相机')).toBeVisible()
   fireEvent.click(screen.getByRole('button', { name: '行程' }))
   expect(screen.getByRole('button', { name: '勾选: 带相机' })).toBeVisible()
+})
+
+test('the reminder bell counts due in-site reminders and leads to the trip checklist', () => {
+  vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
+  Element.prototype.scrollIntoView = vi.fn()
+  window.location.hash = '/demo'
+  render(<App />)
+  const bell = screen.getByRole('button', { name: '站内提醒 · 1 条提醒已到时间' })
+  fireEvent.click(screen.getByRole('button', { name: '讨论' }))
+  fireEvent.click(bell)
+  expect(screen.getByRole('region', { name: '旅行待办' })).toBeVisible()
+  expect(screen.getByText('待办提醒已到时间')).toBeVisible()
+})
+
+test('the all-days view lists each day and opens it', () => {
+  Element.prototype.scrollIntoView = vi.fn()
+  window.location.hash = '/demo'
+  render(<App />)
+  const daily = within(screen.getByRole('region', { name: zh.dailyPlan }))
+  expect(daily.getAllByRole('button')).toHaveLength(7)
+  fireEvent.click(daily.getByRole('button', { name: /^第2天/ }))
+  expect(within(screen.getByRole('group', { name: zh.tripDays })).getByRole('button', { name: /^第2天/ })).toHaveAttribute('aria-pressed', 'true')
+  expect(screen.getByRole('heading', { name: zh.phaseTimelineForDay })).toBeVisible()
+})
+
+test('a to-do can be added straight from the trip page', async () => {
+  window.location.hash = '/demo'
+  render(<App />)
+  const list = within(screen.getByRole('region', { name: '旅行待办' }))
+  fireEvent.click(list.getByRole('button', { name: '添加待办' }))
+  fireEvent.change(list.getByRole('textbox', { name: '待办事项' }), { target: { value: '换欧元现金' } })
+  fireEvent.click(list.getByRole('button', { name: '保存' }))
+  expect(await list.findByRole('button', { name: '勾选: 换欧元现金' })).toBeVisible()
 })
 
 test('the bottom timeline lists a completed demo trip and opens its original itinerary', async () => {
@@ -293,14 +333,16 @@ test('pasted share links remain tappable in both direct and voted arrangements',
   window.location.hash = '/demo'
   render(<App />)
   fireEvent.click(screen.getByRole('button', { name: zh.notes }))
+  fireEvent.click(screen.getByRole('button', { name: '新增安排' }))
   const form = within(screen.getByRole('form', { name: '新增安排' }))
   const share = '小红书分享： https://xhslink.com/a/abc，收藏后见！\n另看（https://www.instagram.com/p/demo/?a=1&b=2）。'
   fireEvent.change(form.getByLabelText('标题'), { target: { value: '分享口袋清单' } })
   fireEvent.click(form.getByRole('radio', { name: '第1天' }))
   fireEvent.change(form.getByLabelText('说明'), { target: { value: share } })
   fireEvent.click(form.getByRole('button', { name: '直接加入' }))
-  await form.findByRole('status')
-  fireEvent.click(screen.getByRole('tab', { name: '投票中的提议' }))
+  await screen.findByRole('status', { name: '' }).catch(() => undefined)
+  expect(await screen.findByText('已加入时间线，无需投票。')).toBeVisible()
+  fireEvent.click(screen.getByRole('tab', { name: /^投票中/ }))
   const vote = screen.getByRole('article', { name: '乘坐杜罗河游船' })
   const example = 'https://www.visitportugal.com/en'
   expect(within(vote).getByRole('link', { name: example })).toHaveAttribute('href', example)
@@ -323,7 +365,8 @@ test('the preview group title can be renamed without changing boarding-pass date
   Object.defineProperty(HTMLDialogElement.prototype, 'close', { configurable: true, value(this: HTMLDialogElement) { this.open = false } })
   window.location.hash = '/demo'
   render(<App />)
-  expect(screen.getByRole('button', { name: '重新开始规划' })).toBeVisible()
+  expect(screen.getByRole('button', { name: '更多操作' })).toBeVisible()
+  expect(screen.queryByRole('button', { name: '重新开始规划' })).not.toBeInTheDocument()
   const rename = within(screen.getByRole('heading', { name: zh.demoTitle })).getByRole('button', { name: zh.demoTitle })
   expect(rename).toHaveAttribute('aria-haspopup', 'dialog')
   fireEvent.click(rename)
@@ -337,10 +380,19 @@ test('the preview group title can be renamed without changing boarding-pass date
 })
 
 
-test('demo reopening planning remains a separate action beside the editable title', () => {
+test('demo reopening planning sits in the more menu and asks before it acts', () => {
   window.location.hash = '/demo'
   render(<App />)
-  fireEvent.click(screen.getByRole('button', { name: '重新开始规划' }))
+  const more = screen.getByRole('button', { name: '更多操作' })
+  expect(more).toHaveAttribute('aria-expanded', 'false')
+  fireEvent.click(more)
+  fireEvent.click(within(screen.getByRole('menu', { name: '更多操作' })).getByRole('menuitem', { name: '重新开始规划' }))
+  const confirm = within(screen.getByRole('dialog', { name: '重新开始规划？' }))
+  fireEvent.click(confirm.getByRole('button', { name: '取消' }))
+  expect(screen.getByRole('article', { name: zh.boardingPass })).toBeVisible()
+  fireEvent.click(more)
+  fireEvent.click(screen.getByRole('menuitem', { name: '重新开始规划' }))
+  fireEvent.click(within(screen.getByRole('dialog', { name: '重新开始规划？' })).getByRole('button', { name: '重新开始规划' }))
   expect(screen.getByRole('heading', { name: '重新开始规划' })).toBeVisible()
   expect(screen.queryByRole('article', { name: zh.boardingPass })).not.toBeInTheDocument()
   fireEvent.click(screen.getByRole('button', { name: '回到示例行程' }))

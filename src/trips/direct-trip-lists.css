@@ -241,3 +241,13 @@
   padding: 0;
   accent-color: #275952;
 }
+
+/* Trip page: add a to-do without leaving the itinerary. */
+.direct-trip-card .direct-trip-add-row {
+  display: flex; align-items: center; gap: .4rem; width: 100%; min-height: 44px; margin-top: 6px; padding: 6px 10px;
+  border: 1.5px dashed #8b7b61; border-radius: 10px; background: transparent; color: #4b3f31; font: inherit; text-align: start; cursor: pointer;
+}
+.direct-trip-card .direct-trip-add-row:focus-visible { outline: 2px solid #285541; outline-offset: 2px; }
+.direct-trip-card.reminder-flash { animation: reminder-flash 1.4s ease-out; }
+@keyframes reminder-flash { 0%, 40% { box-shadow: 0 0 0 4px #fde068; } }
+@media (prefers-reduced-motion: reduce) { .direct-trip-card.reminder-flash { animation: none; } }

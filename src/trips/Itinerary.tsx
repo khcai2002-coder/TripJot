@@ -9,7 +9,8 @@ import { useArchiveBack, useHistoryTab } from './historyNavigation'
 import { TripHistoryPanel } from './TripHistoryPanel'
 import { demoPastTrip } from './tripHistory'
 import { mapPlaces } from './map4b'
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { ReminderBell, TripMenu } from './TripTools'
 import { Icon } from '../components/Icon'
 import { Card, PageTitle, PillButton } from '../components/Shell'
 import { useT } from '../i18n/Language'
@@ -237,8 +238,42 @@ function TimelineEntries({ items, heading, compact = false, photosByItem }: {
   </section>
 }
 
-export function Itinerary({ title, start, end, country, confirmed, items, sample = false, actions, saveName, demoToday, discussion, photoGroup, historyTab, archiveBack, demoArrangementPhotos, photoPreview }: Ticket & {
-  title: string; confirmed: string; sample?: boolean; actions?: ReactNode; saveName?: (title: string) => Promise<void>; demoToday?: string; discussion?: DiscussionController; photoGroup?: PhotoGroup
+function DailyPlan({ start, end, items, onSelect }: TripDates & { items: readonly Phase4Item[]; onSelect: (date: string) => void }) {
+  const { t, language } = useT()
+  const labels = useDateLabels()
+  const heading = useId()
+  const timeline = items.filter(isTimelineItem)
+  const tabs = dayTabs(start, end)
+  return <section className="card daily-plan" aria-labelledby={heading}>
+    <h2 id={heading}>{t('dailyPlan')}</h2>
+    <ol>{tabs.map(({ date, day }) => {
+      const label = labels(date)
+      const entries = timeline.filter(item => item.day_date === date)
+        .sort((a, b) => (a.time ?? '24:00').localeCompare(b.time ?? '24:00'))
+      const first = entries[0]
+      const places = first ? [] : [...new Set(mapPlaces(items, tabs, date).map(place => place.label))]
+      return <li key={date}>
+        <button type="button" onClick={() => onSelect(date)}>
+          <span className="daily-plan-day">{t('day').replace('{n}', String(day))}
+            <small>{label.date} {label.weekday}</small></span>
+          <span className="daily-plan-first">{first ? <>
+            {first.time && <time dateTime={first.time}>{first.time.slice(0, 5)}</time>}
+            <span>{first.title}</span>
+            {entries.length > 1 && <small>{t('dailyPlanMore').replace('{n}', String(entries.length - 1))}</small>}
+          </> : places.length ? <span className="daily-plan-places">
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 15s5-5 5-8.5a5 5 0 0 0-10 0C3 10 8 15 8 15z" /><circle cx="8" cy="6.5" r="1.8" /></svg>
+            {places.join(language === 'zh' ? '、' : ', ')}
+          </span> : <small>{t('dailyPlanEmpty')}</small>}</span>
+          <span className="daily-plan-go" aria-hidden="true">›</span>
+        </button>
+      </li>
+    })}</ol>
+  </section>
+}
+
+export function Itinerary({ title, start, end, country, confirmed, items, sample = false, actions, onReopen, reopenDisabled, saveName, demoToday, discussion, photoGroup, historyTab, archiveBack, demoArrangementPhotos, photoPreview }: Ticket & {
+  title: string; confirmed: string; sample?: boolean; actions?: ReactNode; onReopen?: () => void; reopenDisabled?: boolean
+  saveName?: (title: string) => Promise<void>; demoToday?: string; discussion?: DiscussionController; photoGroup?: PhotoGroup
   historyTab?: ReturnType<typeof useHistoryTab>; archiveBack?: string; demoArrangementPhotos?: ArrangementPhotoIndex; photoPreview?: PreviewPhotoWall
 }) {
   const { t } = useT()
@@ -262,6 +297,28 @@ export function Itinerary({ title, start, end, country, confirmed, items, sample
     setSelected(date)
     requestAnimationFrame(() => document.querySelector<HTMLButtonElement>('.day-picker [aria-pressed=true]')?.focus())
   }
+  const selectDay = (date: string) => {
+    setSelected(date)
+    requestAnimationFrame(() => {
+      const picker = document.querySelector<HTMLElement>('.day-picker')
+      picker?.scrollIntoView({ block: 'start', behavior: 'smooth' })
+      picker?.querySelector<HTMLButtonElement>('[aria-pressed=true]')?.focus({ preventScroll: true })
+    })
+  }
+  const openReminders = () => {
+    historyTab?.setOpen(false)
+    setActiveSection('plan')
+    setSelected('')
+    requestAnimationFrame(() => {
+      const list = document.querySelector<HTMLElement>('.sketch-itinerary .trip-checklist')
+      if (!list) return
+      list.scrollIntoView({ block: 'center', behavior: 'smooth' })
+      list.classList.remove('reminder-flash')
+      void list.offsetWidth
+      list.classList.add('reminder-flash')
+    })
+  }
+  const showTools = !archiveBack && (!!onReopen || !!discussion?.snapshot.reminders)
   return <div className="itinerary">
     {archiveBack && <Link className="pill trip-history-back" to={archiveBack} replace
       onClick={() => window.scrollTo(0, 0)}>{t('backToPastTrips')}</Link>}
@@ -276,6 +333,10 @@ export function Itinerary({ title, start, end, country, confirmed, items, sample
           <Airplane />
         </div>
       </div>
+      {showTools && <div className="itinerary-tools">
+        {discussion && <ReminderBell snapshot={discussion.snapshot} onOpen={openReminders} />}
+        {onReopen && <TripMenu reopenLabel={t('reopen')} onReopen={onReopen} disabled={reopenDisabled} />}
+      </div>}
       {sample && <span className="sample-label">{t('sampleLabel')}</span>}
       <svg className="heading-cloud" viewBox="0 0 72 33" aria-hidden="true">
         <path d="M13 29C0 30 1 15 13 15c0-9 13-13 19-5 7-14 24-9 26 3 15-1 16 15 4 16z" />
@@ -288,17 +349,25 @@ export function Itinerary({ title, start, end, country, confirmed, items, sample
         <Countdown start={start} end={end} confirmed={confirmed} demoToday={demoToday} />
         <DayPicker start={start} end={end} selected={selected} onSelect={setSelected} />
       </div>
-      <div className={'sketch-itinerary ' + (selected ? 'sketch-day' : 'sketch-all')}>
-        <RouteMap key={'map:' + (selected || 'all')} country={country} places={places} all={!selected} onDay={selectMapDay}
+      {selected ? <div className="sketch-itinerary sketch-day">
+        <div className="sketch-itinerary-side">
+          <TimelineEntries items={selectedTimeline} heading={t('phaseTimelineForDay')} photosByItem={arrangementPhotos?.byItem} compact />
+          <PhotoSection key={'photos:' + selected} dayDate={selected} start={start} end={end} group={photoGroup}
+            visitSeed={photoVisit} demo={sample} preview={photoPreview} />
+        </div>
+        <details key={'map:' + selected} className="day-map-fold" open={!selectedTimeline.length && places.length > 0}>
+          <summary><span>{t('dayMapToggle')}</span><small>{t('dayMapHint')}</small></summary>
+          <RouteMap country={country} places={places} all={false} onDay={selectMapDay}
+            illustrated dayNumber={dayNumber} sample={sample} />
+        </details>
+      </div> : <div className="sketch-itinerary sketch-all">
+        <RouteMap key="map:all" country={country} places={places} all onDay={selectMapDay}
           illustrated dayNumber={dayNumber} sample={sample} />
         <div className="sketch-itinerary-side">
-          {selected ? <>
-            <PhotoSection key={'photos:' + selected} dayDate={selected} start={start} end={end} group={photoGroup}
-              visitSeed={photoVisit} demo={sample} preview={photoPreview} />
-            <TimelineEntries items={selectedTimeline} heading={t('phaseTimelineForDay')} photosByItem={arrangementPhotos?.byItem} compact />
-          </> : discussion && <DirectTripLists snapshot={discussion.snapshot} perform={discussion.perform} />}
+          {discussion && <DailyPlan start={start} end={end} items={discussion.snapshot.items} onSelect={selectDay} />}
+          {discussion && <DirectTripLists snapshot={discussion.snapshot} perform={discussion.perform} />}
         </div>
-      </div>
+      </div>}
     </> : section === 'notes' ?
       (discussion ?
         <DiscussionPanel snapshot={discussion.snapshot} start={start} end={end} perform={discussion.perform} demo={sample} photosByProposal={arrangementPhotos?.byProposal} />
@@ -386,7 +455,7 @@ export function DemoPage({ past = false }: { past?: boolean }) {
   </>
   return <Itinerary historyTab={historyTab} photoPreview={photoPreview} demoArrangementPhotos={demoArrangementPhotos} archiveBack={past ? archiveBack : undefined} title={title} country="PT"
     saveName={past ? undefined : async next => { setDemoName(next) }}
-    actions={!past && <div className="itinerary-actions"><PillButton onClick={() => setDemoPlanning(true)}>{t('reopen')}</PillButton></div>}
+    onReopen={past ? undefined : () => setDemoPlanning(true)}
     start={start} end={past ? demoPastTrip.end : shiftDate(start, 6)}
     confirmed={past ? demoPastTrip.confirmed : '2026-11-21T12:00:00'} items={items} sample demoToday={demoToday}
     discussion={{ snapshot, perform }} />

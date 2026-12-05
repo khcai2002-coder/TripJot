@@ -291,11 +291,12 @@ function GroupRoute({ id, archive }: { id: string; archive: boolean }) {
       discussion={discussion ? { snapshot: discussion, perform } : undefined}
       photoGroup={{ groupId: id, memberId, creatorMemberId: group.creator_member_id, members }}
       saveName={saveName}
-      actions={((creator && !archive) || discussionError) && <div className="itinerary-actions">
-        {creator && !archive && <PillButton disabled={voteDisabled} onClick={() => void tripAction.run(async () => {
-          await reopenTrip(id)
-          refresh()
-        })}>{t('reopen')}</PillButton>}
+      onReopen={creator && !archive ? () => void tripAction.run(async () => {
+        await reopenTrip(id)
+        refresh()
+      }) : undefined}
+      reopenDisabled={voteDisabled}
+      actions={(tripAction.error || discussionError) && <div className="itinerary-actions">
         {tripAction.error && <Status message={tripAction.error} error />}
         {discussionError && <Status message={discussionError} error />}
       </div>} />
