@@ -89,7 +89,7 @@ test('the single arrangement form defaults to direct and only requests a vote wh
   const checkbox = within(form).getByRole('checkbox', { name: '发起投票' })
   expect(checkbox).not.toBeChecked()
   fireEvent.change(within(form).getByLabelText('标题'), { target: { value: '早午餐' } })
-  fireEvent.change(within(form).getByLabelText('行程日期'), { target: { value: '2026-12-16' } })
+  fireEvent.click(within(form).getByRole('radio', { name: '第2天' }))
   fireEvent.change(within(form).getByLabelText('时间'), { target: { value: '11:15' } })
   fireEvent.click(within(form).getByRole('button', { name: '直接加入' }))
   expect(perform).toHaveBeenLastCalledWith({
@@ -98,7 +98,7 @@ test('the single arrangement form defaults to direct and only requests a vote wh
   await waitFor(() => expect(within(form).getByRole('status')).toHaveTextContent('已加入时间线，无需投票。'))
   expect(within(form).getByLabelText('标题')).toHaveValue('')
   fireEvent.change(within(form).getByLabelText('标题'), { target: { value: '音乐会' } })
-  fireEvent.change(within(form).getByLabelText('行程日期'), { target: { value: '2026-12-16' } })
+  fireEvent.click(within(form).getByRole('radio', { name: '第2天' }))
   fireEvent.click(checkbox)
   fireEvent.click(within(form).getByRole('button', { name: '送交投票' }))
   expect(perform).toHaveBeenLastCalledWith({
@@ -113,7 +113,7 @@ test('arrangements require only the day and title, without a category', async ()
   expect(within(form).getByRole('button', { name: 'Add directly' })).toBeDisabled()
   fireEvent.change(within(form).getByLabelText('Title'), { target: { value: 'Walk after lunch' } })
   expect(within(form).getByRole('button', { name: 'Add directly' })).toBeDisabled()
-  fireEvent.change(within(form).getByLabelText('Trip day'), { target: { value: '2026-12-16' } })
+  fireEvent.click(within(form).getByRole('radio', { name: 'Day 2' }))
   fireEvent.click(within(form).getByRole('button', { name: 'Add directly' }))
   expect(perform).toHaveBeenLastCalledWith({ kind: 'add', entry: {
     type: 'place', title: 'Walk after lunch', day_date: '2026-12-16', simple_proposal: true, arrangement: true, as_proposal: false,
@@ -136,7 +136,7 @@ test('an unresolved name and an amount without currency can still be saved', asy
   const perform = openPanel()
   const form = screen.getByRole('form', { name: 'Add arrangement' })
   fireEvent.change(within(form).getByLabelText('Title'), { target: { value: 'Meet for coffee' } })
-  fireEvent.change(within(form).getByLabelText('Trip day'), { target: { value: '2026-12-16' } })
+  fireEvent.click(within(form).getByRole('radio', { name: 'Day 2' }))
   fireEvent.change(within(form).getByLabelText('Place'), { target: { value: '  Local café  ' } })
   fireEvent.change(within(form).getByLabelText('Estimated cost'), { target: { value: '12.50' } })
   expect(within(form).queryByLabelText(/latitude|longitude/i)).not.toBeInTheDocument()
@@ -157,7 +157,7 @@ test('place search is debounced and selecting a matching name does not overwrite
   try {
     const perform = openPanel()
     const form = screen.getByRole('form', { name: 'Add arrangement' })
-    fireEvent.change(within(form).getByLabelText('Trip day'), { target: { value: '2026-12-16' } })
+    fireEvent.click(within(form).getByRole('radio', { name: 'Day 2' }))
     fireEvent.change(within(form).getByLabelText('Title'), { target: { value: 'Meet there' } })
     const input = within(form).getByLabelText('Place')
     fireEvent.change(input, { target: { value: 'Lis' } })
@@ -192,7 +192,7 @@ test('arrangement photos are optional, removable and submitted with the arrangem
   fireEvent.change(photos, { target: { files: [first, second] } })
   fireEvent.click(within(form).getByRole('button', { name: 'Remove one.png' }))
   fireEvent.change(within(form).getByLabelText('Title'), { target: { value: 'Sunset' } })
-  fireEvent.change(within(form).getByLabelText('Trip day'), { target: { value: '2026-12-16' } })
+  fireEvent.click(within(form).getByRole('radio', { name: 'Day 2' }))
   fireEvent.click(within(form).getByRole('button', { name: 'Add directly' }))
   expect(perform).toHaveBeenLastCalledWith(expect.objectContaining({ files: [second] }))
   await waitFor(() => expect(within(form).queryByText('two.png')).not.toBeInTheDocument())

@@ -217,3 +217,27 @@
 .direct-trip-card .direct-trip-reminder-button { justify-self: start; min-width: 44px; }
 .direct-trip-reminder-form input[type=datetime-local] { min-inline-size: 0; appearance: none; }
 .direct-trip-budget-edit { min-inline-size: 44px; }
+.direct-trip-reminder-form .direct-trip-reminder-members {
+  min-inline-size: 0;
+  margin: 0;
+  padding: 4px 8px;
+  border: 1px solid #aa9c88;
+  border-radius: 8px;
+}
+.direct-trip-reminder-form .direct-trip-reminder-members > label {
+  grid-template-columns: 22px minmax(0, 1fr);
+  min-height: 44px;
+  align-items: center;
+  align-content: center;
+  gap: 8px;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.direct-trip-reminder-form .direct-trip-reminder-members input[type=checkbox] {
+  width: 20px;
+  height: 20px;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  accent-color: #275952;
+}

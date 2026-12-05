@@ -256,10 +256,10 @@ function GroupRoute({ id, archive }: { id: string; archive: boolean }) {
 
   const { group, members, memberId, proposals, votes, items, discussion } = result.data
   const creator = group.creator_member_id === memberId
-  const renameControl = creator && !archive && <GroupNameEditor title={group.title} save={async name => {
+  const saveName = creator && !archive ? async (name: string) => {
     await renameGroup(id, name)
     refresh()
-  }} />
+  } : undefined
   if (archive && group.status !== 'confirmed') return <Navigate to={groupPath} replace />
   if (group.status === 'confirmed') {
     const plan = proposals.find(proposal => proposal.id === group.confirmed_proposal_id)
@@ -290,8 +290,8 @@ function GroupRoute({ id, archive }: { id: string; archive: boolean }) {
       start={plan.start_date} end={plan.end_date} confirmed={group.confirmed_at} items={items}
       discussion={discussion ? { snapshot: discussion, perform } : undefined}
       photoGroup={{ groupId: id, memberId, creatorMemberId: group.creator_member_id, members }}
+      saveName={saveName}
       actions={((creator && !archive) || discussionError) && <div className="itinerary-actions">
-        {renameControl}
         {creator && !archive && <PillButton disabled={voteDisabled} onClick={() => void tripAction.run(async () => {
           await reopenTrip(id)
           refresh()
@@ -301,8 +301,7 @@ function GroupRoute({ id, archive }: { id: string; archive: boolean }) {
       </div>} />
   }
   return <>
-    <PageTitle>{group.title}</PageTitle>
-    {renameControl}
+    {saveName ? <GroupNameEditor title={group.title} save={saveName} /> : <PageTitle>{group.title}</PageTitle>}
     {group.creator_member_id === null && <Card className="trip-panel">
       <Status message="missingCreator" />
     </Card>}

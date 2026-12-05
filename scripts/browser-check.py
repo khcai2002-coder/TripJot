@@ -369,6 +369,15 @@ def check_discussion(page, width, language, screenshots=None):
                "Submit for voting", "Open proposals", "Closed proposals", "Check passports"),
     }[language]
     checklist, budget, new, title, as_proposal, direct, publish, opened, closed, task_name = local
+    rename = page.get_by_role("heading", name=COPY[language]["demo"]).get_by_role("button")
+    reopen = "重新开始规划" if language == "zh" else "Reopen planning"
+    expect(page.get_by_role("button", name=reopen)).to_be_visible()
+    rename.click()
+    edit_name = page.get_by_role("dialog", name="修改小组名称" if language == "zh" else "Rename group")
+    expect(edit_name).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(edit_name).to_have_count(0)
+    expect(rename).to_be_focused()
     copy = COPY[language]
     nav = page.get_by_role("navigation")
     checklist_panel = page.get_by_role("region", name=checklist)
@@ -408,7 +417,11 @@ def check_discussion(page, width, language, screenshots=None):
     reminder.click()
     future = (datetime.now() + timedelta(minutes=30)).strftime("%Y-%m-%dT%H:%M")
     checklist_panel.get_by_label(re.compile("提醒时间|Reminder time")).fill(future)
-    checklist_panel.get_by_role("combobox").select_option("all")
+    checklist_panel.get_by_role("combobox").select_option("members")
+    recipients = checklist_panel.get_by_role("group", name=re.compile("选择要提醒|Choose members"))
+    names = ("佳怡", "伟杰") if language == "zh" else ("Jia", "Wei")
+    for name in names:
+        recipients.get_by_role("checkbox", name=name).check()
     checklist_panel.get_by_role("button", name="保存" if language == "zh" else "Save", exact=True).click()
     expect(checklist_panel.get_by_text(re.compile("已设置提醒|Reminder scheduled"))).to_be_visible()
     expect(checklist_panel.locator(".direct-trip-tick")).to_have_count(0)
@@ -423,6 +436,11 @@ def check_discussion(page, width, language, screenshots=None):
         page.screenshot(path=screenshots / f"discussion-{width}-{language}.png", full_page=True)
     form = page.get_by_role("form", name=new)
     expect(form).to_have_count(1)
+    radios = form.get_by_role("radio")
+    expect(radios).to_have_count(7)
+    boxes = [radio.bounding_box() for radio in radios.all()]
+    assert all(box and box["width"] >= 44 and box["height"] >= 44 for box in boxes), boxes
+    assert len({round(box["y"]) for box in boxes[:4]}) == 1 and boxes[4]["y"] > boxes[0]["y"], boxes
     expect(page.locator(".discussion-timeline-editor")).to_have_count(0)
     place_label, search, type_label, bound, query, match, time_label = (
         ("地点", "搜索地点", "类型", "已在地图上定位", "里斯", "里斯本", "时间") if language == "zh"
@@ -434,7 +452,7 @@ def check_discussion(page, width, language, screenshots=None):
     assert checkbox.locator("xpath=..").bounding_box()["height"] >= 44
     form.get_by_label(title, exact=True).fill("Easy afternoon walk")
     expect(form.get_by_role("button", name=direct)).to_be_disabled()
-    form.get_by_role("combobox").select_option(index=1)
+    form.get_by_role("radio", name="第1天" if language == "zh" else "Day 1").check()
     form.get_by_role("button", name=direct).click()
     expect(page.get_by_role("region", name=opened).get_by_text("Easy afternoon walk")).to_have_count(0)
     form.get_by_label(title, exact=True).fill("Try the old town")
@@ -444,7 +462,7 @@ def check_discussion(page, width, language, screenshots=None):
     facebook = "https://www.facebook.com/share/r/test/?mibextid=abc"
     direct_note = f"小红书：{xhs}，收藏后见！\n（{instagram}）。"
     form.get_by_label(details, exact=True).fill(direct_note)
-    form.get_by_role("combobox").select_option(index=1)
+    form.get_by_role("radio", name="第1天" if language == "zh" else "Day 1").check()
     form.get_by_label(time_label, exact=True).fill("08:15")
     cost_label, currency_label = ("预计费用", "货币代码") if language == "zh" else ("Estimated cost", "Currency code")
     form.get_by_label(cost_label, exact=True).fill("15.50")
@@ -456,7 +474,7 @@ def check_discussion(page, width, language, screenshots=None):
     expect(form.get_by_label(place_label, exact=True)).to_have_value(query)
     form.get_by_role("button", name=direct).click()
     expect(form.get_by_label(title, exact=True)).to_have_value("")
-    form.get_by_role("combobox").select_option(index=1)
+    form.get_by_role("radio", name="第1天" if language == "zh" else "Day 1").check()
     form.get_by_label(title, exact=True).fill("Voted museum stop")
     form.get_by_label(details, exact=True).fill(f"See ({facebook}).")
     form.get_by_label(time_label, exact=True).fill("16:00")
@@ -772,7 +790,7 @@ def check_arrangement_photos(page, width, language, screenshots):
     nav.get_by_role("button", name=COPY[language]["tabs"][1], exact=True).click()
     form = page.get_by_role("form", name=form_name)
     form.get_by_label("标题" if zh else "Title").fill("Photo diary")
-    form.get_by_label("行程日期" if zh else "Trip day").select_option("2026-12-20")
+    form.get_by_role("radio", name="第6天" if zh else "Day 6").check()
     form.get_by_label("图片（选填）" if zh else "Photos (optional)").set_input_files(
         [{"name": "one.png", "mimeType": "image/png", "buffer": fixture_png()},
          {"name": "two.png", "mimeType": "image/png", "buffer": fixture_png()}])

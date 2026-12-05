@@ -30,9 +30,9 @@ export type DiscussionProposal = Omit<Required<ProposalEntry>, 'as_proposal' | '
 export type DiscussionVote = { proposal_id: string; member_id: string; choice: DiscussionVoteChoice }
 export type DiscussionComment = { id: string; proposal_id: string; member_id: string; body: string; created_at: string }
 export type ChecklistItem = { id: string; text: string; created_by: string; ticked_by: string | null; ticked_at: string | null; ticked_members?: string[] }
-export type ReminderAudience = 'all' | 'self'
+export type ReminderAudience = 'all' | 'self' | 'members'
 export type ChecklistReminder = {
-  checklist_item_id: string; owner_member_id: string; audience: ReminderAudience; remind_at: string
+  checklist_item_id: string; owner_member_id: string; audience: ReminderAudience; remind_at: string; recipient_member_ids?: string[]
 }
 export type BudgetEntry = { title: string; category: BudgetKind; amount: number; currency: string }
 export type BudgetItem = BudgetEntry & { id: string }
@@ -50,7 +50,7 @@ export type DiscussionAction =
   | { kind: 'saveChecklist'; id?: string; text: string }
   | { kind: 'removeChecklist'; id: string }
   | { kind: 'tickChecklist'; id: string; ticked: boolean }
-  | { kind: 'setReminder'; id: string; remindAt: string | null; audience: ReminderAudience }
+  | { kind: 'setReminder'; id: string; remindAt: string | null; audience: ReminderAudience; memberIds?: string[] }
   | { kind: 'saveBudget'; id?: string; entry: BudgetEntry }
   | { kind: 'removeBudget'; id: string }
 

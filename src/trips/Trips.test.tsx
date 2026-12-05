@@ -554,7 +554,7 @@ test('a former group opens only its itinerary and the return link restores the s
     fireEvent.click(historic)
     expect(await screen.findByRole('heading', { name: '秋日旧行程', level: 1 })).toBeVisible()
     expect(screen.queryByRole('navigation')).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: '重新开启规划' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '重新开始规划' })).not.toBeInTheDocument()
     const back = screen.getByRole('link', { name: '返回历史旅行' })
     expect(back).toHaveAttribute('href', '/groups/' + groupId + '?tab=history')
     fireEvent.click(back)

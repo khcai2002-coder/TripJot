@@ -33,13 +33,14 @@ export function GroupNameEditor({ title, save }: { title: string; save: (name: s
     } finally { working.current = false; setPending(false) }
   }
 
-  return <div className="group-name-editor">
-    <button ref={trigger} className="pill" type="button" onClick={() => {
+  return <>
+    <h1 className="page-title"><span><button ref={trigger} className="group-name-trigger" type="button" aria-haspopup="dialog" title={l.edit} onClick={() => {
       setDraft(title)
       setError(false)
       dialog.current?.showModal()
-    }}>{l.edit}</button>
-    <dialog ref={dialog} aria-labelledby={heading}
+    }}>{title}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 19 1-4L16 5l3 3L9 18l-4 1Zm9-12 3 3" /></svg>
+    </button></span></h1>
+    <dialog className="group-name-editor" ref={dialog} aria-labelledby={heading}
       onCancel={event => { if (working.current) event.preventDefault() }}
       onClose={() => trigger.current?.focus()}>
       <form onSubmit={event => void submit(event)}>
@@ -53,5 +54,5 @@ export function GroupNameEditor({ title, save }: { title: string; save: (name: s
         </div>
       </form>
     </dialog>
-  </div>
+  </>
 }

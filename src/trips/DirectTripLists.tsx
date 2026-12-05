@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { useT } from '../i18n/Language'
-import type { DiscussionAction, DiscussionSnapshot } from './phase4'
+import type { DiscussionAction, DiscussionSnapshot, ReminderAudience } from './phase4'
 import './direct-trip-lists.css'
 
 type Props = {
@@ -20,9 +20,10 @@ const dictionary = {
     budget: '预算清单', editBudget: '修改', noBudget: '还没有预算项目。',
     noBudgetEdit: '没有可修改的手动预算。新增安排填写费用后，费用会自动出现在这里。',
     setReminder: '设置提醒', editReminder: '修改提醒', clearReminder: '取消提醒',
-    reminderTime: '提醒时间（本地时间）', reminderAudience: '提醒对象', all: '全组成员', self: '仅自己',
+    reminderTime: '提醒时间（本地时间）', reminderAudience: '提醒对象', all: '全组成员', self: '仅自己', members: '指定成员',
+    chooseMembers: '选择要提醒的成员', missingMembers: '请至少选择一位成员。',
     reminderInfo: '到时间会在旅伴的旅行待办里显示提醒，关闭网站时不会收到推送。',
-    reminderUnavailable: '此小组尚未启用待办提醒。', reminderDue: '待办提醒已到时间',
+    reminderUnavailable: '此小组尚未启用待办提醒。', reminderDue: '待办提醒已到时间', reminderElapsed: '提醒时间已过',
     reminderScheduled: '已设置提醒', invalidReminder: '请选择未来的提醒时间。',
     entry: '项目名称', category: '类别', amount: '金额', currency: '货币代码',
     arrangement: '来自行程安排', missingCurrency: '未填写货币，不计入合计',
@@ -40,9 +41,10 @@ const dictionary = {
     budget: 'Estimated budget', editBudget: 'Edit', noBudget: 'No budget entries yet.',
     noBudgetEdit: 'There are no manual estimates to edit. Costs entered on arrangements show up here automatically.',
     setReminder: 'Set reminder', editReminder: 'Edit reminder', clearReminder: 'Remove reminder',
-    reminderTime: 'Reminder time (local time)', reminderAudience: 'Remind', all: 'Everyone in the group', self: 'Only me',
+    reminderTime: 'Reminder time (local time)', reminderAudience: 'Remind', all: 'Everyone in the group', self: 'Only me', members: 'Specific members',
+    chooseMembers: 'Choose members to remind', missingMembers: 'Choose at least one member.',
     reminderInfo: 'Due reminders appear in the trip checklist. No push notifications are sent when the site is closed.',
-    reminderUnavailable: 'Reminders are not enabled for this group yet.', reminderDue: 'Checklist reminder due',
+    reminderUnavailable: 'Reminders are not enabled for this group yet.', reminderDue: 'Checklist reminder due', reminderElapsed: 'Reminder time passed',
     reminderScheduled: 'Reminder scheduled', invalidReminder: 'Choose a reminder time in the future.',
     entry: 'Entry name', category: 'Category', amount: 'Amount', currency: 'Currency code',
     arrangement: 'From trip arrangement', missingCurrency: 'No currency set; not included in totals',
@@ -114,8 +116,7 @@ function FormActions({ copy, busy, cancel }: { copy: Copy; busy: boolean; cancel
   </div>
 }
 
-type ReminderAudience = 'all' | 'self'
-type ReminderEditor = { id: string; value: string; audience: ReminderAudience; existing: boolean }
+type ReminderEditor = { id: string; value: string; audience: ReminderAudience; existing: boolean; memberIds: string[] }
 
 function localDateTime(value: string) {
   const date = new Date(value)
@@ -131,7 +132,9 @@ function Checklist({ snapshot, perform, copy, language, manage = false }: Props 
   const [editor, setEditor] = useState<{ id?: string; text: string } | null>(null)
   const [reminderEditor, setReminderEditor] = useState<ReminderEditor | null>(null)
   const [now, setNow] = useState(Date.now)
-  const reminders = snapshot.reminders?.filter(row => row.audience === 'all' || row.owner_member_id === snapshot.memberId)
+  const reminders = snapshot.reminders?.filter(row => row.audience === 'all' || (row.audience === 'self' && row.owner_member_id === snapshot.memberId)
+    || (row.audience === 'members' && (row.recipient_member_ids?.includes(snapshot.memberId)
+      || (manage && row.owner_member_id === snapshot.memberId))))
   const firstFuture = reminders?.reduce((next, row) => {
     const time = Date.parse(row.remind_at)
     return time > now ? Math.min(next, time) : next
@@ -154,7 +157,8 @@ function Checklist({ snapshot, perform, copy, language, manage = false }: Props 
     const owned = reminders?.find(row => row.checklist_item_id === id && row.owner_member_id === snapshot.memberId)
     setError('')
     setEditor(null)
-    setReminderEditor({ id, value: owned ? localDateTime(owned.remind_at) : '', audience: owned?.audience ?? 'self', existing: !!owned })
+    setReminderEditor({ id, value: owned ? localDateTime(owned.remind_at) : '', audience: owned?.audience ?? 'self',
+      existing: !!owned, memberIds: owned?.recipient_member_ids ?? [] })
   }
 
   async function saveReminder(event: FormEvent<HTMLFormElement>) {
@@ -163,7 +167,10 @@ function Checklist({ snapshot, perform, copy, language, manage = false }: Props 
     const timestamp = new Date(reminderEditor.value)
     if (!Number.isFinite(timestamp.getTime()) || timestamp.getTime() <= Date.now()
       || localDateTime(timestamp.toISOString()) !== reminderEditor.value) { setError(copy.invalidReminder); return }
-    if (await run({ kind: 'setReminder', id: reminderEditor.id, remindAt: timestamp.toISOString(), audience: reminderEditor.audience })) {
+    const memberIds = snapshot.members.filter(member => reminderEditor.memberIds.includes(member.id)).map(member => member.id)
+    if (reminderEditor.audience === 'members' && memberIds.length === 0) { setError(copy.missingMembers); return }
+    if (await run({ kind: 'setReminder', id: reminderEditor.id, remindAt: timestamp.toISOString(),
+      audience: reminderEditor.audience, ...(reminderEditor.audience === 'members' ? { memberIds } : {}) })) {
       setNow(Date.now())
       setReminderEditor(null)
     }
@@ -226,9 +233,13 @@ function Checklist({ snapshot, perform, copy, language, manage = false }: Props 
               const timestamp = Date.parse(reminder.remind_at)
               if (!Number.isFinite(timestamp)) return null
               const due = timestamp <= now
-              return <p key={reminder.owner_member_id} role={due ? 'status' : undefined} className={due ? 'direct-trip-reminder-due' : 'direct-trip-muted'}>
-                <strong>{due ? copy.reminderDue : copy.reminderScheduled}</strong>
-                <span>{copy[reminder.audience]} · <time dateTime={reminder.remind_at}>{showDate.format(timestamp)}</time></span>
+              const notify = due && (reminder.audience !== 'members' || reminder.recipient_member_ids?.includes(snapshot.memberId))
+              const recipients = reminder.audience === 'members' ? snapshot.members
+                .filter(member => reminder.recipient_member_ids?.includes(member.id)).map(member => member.display_name) : []
+              const audienceLabel = copy[reminder.audience] + (recipients.length ? ': ' + recipients.join(language === 'zh' ? '、' : ', ') : '')
+              return <p key={reminder.owner_member_id} role={notify ? 'status' : undefined} className={notify ? 'direct-trip-reminder-due' : 'direct-trip-muted'}>
+                <strong>{notify ? copy.reminderDue : due ? copy.reminderElapsed : copy.reminderScheduled}</strong>
+                <span>{audienceLabel} · <time dateTime={reminder.remind_at}>{showDate.format(timestamp)}</time></span>
               </p>
             })}
             {manage && reminders && !edit &&
@@ -238,9 +249,28 @@ function Checklist({ snapshot, perform, copy, language, manage = false }: Props 
               <label>{copy.reminderTime}<input type="datetime-local" required autoFocus value={edit.value} disabled={busy}
                 onChange={event => setReminderEditor({ ...edit, value: event.target.value })} /></label>
               <label>{copy.reminderAudience}<select value={edit.audience} disabled={busy}
-                onChange={event => setReminderEditor({ ...edit, audience: event.target.value === 'all' ? 'all' : 'self' })}>
-                <option value="self">{copy.self}</option><option value="all">{copy.all}</option>
+                onChange={event => {
+                  const audience = event.target.value
+                  if (audience === 'all' || audience === 'self' || audience === 'members') {
+                    setError('')
+                    setReminderEditor({ ...edit, audience })
+                  }
+                }}>
+                <option value="self">{copy.self}</option>
+                <option value="all">{copy.all}</option>
+                <option value="members">{copy.members}</option>
               </select></label>
+              {edit.audience === 'members' && <fieldset className="direct-trip-reminder-members" disabled={busy}>
+                <legend>{copy.chooseMembers}</legend>
+                {snapshot.members.map(member => <label key={member.id}>
+                  <input type="checkbox" checked={edit.memberIds.includes(member.id)} onChange={event => {
+                    setError('')
+                    setReminderEditor({ ...edit, memberIds: event.target.checked
+                      ? [...edit.memberIds, member.id] : edit.memberIds.filter(id => id !== member.id) })
+                  }} />
+                  <span>{member.display_name}</span>
+                </label>)}
+              </fieldset>}
               <FormActions copy={copy} busy={busy} cancel={() => { setError(''); setReminderEditor(null) }} />
               {edit.existing && <button type="button" disabled={busy} className="direct-trip-reminder-button" onClick={() => {
                 const existing = rowReminders.find(reminder => reminder.owner_member_id === snapshot.memberId)

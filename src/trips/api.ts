@@ -156,6 +156,7 @@ export async function performDiscussionAction(target_group: string, action: Disc
     })); return true
     case 'setReminder': unwrap(await db.rpc('set_checklist_reminder', {
       target_group, target_item: action.id, remind_at: action.remindAt, audience: action.audience,
+      ...(action.memberIds?.length ? { target_members: action.memberIds } : {}),
     })); return true
     case 'saveBudget': unwrap(await db.rpc('budget_save', {
       target_group, target_item: action.id ?? null, entry: action.entry,

@@ -224,3 +224,41 @@ test('announces a reminder when its time arrives while viewing the checklist', (
     vi.useRealTimers()
   }
 })
+
+test('chooses several group members and requires at least one before saving', async () => {
+  const perform = setup('en', true, { ...snapshot, reminders: [], members: [
+    ...snapshot.members, { id: 'ro', display_name: 'Ro' },
+  ] }, 'checklist')
+  fireEvent.click(screen.getByRole('button', { name: 'Set reminder: Pack' }))
+  const time = '2099-04-03T21:30'
+  fireEvent.change(screen.getByLabelText(/Reminder time/), { target: { value: time } })
+  fireEvent.change(screen.getByRole('combobox', { name: 'Remind' }), { target: { value: 'members' } })
+  const recipients = within(screen.getByRole('group', { name: 'Choose members to remind' }))
+  expect(recipients.getAllByRole('checkbox')).toHaveLength(3)
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+  expect(screen.getByRole('alert')).toHaveTextContent('Choose at least one member.')
+  expect(perform).not.toHaveBeenCalled()
+  fireEvent.click(recipients.getByRole('checkbox', { name: 'Jia' }))
+  fireEvent.click(recipients.getByRole('checkbox', { name: 'Ro' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+  await waitFor(() => expect(screen.queryByLabelText(/Reminder time/)).not.toBeInTheDocument())
+  expect(perform).toHaveBeenCalledWith({
+    kind: 'setReminder', id: 'pack', remindAt: new Date(time).toISOString(), audience: 'members', memberIds: ['jia', 'ro'],
+  })
+})
+
+test.each([false, true])('only alerts recipients; a managing author can see the schedule (manage=%s)', manage => {
+  const due = '2000-01-01T12:00:00Z'
+  setup('en', manage, { ...snapshot, reminders: [
+    { checklist_item_id: 'pack', owner_member_id: 'ming', audience: 'members', recipient_member_ids: ['jia'], remind_at: due },
+    { checklist_item_id: 'tickets', owner_member_id: 'jia', audience: 'members', recipient_member_ids: ['ming'], remind_at: due },
+    { checklist_item_id: 'rooms', owner_member_id: 'jia', audience: 'members', recipient_member_ids: ['ro'], remind_at: due },
+  ] }, 'checklist')
+  expect(screen.getAllByRole('status')).toHaveLength(1)
+  const authorRow = within(screen.getByText('Pack').closest('li')!)
+  expect(authorRow.queryByRole('status')).not.toBeInTheDocument()
+  if (manage) expect(authorRow.getByText('Reminder time passed')).toBeVisible()
+  else expect(authorRow.queryByText('Reminder time passed')).not.toBeInTheDocument()
+  expect(within(screen.getByText('Get tickets').closest('li')!).getByRole('status')).toHaveTextContent('Specific members: Ming')
+  expect(within(screen.getByText('Book rooms').closest('li')!).queryByRole('status')).not.toBeInTheDocument()
+})

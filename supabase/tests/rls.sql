@@ -791,10 +791,13 @@ declare
   alice_user constant text := '10000000-0000-4000-8000-000000000001';
   bob_user constant text := '10000000-0000-4000-8000-000000000002';
   outsider_user constant text := '10000000-0000-4000-8000-000000000003';
+  other_peer_user constant text := '10000000-0000-4000-8000-000000000004';
   group_a uuid;
   group_b uuid;
   alice uuid;
   bob uuid;
+  outsider uuid;
+  other_peer uuid;
   item_a uuid;
   item_b uuid;
   invite_before text;
@@ -803,6 +806,7 @@ declare
 begin
   perform set_config('request.jwt.claim.sub', outsider_user, true);
   group_b := public.create_group('Unrelated trip', null, 'Outsider');
+  outsider := public.my_member(group_b);
   item_b := public.checklist_save(group_b, null, 'Another group item');
 
   perform set_config('request.jwt.claim.sub', alice_user, true);
@@ -812,6 +816,9 @@ begin
   perform set_config('request.jwt.claim.sub', bob_user, true);
   perform public.join_group(invite_before, 'Bob');
   bob := public.my_member(group_a);
+  perform set_config('request.jwt.claim.sub', other_peer_user, true);
+  perform public.join_group(invite_before, 'Charlie');
+  other_peer := public.my_member(group_a);
   perform set_config('request.jwt.claim.sub', alice_user, true);
   perform pg_temp.check_result(public.rename_group(group_a, '  Notebook trip  ') = 'Notebook trip', 'creator can rename own group');
   perform pg_temp.check_result((select title = 'Notebook trip' and invite_code = invite_before
@@ -858,6 +865,42 @@ begin
   perform public.set_checklist_reminder(group_a, item_a, null, 'self');
   perform pg_temp.check_result((select count(*) = 1 and bool_and(owner_member_id = bob)
     from public.read_checklist_reminders(group_a)), 'clearing own reminder cannot clear a peer reminder');
+
+  perform pg_temp.expect_error(format('select public.set_checklist_reminder(%L,%L,%L,%L)', group_a, item_a, when_a, 'members'),
+    '22023', 'selected members cannot be empty');
+  perform pg_temp.expect_error(format('select public.set_checklist_reminder(%L,%L,%L,%L,array[%L,%L]::uuid[])',
+    group_a, item_a, when_a, 'members', bob, outsider), '22023', 'every recipient must belong to this group');
+  perform pg_temp.expect_error(format('select public.set_checklist_reminder(%L,%L,%L,%L,array[%L,null]::uuid[])',
+    group_a, item_a, when_a, 'members', bob), '22023', 'null recipient is rejected');
+  perform pg_temp.expect_error(format('select public.set_checklist_reminder(%L,%L,%L,%L,array[%L]::uuid[])',
+    group_a, item_a, when_a, 'self', bob), '22023', 'self reminder cannot add another recipient');
+  perform public.set_checklist_reminder(group_a, item_a, when_a, 'members', array[bob,other_peer,bob]);
+  perform pg_temp.check_result((select audience = 'members' and cardinality(recipient_member_ids) = 2
+    and recipient_member_ids @> array[bob,other_peer] from public.read_checklist_reminders(group_a)
+    where owner_member_id = alice), 'author sees a deduplicated multi-member selection even when not selected');
+
+  perform set_config('request.jwt.claim.sub', other_peer_user, true);
+  perform pg_temp.check_result(exists (select 1 from public.read_checklist_reminders(group_a) where owner_member_id = alice),
+    'each explicitly selected member sees the reminder');
+  perform set_config('request.jwt.claim.sub', bob_user, true);
+  perform pg_temp.check_result(exists (select 1 from public.read_checklist_reminders(group_a) where owner_member_id = alice),
+    'the other explicitly selected member sees the reminder');
+  perform public.set_checklist_reminder(group_a, item_a, when_b, 'members', array[alice]);
+  perform public.set_checklist_reminder(group_a, item_a, null, 'members');
+  perform pg_temp.check_result(exists (select 1 from public.read_checklist_reminders(group_a) where owner_member_id = alice),
+    'selected member cannot modify or clear the author’s reminder');
+
+  perform set_config('request.jwt.claim.sub', alice_user, true);
+  perform public.set_checklist_reminder(group_a, item_a, when_a, 'members', array[bob]);
+  perform set_config('request.jwt.claim.sub', other_peer_user, true);
+  perform pg_temp.check_result(not exists (select 1 from public.read_checklist_reminders(group_a)
+    where owner_member_id = alice) and not exists (select 1 from public.checklist_reminders where owner_member_id = alice),
+    'unselected member sees no reminder through the RPC or table');
+  perform set_config('request.jwt.claim.sub', alice_user, true);
+  perform public.set_checklist_reminder(group_a, item_a, when_b, 'all');
+  perform pg_temp.check_result((select cardinality(recipient_member_ids) = 0
+    from public.read_checklist_reminders(group_a) where owner_member_id = alice),
+    'changing to everyone removes the explicit recipient list');
 
   perform set_config('request.jwt.claim.sub', outsider_user, true);
   perform pg_temp.check_result(not exists (select 1 from public.read_checklist_reminders(group_a)) and

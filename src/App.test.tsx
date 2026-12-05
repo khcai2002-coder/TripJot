@@ -296,7 +296,7 @@ test('pasted share links remain tappable in both direct and voted arrangements',
   const form = within(screen.getByRole('form', { name: '新增安排' }))
   const share = '小红书分享： https://xhslink.com/a/abc，收藏后见！\n另看（https://www.instagram.com/p/demo/?a=1&b=2）。'
   fireEvent.change(form.getByLabelText('标题'), { target: { value: '分享口袋清单' } })
-  fireEvent.change(form.getByLabelText('行程日期'), { target: { value: '2026-12-15' } })
+  fireEvent.click(form.getByRole('radio', { name: '第1天' }))
   fireEvent.change(form.getByLabelText('说明'), { target: { value: share } })
   fireEvent.click(form.getByRole('button', { name: '直接加入' }))
   await form.findByRole('status')
@@ -323,7 +323,9 @@ test('the preview group title can be renamed without changing boarding-pass date
   Object.defineProperty(HTMLDialogElement.prototype, 'close', { configurable: true, value(this: HTMLDialogElement) { this.open = false } })
   window.location.hash = '/demo'
   render(<App />)
-  const rename = screen.getByRole('button', { name: '修改小组名称' })
+  expect(screen.getByRole('button', { name: '重新开始规划' })).toBeVisible()
+  const rename = within(screen.getByRole('heading', { name: zh.demoTitle })).getByRole('button', { name: zh.demoTitle })
+  expect(rename).toHaveAttribute('aria-haspopup', 'dialog')
   fireEvent.click(rename)
   const dialog = within(screen.getByRole('dialog', { name: '修改小组名称' }))
   const input = dialog.getByRole('textbox', { name: '小组名称' })
@@ -332,4 +334,15 @@ test('the preview group title can be renamed without changing boarding-pass date
   fireEvent.click(dialog.getByRole('button', { name: '保存' }))
   expect(await screen.findByRole('heading', { name: '周末小队' })).toBeVisible()
   expect(screen.getByRole('article', { name: zh.boardingPass }).querySelector('time')).toHaveAttribute('datetime', '2026-12-15')
+})
+
+
+test('demo reopening planning remains a separate action beside the editable title', () => {
+  window.location.hash = '/demo'
+  render(<App />)
+  fireEvent.click(screen.getByRole('button', { name: '重新开始规划' }))
+  expect(screen.getByRole('heading', { name: '重新开始规划' })).toBeVisible()
+  expect(screen.queryByRole('article', { name: zh.boardingPass })).not.toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: '回到示例行程' }))
+  expect(screen.getByRole('article', { name: zh.boardingPass })).toBeVisible()
 })

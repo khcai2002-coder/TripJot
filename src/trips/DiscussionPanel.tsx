@@ -22,7 +22,7 @@ const copy = {
     heading: '讨论', notebook: '旅行讨论笔记本', extra: '时间、地点、费用和图片（选填）', arrangement: '新增安排', open: '投票中的提议', closed: '已结束的提议',
     noOpen: '目前没有投票中的提议。', noClosed: '还没有已结束的提议。', place: '地点', placeHint: '搜索地名，或直接保留输入的名称', required: '日期和标题必填，其余选填。', missingDay: '请选择行程日期。',
     photos: '图片（选填）', photoHint: '最多 5 张 JPG、PNG、WebP 或 GIF，每张最多 20 MB。仅本组可见，原图可能含拍摄位置。', tooManyPhotos: '每项安排最多添加 5 张照片。', removePhoto: '移除 ',
-    saving: '正在保存…', title: '标题', description: '说明', day: '行程日期', chooseDay: '请选择日期', time: '时间',
+    saving: '正在保存…', title: '标题', description: '说明', day: '行程日期', time: '时间',
     estimate: '预计费用', currency: '货币代码', voteCheck: '发起投票', publish: '送交投票',
     direct: '直接加入', addedDirect: '已加入时间线，无需投票。', posted: '提议已发布。', error: '未能保存，请重试。', blankTitle: '请输入标题。',
     badPrice: '金额须为有效数字；如填写货币代码，请用三个英文字母。',
@@ -38,7 +38,7 @@ const copy = {
     heading: 'Discussion', notebook: 'Trip discussion notebook', extra: 'Time, place, cost and photos (optional)', arrangement: 'Add arrangement', open: 'Open proposals', closed: 'Closed proposals',
     noOpen: 'There are no open proposals.', noClosed: 'There are no closed proposals yet.', place: 'Place', placeHint: 'Search by name, or keep what you type', required: 'Only the trip day and title are required.', missingDay: 'Choose a trip day.',
     photos: 'Photos (optional)', photoHint: 'Up to 5 JPG, PNG, WebP or GIF files, 20 MB each. Only this group can view them. Originals may contain location data.', tooManyPhotos: 'Choose up to 5 photos per arrangement.', removePhoto: 'Remove ',
-    saving: 'Saving…', title: 'Title', description: 'Details', day: 'Trip day', chooseDay: 'Choose a trip day', time: 'Time',
+    saving: 'Saving…', title: 'Title', description: 'Details', day: 'Trip day', time: 'Time',
     estimate: 'Estimated cost', currency: 'Currency code', voteCheck: 'Start a vote', publish: 'Submit for voting',
     direct: 'Add directly', addedDirect: 'Added to the timeline without a vote.', posted: 'Proposal posted.', error: 'Could not save. Try again.', blankTitle: 'Enter a title.',
     badPrice: 'Use a valid amount and, if entered, a three-letter currency code.',
@@ -165,10 +165,16 @@ function ArrangementForm({ days, perform, demo }: { days: TripDay[]; perform: Pe
           onChange={event => update('title', event.target.value)} required /></label>
         <label className="discussion-span notebook-note-body">{l.description}<textarea maxLength={2000} rows={6} value={fields.description}
           onChange={event => update('description', event.target.value)} /></label>
-        <label className="discussion-span">{l.day}<select required value={fields.day} onChange={event => update('day', event.target.value)}>
-          <option value="">{l.chooseDay}</option>
-          {days.map(({ day, date }) => <option key={date} value={date}>{dayLabel(day, language)} · {date}</option>)}
-        </select></label>
+        <fieldset className="discussion-span notebook-days">
+          <legend>{l.day}</legend>
+          <div className="notebook-day-grid">
+            {days.map(({ day, date }) => <label key={date} className="notebook-day">
+              <input type="radio" name={formId + '-trip-day'} value={date} checked={fields.day === date}
+                onChange={() => update('day', date)} required />
+              <span>{dayLabel(day, language)}</span>
+            </label>)}
+          </div>
+        </fieldset>
         <details className="discussion-span notebook-extras" open>
           <summary>{l.extra}</summary>
           <div className="discussion-fields">

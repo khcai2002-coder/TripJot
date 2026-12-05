@@ -11,7 +11,7 @@ import { demoPastTrip } from './tripHistory'
 import { mapPlaces } from './map4b'
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { Icon } from '../components/Icon'
-import { PageTitle } from '../components/Shell'
+import { Card, PageTitle, PillButton } from '../components/Shell'
 import { useT } from '../i18n/Language'
 import type { Item } from './api'
 import { countdown, dayTabs, inclusiveDays, isIsoDate, localDate, shiftDate } from './dates'
@@ -237,8 +237,8 @@ function TimelineEntries({ items, heading, compact = false, photosByItem }: {
   </section>
 }
 
-export function Itinerary({ title, start, end, country, confirmed, items, sample = false, actions, demoToday, discussion, photoGroup, historyTab, archiveBack, demoArrangementPhotos, photoPreview }: Ticket & {
-  title: string; confirmed: string; sample?: boolean; actions?: ReactNode; demoToday?: string; discussion?: DiscussionController; photoGroup?: PhotoGroup
+export function Itinerary({ title, start, end, country, confirmed, items, sample = false, actions, saveName, demoToday, discussion, photoGroup, historyTab, archiveBack, demoArrangementPhotos, photoPreview }: Ticket & {
+  title: string; confirmed: string; sample?: boolean; actions?: ReactNode; saveName?: (title: string) => Promise<void>; demoToday?: string; discussion?: DiscussionController; photoGroup?: PhotoGroup
   historyTab?: ReturnType<typeof useHistoryTab>; archiveBack?: string; demoArrangementPhotos?: ArrangementPhotoIndex; photoPreview?: PreviewPhotoWall
 }) {
   const { t } = useT()
@@ -268,7 +268,7 @@ export function Itinerary({ title, start, end, country, confirmed, items, sample
     <header className="itinerary-heading">
       <div className="itinerary-title-row">
         <svg className="title-rays" viewBox="0 0 24 32" aria-hidden="true"><path d="m20 10-8-7m5 14L3 14m14 10L6 29" /></svg>
-        <PageTitle>{title}</PageTitle>
+        {saveName && section === 'plan' ? <GroupNameEditor title={title} save={saveName} /> : <PageTitle>{title}</PageTitle>}
         <div className="heading-flight" aria-hidden="true">
           <svg className="heading-clover" viewBox="0 0 26 27" aria-hidden="true">
             <path d="M12 16C1 17 2 7 9 10 5 1 16 1 15 9c7-7 14 3 5 6 7 6-2 12-7 4-1 3-3 5-6 6z" />
@@ -323,6 +323,7 @@ export function DemoPage({ past = false }: { past?: boolean }) {
   const historyTab = useHistoryTab()
   const [started] = useState(Date.now)
   const [demoName, setDemoName] = useState('')
+  const [demoPlanning, setDemoPlanning] = useState(false)
   const [now, setNow] = useState(started)
   const previewPhotoUrls = useRef(new Set<string>())
   useEffect(() => {
@@ -374,8 +375,18 @@ export function DemoPage({ past = false }: { past?: boolean }) {
     byItem: Object.fromEntries(snapshot.items.flatMap(item => allDemoPhotos[item.id] ? [[item.id, allDemoPhotos[item.id]]] : [])),
     byProposal: Object.fromEntries(snapshot.proposals.flatMap(item => allDemoPhotos[item.id] ? [[item.id, allDemoPhotos[item.id]]] : [])),
   }
-  return <Itinerary historyTab={historyTab} photoPreview={photoPreview} demoArrangementPhotos={demoArrangementPhotos} archiveBack={past ? archiveBack : undefined} title={(!past && demoName) || t(past ? 'demoPastTitle' : 'demoTitle')} country="PT"
-    actions={!past && <GroupNameEditor title={demoName || t('demoTitle')} save={async title => { setDemoName(title) }} />}
+  const title = (!past && demoName) || t(past ? 'demoPastTitle' : 'demoTitle')
+  if (!past && demoPlanning) return <>
+    <PageTitle>{title}</PageTitle>
+    <Card className="trip-panel">
+      <h2>{t('reopen')}</h2>
+      <p>{t('demoReopenInfo')}</p>
+      <PillButton onClick={() => setDemoPlanning(false)}>{t('demoBackToPlan')}</PillButton>
+    </Card>
+  </>
+  return <Itinerary historyTab={historyTab} photoPreview={photoPreview} demoArrangementPhotos={demoArrangementPhotos} archiveBack={past ? archiveBack : undefined} title={title} country="PT"
+    saveName={past ? undefined : async next => { setDemoName(next) }}
+    actions={!past && <div className="itinerary-actions"><PillButton onClick={() => setDemoPlanning(true)}>{t('reopen')}</PillButton></div>}
     start={start} end={past ? demoPastTrip.end : shiftDate(start, 6)}
     confirmed={past ? demoPastTrip.confirmed : '2026-11-21T12:00:00'} items={items} sample demoToday={demoToday}
     discussion={{ snapshot, perform }} />

@@ -142,8 +142,12 @@ export function applyDemoDiscussion(snapshot: DiscussionSnapshot, action: Discus
       if (!latest.checklist.some(item => item.id === action.id)) return latest
       const reminders = (latest.reminders ?? []).filter(reminder =>
         reminder.checklist_item_id !== action.id || reminder.owner_member_id !== memberId)
+      const recipients = [...new Set(action.memberIds ?? [])]
+      if (action.remindAt && action.audience === 'members' && (!recipients.length
+        || recipients.some(id => !latest.members.some(member => member.id === id)))) return latest
       if (action.remindAt) reminders.push({
         checklist_item_id: action.id, owner_member_id: memberId, audience: action.audience, remind_at: action.remindAt,
+        ...(action.audience === 'members' ? { recipient_member_ids: recipients } : {}),
       })
       return { ...latest, reminders }
     }
