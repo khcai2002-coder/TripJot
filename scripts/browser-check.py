@@ -408,7 +408,7 @@ def check_discussion(page, width, language, screenshots=None):
     reminder.click()
     future = (datetime.now() + timedelta(minutes=30)).strftime("%Y-%m-%dT%H:%M")
     checklist_panel.get_by_label(re.compile("提醒时间|Reminder time")).fill(future)
-    checklist_panel.get_by_label(re.compile("提醒对象|Remind")).select_option("all")
+    checklist_panel.get_by_role("combobox").select_option("all")
     checklist_panel.get_by_role("button", name="保存" if language == "zh" else "Save", exact=True).click()
     expect(checklist_panel.get_by_text(re.compile("已设置提醒|Reminder scheduled"))).to_be_visible()
     expect(checklist_panel.locator(".direct-trip-tick")).to_have_count(0)
