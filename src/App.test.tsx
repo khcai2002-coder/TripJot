@@ -44,7 +44,7 @@ test('demo shows only the requested itinerary panels in All and Day without the 
   render(<App />)
   expect(screen.getByText(zh.sampleLabel)).toBeVisible()
   expect(screen.getByRole('img', { name: '葡萄牙' })).toBeVisible()
-  expect(screen.queryByText('葡萄牙')).not.toBeInTheDocument()
+  expect(screen.getByText('葡萄牙', { selector: 'b' }).closest('.ticket-country')).toHaveAttribute('aria-hidden', 'true')
   expect(screen.getByText('7 天')).toBeVisible()
   const oldNames = [zh.stay, zh.transport, zh.see, zh.eat, zh.book]
   const checkNoCategories = () => {
@@ -76,7 +76,7 @@ test('demo shows only the requested itinerary panels in All and Day without the 
   expect(fetch).not.toHaveBeenCalled()
 })
 
-test('keeps all ticket labels and renders empty definitions for blank values', () => {
+test('shows filled flight details and hides blank ones on the ticket', () => {
   render(<LanguageProvider><BoardingPass country="PT" start="2028-03-01" end="2028-03-03" items={[{
     id: 'transport', type: 'transport', title: 'Flight', body: null, day_date: null,
     cost_estimate: null, currency: null, meta: { flight: 'TP123', seat: ' ', gate: '' },
@@ -84,19 +84,19 @@ test('keeps all ticket labels and renders empty definitions for blank values', (
   const ticket = screen.getByRole('article', { name: zh.boardingPass })
   expect(within(ticket).getByText(zh.flight)).toBeVisible()
   expect(within(ticket).getByText('TP123')).toBeVisible()
-  expect(within(ticket).getByText(zh.seat)).toBeVisible()
-  expect(within(ticket).getByText(zh.gate)).toBeVisible()
-  expect(within(ticket).getAllByRole('definition').map(node => node.textContent)).toEqual(['3 天', 'TP123', '', ''])
+  expect(within(ticket).queryByText(zh.seat)).not.toBeInTheDocument()
+  expect(within(ticket).queryByText(zh.gate)).not.toBeInTheDocument()
+  expect(within(ticket).getAllByRole('definition').map(node => node.textContent)).toEqual(['3 天', 'TP123'])
 })
 
 test.each([
-  ['zh', '2026年12月28日', '2027年1月3日'],
-  ['en', 'Dec 28, 2026', 'Jan 3, 2027'],
+  ['zh', '周一 · 2026', '周日 · 2027'],
+  ['en', 'Mon · 2026', 'Sun · 2027'],
 ])('shows both years on a cross-year ticket in %s', (language, departure, arrival) => {
   localStorage.setItem('tripmate-language', language)
-  render(<LanguageProvider><BoardingPass country="PT" start="2026-12-28" end="2027-01-03" items={[]} /></LanguageProvider>)
-  expect(screen.getByText(departure).closest('time')).toHaveTextContent(language === 'zh' ? '(周一)' : '(Mon)')
-  expect(screen.getByText(arrival).closest('time')).toHaveTextContent(language === 'zh' ? '(周日)' : '(Sun)')
+  const { container } = render(<LanguageProvider><BoardingPass country="PT" start="2026-12-28" end="2027-01-03" items={[]} /></LanguageProvider>)
+  expect(container.querySelector('.ticket-start time')).toHaveTextContent('12/28' + departure)
+  expect(container.querySelector('.ticket-end time')).toHaveTextContent('1/3' + arrival)
 })
 
 test('defaults to Chinese and remembers a language change on the demo route', () => {
@@ -139,14 +139,14 @@ test.each(['PT', 'NZ'])('renders the decorative footer for %s', country => {
   }
 })
 
-test('shows the computed demo countdown percentage above the suitcase', () => {
+test('shows the computed demo countdown percentage above the plane marker', () => {
   vi.setSystemTime(new Date(2026, 11, 3, 12))
   window.location.hash = '/demo'
   render(<App />)
   const track = screen.getByRole('progressbar')
   expect(track).toHaveAttribute('aria-valuenow', '50')
   expect(within(track).getByText('50%')).toHaveClass('percent')
-  expect(track.querySelector('.suitcase')).toHaveAttribute('aria-hidden', 'true')
+  expect(track.querySelector('.countdown-plane svg')).toHaveAttribute('aria-hidden', 'true')
 })
 
 test('moves the selected navigation state between sections', () => {
@@ -211,9 +211,9 @@ test('a real trip does not read or use the demo query override', () => {
   expect(search).not.toHaveBeenCalled()
 })
 
-test('uses a small side-view heading airplane and a hidden dashed arrow between the dates', () => {
+test('marks the boarding pass with a line plane icon and a hidden flight path between the dates', () => {
   const { container } = render(<LanguageProvider><BoardingPass country="PT" start="2026-12-15" end="2026-12-21" items={[]} /></LanguageProvider>)
-  expect(container.querySelector('.ticket-main h2 .airplane')).toHaveAttribute('aria-hidden', 'true')
+  expect(container.querySelector('.ticket-chip .airplane')).toHaveAttribute('aria-hidden', 'true')
   expect(container.querySelector('.ticket-dates .airplane')).toBeNull()
   expect(container.querySelector('.ticket-direction')).toHaveAttribute('aria-hidden', 'true')
   expect(container.querySelector('.ticket-direction path')).toBeInTheDocument()
