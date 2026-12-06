@@ -162,6 +162,17 @@ export async function performDiscussionAction(target_group: string, action: Disc
       target_group, target_item: action.id ?? null, entry: action.entry,
     })); return true
     case 'removeBudget': unwrap(await db.rpc('budget_remove', { target_group, target_item: action.id })); return true
+    case 'cancelProposal': {
+      const paths = unwrap(await db.rpc('discussion_cancel', {
+        target_group, target_proposal: action.proposalId,
+      })) as string[] | null
+      // The proposal is gone; its photo files are now unattached and only the
+      // uploader may delete them. Storage skips files the caller cannot remove.
+      if (paths?.length) {
+        try { await db.storage.from('arrangement-photos').remove(paths) } catch { /* best effort */ }
+      }
+      return true
+    }
   }
 }
 

@@ -34,6 +34,7 @@ const copy = {
     rule: '投票限时 24 小时。是否采纳以全体成员人数计算，包括未投票者。',
     typeNames: { stay: '住宿', transport: '交通', see: '景点', eat: '美食', book: '提前预订', place: '地点', timeline: '时间线', budget_note: '预算备注' },
     decision: { adopt: '采纳', reject: '不采纳' },
+    cancel: '取消提议', cancelAsk: '确定取消这个提议吗？投票、评论和图片会一起删除。', cancelYes: '确定取消', cancelNo: '保留',
   },
   en: {
     heading: 'Discussion', notebook: 'Trip discussion notebook', newArrangement: 'Add arrangement', closeSheet: 'Close',
@@ -51,6 +52,7 @@ const copy = {
     rule: 'Voting runs for 24 hours. Decisions count everyone in the group, including members who have not voted.',
     typeNames: { stay: 'Stay', transport: 'Transport', see: 'See', eat: 'Eat', book: 'Book ahead', place: 'Place', timeline: 'Timeline', budget_note: 'Budget note' },
     decision: { adopt: 'Adopt', reject: 'Do not adopt' },
+    cancel: 'Cancel proposal', cancelAsk: 'Cancel this proposal? Its votes, comments and photos will be deleted.', cancelYes: 'Yes, cancel it', cancelNo: 'Keep it',
   },
 }
 
@@ -229,6 +231,7 @@ function ProposalCard({ proposal, snapshot, days, perform, now, photos }: {
   const l = copy[language]
   const headingId = useId()
   const [comment, setComment] = useState('')
+  const [asking, setAsking] = useState(false)
   const { run, pending, failed } = useAction(perform)
   const votes = snapshot.votes.filter(vote => vote.proposal_id === proposal.id)
   const comments = snapshot.comments.filter(entry => entry.proposal_id === proposal.id)
@@ -236,6 +239,7 @@ function ProposalCard({ proposal, snapshot, days, perform, now, photos }: {
   const day = days.find(entry => entry.date === proposal.day_date)
   const open = proposal.status === 'open'
   const ended = Date.parse(proposal.deadline_at) <= now
+  const canCancel = open && !ended && proposal.created_by === snapshot.memberId
   const ownVote = votes.find(vote => vote.member_id === snapshot.memberId)?.choice
   const voteLabel = (choice: typeof choices[number], count: number) => l.decision[choice] + ' (' + count + ')'
   const displayCost = proposal.cost_estimate !== null && proposal.currency
@@ -265,7 +269,17 @@ function ProposalCard({ proposal, snapshot, days, perform, now, photos }: {
       <span>{day ? dayLabel(day.day, language) : proposal.day_date ?? l.unassigned}
         {proposal.time ? ' · ' + proposal.time.slice(0, 5) : ''}</span>
       {displayCost !== null && <span>{l.estimate}: {displayCost}</span>}
+      {canCancel && !asking && <button type="button" className="discussion-btn discussion-cancel" disabled={pending}
+        onClick={() => setAsking(true)}>{l.cancel}</button>}
     </div>
+    {canCancel && asking && <div className="discussion-cancel-ask" role="group" aria-label={l.cancel}>
+      <p>{l.cancelAsk}</p>
+      <div>
+        <button type="button" className="discussion-btn discussion-cancel-yes" disabled={pending}
+          onClick={() => void run({ kind: 'cancelProposal', proposalId: proposal.id }).then(done => { if (!done) setAsking(false) })}>{l.cancelYes}</button>
+        <button type="button" className="discussion-btn" disabled={pending} autoFocus onClick={() => setAsking(false)}>{l.cancelNo}</button>
+      </div>
+    </div>}
     {proposal.location_name && <p className="discussion-message">{l.place}: {proposal.location_name}</p>}
     {proposal.body && <ArrangementNote className="discussion-message" body={proposal.body} />}
     {!!photos?.length && <div className="proposal-arrangement-photos">

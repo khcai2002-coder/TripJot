@@ -98,6 +98,11 @@
   outline-offset: 2px;
 }
 .discussion-error { color: #8d2c23; font-size: .93rem; }
+.discussion-details .discussion-cancel { margin-inline-start: auto; min-height: 36px; padding: .2rem .55rem; background: #f9d3d6; font-size: .82rem; }
+.discussion-cancel-ask { display: grid; gap: .45rem; padding: .6rem .7rem; border: 1.5px dashed #8d2c23; border-radius: 10px; background: #fff1ef; color: #5a2019; }
+.discussion-cancel-ask p { margin: 0; font-size: .9rem; }
+.discussion-cancel-ask div { display: flex; flex-wrap: wrap; gap: .5rem; }
+.discussion-cancel-yes { background: #f9d3d6; }
 .discussion-caption {
   display: flex;
   flex-wrap: wrap;

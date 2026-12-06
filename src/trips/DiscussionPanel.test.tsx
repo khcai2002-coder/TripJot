@@ -99,6 +99,33 @@ test('shows English vote counts and who voted, lets the member change their vote
   expect(within(screen.getByRole('region', { name: 'Closed proposals' })).getByText('Adopted')).toBeVisible()
 })
 
+test('only the proposer sees a cancel button on an open proposal, and must confirm', async () => {
+  const data = snapshot()
+  data.proposals = [...data.proposals, { ...data.proposals[0], id: 'mine', title: 'My idea', created_by: memberId }]
+  const perform = openPanel('en', data)
+  const open = screen.getByRole('region', { name: 'Open proposals' })
+  const theirs = within(open).getByRole('article', { name: 'River house' })
+  expect(within(theirs).queryByRole('button', { name: 'Cancel proposal' })).not.toBeInTheDocument()
+  const mine = within(open).getByRole('article', { name: 'My idea' })
+  fireEvent.click(within(mine).getByRole('button', { name: 'Cancel proposal' }))
+  expect(perform).not.toHaveBeenCalled()
+  fireEvent.click(within(mine).getByRole('button', { name: 'Keep it' }))
+  expect(perform).not.toHaveBeenCalled()
+  fireEvent.click(within(mine).getByRole('button', { name: 'Cancel proposal' }))
+  fireEvent.click(within(mine).getByRole('button', { name: 'Yes, cancel it' }))
+  expect(perform).toHaveBeenLastCalledWith({ kind: 'cancelProposal', proposalId: 'mine' })
+  await waitFor(() => expect(within(mine).getByRole('button', { name: 'Yes, cancel it' })).toBeEnabled())
+})
+
+test('the cancel button is in Chinese and hidden on closed proposals', () => {
+  const data = snapshot()
+  data.proposals = data.proposals.map(p => ({ ...p, created_by: memberId }))
+  openPanel('zh', data)
+  expect(screen.getAllByRole('button', { name: '取消提议' })).toHaveLength(1)
+  fireEvent.click(screen.getByRole('tab', { name: /^已结束/ }))
+  expect(screen.queryByRole('button', { name: '取消提议' })).not.toBeInTheDocument()
+})
+
 test('the single arrangement form defaults to direct and only requests a vote when selected, in Chinese', async () => {
   const perform = openPanel('zh')
   const form = arrangementForm('新增安排')

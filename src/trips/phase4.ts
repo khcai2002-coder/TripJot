@@ -53,6 +53,7 @@ export type DiscussionAction =
   | { kind: 'setReminder'; id: string; remindAt: string | null; audience: ReminderAudience; memberIds?: string[] }
   | { kind: 'saveBudget'; id?: string; entry: BudgetEntry }
   | { kind: 'removeBudget'; id: string }
+  | { kind: 'cancelProposal'; proposalId: string }
 
 export type DiscussionController = {
   snapshot: DiscussionSnapshot

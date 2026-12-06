@@ -124,6 +124,14 @@ export function applyDemoDiscussion(snapshot: DiscussionSnapshot, action: Discus
       if ((entry.type === 'timeline' || entry.arrangement) && !entry.as_proposal) return { ...latest, items: [...latest.items, toItem(proposal)] }
       return { ...latest, proposals: [proposal, ...latest.proposals] }
     }
+    case 'cancelProposal': {
+      const target = latest.proposals.find(entry => entry.id === action.proposalId)
+      if (!target || target.status !== 'open' || target.created_by !== memberId) return latest
+      return { ...latest,
+        proposals: latest.proposals.filter(entry => entry.id !== action.proposalId),
+        votes: latest.votes.filter(vote => vote.proposal_id !== action.proposalId),
+        comments: latest.comments.filter(entry => entry.proposal_id !== action.proposalId) }
+    }
     case 'vote': {
       if (!latest.proposals.some(entry => entry.id === action.proposalId && entry.status === 'open')) return latest
       const votes = latest.votes.filter(vote => !(vote.proposal_id === action.proposalId && vote.member_id === memberId))

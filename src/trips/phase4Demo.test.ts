@@ -58,3 +58,19 @@ test('a unified arrangement keeps its time and original place when adopted and j
   expect(timeline.map(i => i.id)).toEqual(expect.arrayContaining(['direct', 'voted', 'demo-schedule']))
   expect(timeline.some(i => i.id === 'demo-place-lisbon')).toBe(false)
 })
+
+test('offline demo lets only the proposer cancel an open proposal, with its votes and comments', () => {
+  const entry = { title: 'Night market', type: 'see' as const, day_date: '2026-12-15', as_proposal: true }
+  let s = applyDemoDiscussion(seed(), { kind: 'add', entry }, time, 'mine')
+  s = vote(s, 'mine', 'demo-wei', 'adopt')
+  s = applyDemoDiscussion(s, { kind: 'comment', proposalId: 'mine', body: 'Yes!' }, time)
+  const theirs = opened(seed())
+  expect(applyDemoDiscussion({ ...s, memberId: first }, { kind: 'cancelProposal', proposalId: theirs }, time)
+    .proposals.some(p => p.id === theirs)).toBe(true)
+  expect(applyDemoDiscussion({ ...s, memberId: 'demo-wei' }, { kind: 'cancelProposal', proposalId: 'mine' }, time)
+    .proposals.some(p => p.id === 'mine')).toBe(true)
+  const cancelled = applyDemoDiscussion({ ...s, memberId: first }, { kind: 'cancelProposal', proposalId: 'mine' }, time)
+  expect(cancelled.proposals.some(p => p.id === 'mine')).toBe(false)
+  expect(cancelled.votes.some(v => v.proposal_id === 'mine')).toBe(false)
+  expect(cancelled.comments.some(c => c.proposal_id === 'mine')).toBe(false)
+})
