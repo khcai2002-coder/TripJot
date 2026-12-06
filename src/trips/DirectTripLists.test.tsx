@@ -3,7 +3,7 @@ import '@testing-library/jest-dom/vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
 import { LanguageProvider } from '../i18n/Language'
-import { DirectTripLists } from './DirectTripLists'
+import { DirectTripLists, dueReminders } from './DirectTripLists'
 import type { DiscussionAction, DiscussionSnapshot } from './phase4'
 import { applyDemoDiscussion } from './phase4Demo'
 
@@ -87,6 +87,30 @@ test('keeps estimates separate by currency and manages budget without a vote', a
     kind: 'saveBudget', id: 'flight', entry: { title: 'Plane', category: 'flight', amount: 15.25, currency: 'EUR' },
   })
   expect(perform).toHaveBeenCalledTimes(1)
+})
+
+test('deletes a manual budget entry from its edit form', async () => {
+  const perform = setup('en', true)
+  const list = within(screen.getByRole('region', { name: 'Estimated budget' }))
+  fireEvent.click(list.getByRole('button', { name: 'Edit: Lunch' }))
+  fireEvent.click(list.getByRole('button', { name: 'Delete' }))
+  await waitFor(() => expect(list.queryByRole('spinbutton')).not.toBeInTheDocument())
+  expect(perform).toHaveBeenCalledWith({ kind: 'removeBudget', id: 'meal' })
+})
+
+test('hides the add row on a read-only trip page', () => {
+  localStorage.setItem('tripmate-language', 'en')
+  render(<LanguageProvider><DirectTripLists snapshot={snapshot} perform={vi.fn()} readOnly /></LanguageProvider>)
+  expect(screen.queryByRole('button', { name: /Add checklist item/ })).not.toBeInTheDocument()
+})
+
+test('stops counting a due reminder once the viewer has ticked the item', () => {
+  const due = '2000-01-01T12:00:00Z'
+  const data = { ...snapshot, reminders: [
+    { checklist_item_id: 'pack', owner_member_id: 'jia', audience: 'all' as const, remind_at: due },
+    { checklist_item_id: 'rooms', owner_member_id: 'jia', audience: 'all' as const, remind_at: due },
+  ] }
+  expect(dueReminders(data, Date.now()).map(row => row.checklist_item_id)).toEqual(['pack'])
 })
 
 test('uses Chinese copy by default without replacing the member text', () => {

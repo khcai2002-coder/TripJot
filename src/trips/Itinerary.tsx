@@ -347,7 +347,7 @@ export function Itinerary({ title, start, end, country, confirmed, items, sample
           illustrated dayNumber={dayNumber} sample={sample} />
         <div className="sketch-itinerary-side">
           {discussion && <DailyPlan start={start} end={end} items={discussion.snapshot.items} onSelect={selectDay} />}
-          {discussion && <DirectTripLists snapshot={discussion.snapshot} perform={discussion.perform} />}
+          {discussion && <DirectTripLists snapshot={discussion.snapshot} perform={discussion.perform} readOnly={!!archiveBack} />}
         </div>
       </div>}
     </> : section === 'notes' ?

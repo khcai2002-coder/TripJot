@@ -163,6 +163,7 @@
 }
 
 .direct-trip-card .direct-trip-save { background: #fbe078; font-weight: 700; }
+.direct-trip-card .direct-trip-remove { margin-inline-start: auto; background: #f9d3d6; }
 
 .direct-trip-total {
   display: flex;

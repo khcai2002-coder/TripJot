@@ -256,7 +256,8 @@ function GroupRoute({ id, archive }: { id: string; archive: boolean }) {
 
   const { group, members, memberId, proposals, votes, items, discussion } = result.data
   const creator = group.creator_member_id === memberId
-  const saveName = creator && !archive ? async (name: string) => {
+  const notebookReady = group.status !== 'confirmed' || !discussion || discussion.reminders !== undefined
+  const saveName = creator && !archive && notebookReady ? async (name: string) => {
     await renameGroup(id, name)
     refresh()
   } : undefined

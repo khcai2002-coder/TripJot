@@ -6,12 +6,12 @@ import './trip-tools.css'
 
 const copy = {
   zh: {
-    bell: '站内提醒', due: '{n} 条提醒已到时间', none: '暂时没有到时间的提醒',
+    bell: '站内提醒', due: '{n} 条提醒已到时间', dueOne: '1 条提醒已到时间', none: '暂时没有到时间的提醒',
     more: '更多操作', reopenTitle: '重新开始规划？', cancel: '取消',
     reopenInfo: '行程会回到规划阶段，之后需要重新确认行程。已有的提议、投票和待办都会保留。',
   },
   en: {
-    bell: 'In-site reminders', due: '{n} reminders due', none: 'No reminders due',
+    bell: 'In-site reminders', due: '{n} reminders due', dueOne: '1 reminder due', none: 'No reminders due',
     more: 'More actions', reopenTitle: 'Reopen planning?', cancel: 'Cancel',
     reopenInfo: 'The trip goes back to planning and will need to be confirmed again. Existing proposals, votes and to-dos are kept.',
   },
@@ -42,7 +42,7 @@ export function ReminderBell({ snapshot, onOpen }: { snapshot: DiscussionSnapsho
   }, [])
   if (!snapshot.reminders) return null
   const count = dueReminders(snapshot, now).length
-  const label = l.bell + ' · ' + (count ? l.due.replace('{n}', String(count)) : l.none)
+  const label = l.bell + ' · ' + (count === 1 ? l.dueOne : count ? l.due.replace('{n}', String(count)) : l.none)
   return <button type="button" className={'trip-tool trip-bell' + (count ? ' trip-bell-due' : '')} aria-label={label} title={label} onClick={onOpen}>
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 20a2 2 0 0 0 4 0" /></svg>
     {count > 0 && <span className="trip-bell-count" aria-hidden="true">{count > 9 ? '9+' : count}</span>}
@@ -76,8 +76,9 @@ export function TripMenu({ reopenLabel, onReopen, disabled = false }: {
       aria-haspopup="menu" aria-expanded={open} aria-controls={open ? menuId : undefined} onClick={() => setOpen(!open)}>
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01" /></svg>
     </button>
-    {open && <div className="trip-menu-list" role="menu" id={menuId} aria-label={l.more}>
-      <button type="button" role="menuitem" autoFocus disabled={disabled} onClick={() => {
+    {open && <div className="trip-menu-list" role="menu" id={menuId} aria-label={l.more}
+      tabIndex={disabled ? -1 : undefined} ref={node => { if (disabled) node?.focus() }}>
+      <button type="button" role="menuitem" autoFocus={!disabled} aria-disabled={disabled || undefined} disabled={disabled} onClick={() => {
         setOpen(false)
         openDialog(dialog.current)
       }}>

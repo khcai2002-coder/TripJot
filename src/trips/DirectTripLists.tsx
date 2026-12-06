@@ -8,6 +8,7 @@ type Props = {
   perform: (action: DiscussionAction) => Promise<boolean>
   manage?: boolean
   section?: 'checklist' | 'budget'
+  readOnly?: boolean
 }
 
 type BudgetCategory = DiscussionSnapshot['budget'][number]['category']
@@ -109,10 +110,11 @@ function RowActions({ name, copy, busy, edit, remove }: {
   </div>
 }
 
-function FormActions({ copy, busy, cancel }: { copy: Copy; busy: boolean; cancel: () => void }) {
+function FormActions({ copy, busy, cancel, remove }: { copy: Copy; busy: boolean; cancel: () => void; remove?: () => void }) {
   return <div className="direct-trip-form-actions">
     <button type="submit" className="direct-trip-save" disabled={busy}>{copy.save}</button>
     <button type="button" disabled={busy} onClick={cancel}>{copy.cancel}</button>
+    {remove && <button type="button" className="direct-trip-remove" disabled={busy} onClick={remove}>{copy.remove}</button>}
   </div>
 }
 
@@ -134,7 +136,9 @@ function visibleReminders(snapshot: DiscussionSnapshot, manage: boolean) {
 
 /** Reminders that are due for the current member, as shown with "Checklist reminder due" in the trip checklist. */
 export function dueReminders(snapshot: DiscussionSnapshot, now: number) {
-  const ids = new Set(snapshot.checklist.map(row => row.id))
+  // Items the viewer has already ticked no longer count as due for them.
+  const ids = new Set(snapshot.checklist.filter(row =>
+    !(row.ticked_members ?? (row.ticked_by ? [row.ticked_by] : [])).includes(snapshot.memberId)).map(row => row.id))
   return (visibleReminders(snapshot, false) ?? []).filter(row => {
     const time = Date.parse(row.remind_at)
     return ids.has(row.checklist_item_id) && Number.isFinite(time) && time <= now
@@ -142,7 +146,7 @@ export function dueReminders(snapshot: DiscussionSnapshot, now: number) {
   })
 }
 
-function Checklist({ snapshot, perform, copy, language, manage = false }: Props & { copy: Copy; language: 'zh' | 'en' }) {
+function Checklist({ snapshot, perform, copy, language, manage = false, readOnly = false }: Props & { copy: Copy; language: 'zh' | 'en' }) {
   const heading = useId()
   const { busy, error, setError, run } = useMutation(perform, copy.failed)
   const [editor, setEditor] = useState<{ id?: string; text: string } | null>(null)
@@ -299,7 +303,7 @@ function Checklist({ snapshot, perform, copy, language, manage = false }: Props 
         </li>
       })}
     </ul>
-    {!manage && (editorForm || <button type="button" className="direct-trip-add-row" disabled={busy}
+    {!manage && !readOnly && (editorForm || <button type="button" className="direct-trip-add-row" disabled={busy}
       onClick={() => open({ text: '' })}><span aria-hidden="true">＋</span>{copy.addTask}</button>)}
   </section>
 }
@@ -366,7 +370,10 @@ function Budget({ snapshot, perform, copy, language, manage = false }: Props & {
         <input required maxLength={3} pattern="[A-Za-z]{3}" placeholder="MYR" value={editor.currency} disabled={busy}
           autoCapitalize="characters" spellCheck={false} onChange={event => setEditor({ ...editor, currency: event.target.value })} />
       </label>
-      <FormActions copy={copy} busy={busy} cancel={() => open(null)} />
+      <FormActions copy={copy} busy={busy} cancel={() => open(null)} remove={() => {
+        const id = editor.id
+        void run({ kind: 'removeBudget', id }).then(done => { if (done) setEditor(null) })
+      }} />
     </form>}
     {error && <p className="direct-trip-error" role="alert">{error}</p>}
     {manage && !snapshot.budget.length ? <p className="direct-trip-muted">{copy.noBudgetEdit}</p>
