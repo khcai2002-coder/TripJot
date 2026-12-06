@@ -8,6 +8,7 @@ import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { useT } from '../i18n/Language'
 import { dayTabs, isIsoDate } from './dates'
 import type { DiscussionAction, DiscussionSnapshot } from './phase4'
+import { DirectTripLists } from './DirectTripLists'
 import './discussion.css'
 
 const choices = ['adopt', 'reject'] as const
@@ -18,10 +19,11 @@ type TripDay = ReturnType<typeof dayTabs>[number]
 
 const copy = {
   zh: {
-    heading: '讨论', arrangement: '新增安排', open: '投票中的提议', closed: '已结束的提议',
+    heading: '讨论', notebook: '旅行讨论笔记本', newArrangement: '新增安排', closeSheet: '关闭',
+    shortTabs: { open: '投票中', closed: '已结束', checklist: '待办', budget: '预算' }, extra: '时间、地点、费用和图片（选填）', arrangement: '新增安排', open: '投票中的提议', closed: '已结束的提议',
     noOpen: '目前没有投票中的提议。', noClosed: '还没有已结束的提议。', place: '地点', placeHint: '搜索地名，或直接保留输入的名称', required: '日期和标题必填，其余选填。', missingDay: '请选择行程日期。',
     photos: '图片（选填）', photoHint: '最多 5 张 JPG、PNG、WebP 或 GIF，每张最多 20 MB。仅本组可见，原图可能含拍摄位置。', tooManyPhotos: '每项安排最多添加 5 张照片。', removePhoto: '移除 ',
-    saving: '正在保存…', title: '标题', description: '说明', day: '行程日期', chooseDay: '请选择日期', time: '时间',
+    saving: '正在保存…', title: '标题', description: '说明', day: '行程日期', time: '时间',
     estimate: '预计费用', currency: '货币代码', voteCheck: '发起投票', publish: '送交投票',
     direct: '直接加入', addedDirect: '已加入时间线，无需投票。', posted: '提议已发布。', error: '未能保存，请重试。', blankTitle: '请输入标题。',
     badPrice: '金额须为有效数字；如填写货币代码，请用三个英文字母。',
@@ -32,12 +34,14 @@ const copy = {
     rule: '投票限时 24 小时。是否采纳以全体成员人数计算，包括未投票者。',
     typeNames: { stay: '住宿', transport: '交通', see: '景点', eat: '美食', book: '提前预订', place: '地点', timeline: '时间线', budget_note: '预算备注' },
     decision: { adopt: '采纳', reject: '不采纳' },
+    cancel: '取消提议', cancelAsk: '确定取消这个提议吗？投票、评论和图片会一起删除。', cancelYes: '确定取消', cancelNo: '保留',
   },
   en: {
-    heading: 'Discussion', arrangement: 'Add arrangement', open: 'Open proposals', closed: 'Closed proposals',
+    heading: 'Discussion', notebook: 'Trip discussion notebook', newArrangement: 'Add arrangement', closeSheet: 'Close',
+    shortTabs: { open: 'Voting', closed: 'Closed', checklist: 'To-dos', budget: 'Budget' }, extra: 'Time, place, cost and photos (optional)', arrangement: 'Add arrangement', open: 'Open proposals', closed: 'Closed proposals',
     noOpen: 'There are no open proposals.', noClosed: 'There are no closed proposals yet.', place: 'Place', placeHint: 'Search by name, or keep what you type', required: 'Only the trip day and title are required.', missingDay: 'Choose a trip day.',
     photos: 'Photos (optional)', photoHint: 'Up to 5 JPG, PNG, WebP or GIF files, 20 MB each. Only this group can view them. Originals may contain location data.', tooManyPhotos: 'Choose up to 5 photos per arrangement.', removePhoto: 'Remove ',
-    saving: 'Saving…', title: 'Title', description: 'Details', day: 'Trip day', chooseDay: 'Choose a trip day', time: 'Time',
+    saving: 'Saving…', title: 'Title', description: 'Details', day: 'Trip day', time: 'Time',
     estimate: 'Estimated cost', currency: 'Currency code', voteCheck: 'Start a vote', publish: 'Submit for voting',
     direct: 'Add directly', addedDirect: 'Added to the timeline without a vote.', posted: 'Proposal posted.', error: 'Could not save. Try again.', blankTitle: 'Enter a title.',
     badPrice: 'Use a valid amount and, if entered, a three-letter currency code.',
@@ -48,6 +52,7 @@ const copy = {
     rule: 'Voting runs for 24 hours. Decisions count everyone in the group, including members who have not voted.',
     typeNames: { stay: 'Stay', transport: 'Transport', see: 'See', eat: 'Eat', book: 'Book ahead', place: 'Place', timeline: 'Timeline', budget_note: 'Budget note' },
     decision: { adopt: 'Adopt', reject: 'Do not adopt' },
+    cancel: 'Cancel proposal', cancelAsk: 'Cancel this proposal? Its votes, comments and photos will be deleted.', cancelYes: 'Yes, cancel it', cancelNo: 'Keep it',
   },
 }
 
@@ -98,7 +103,9 @@ const freshFields = {
   title: '', description: '', place: '', day: '', time: '', amount: '', currency: '', asProposal: false,
 }
 
-function ArrangementForm({ days, perform, demo }: { days: TripDay[]; perform: Perform; demo: boolean }) {
+function ArrangementForm({ days, perform, demo, onDone }: {
+  days: TripDay[]; perform: Perform; demo: boolean; onDone?: (result: 'posted' | 'addedDirect') => void
+}) {
   const { language } = useT()
   const l = copy[language]
   const formId = useId()
@@ -151,23 +158,34 @@ function ArrangementForm({ days, perform, demo }: { days: TripDay[]; perform: Pe
       setFields(freshFields)
       setCoordinates(null)
       setFiles([])
-      setSuccess(asProposal ? 'posted' : 'addedDirect')
+      const result = asProposal ? 'posted' : 'addedDirect'
+      if (onDone) onDone(result)
+      else setSuccess(result)
     }
   }
 
-  return <form className="discussion-paper discussion-form" aria-labelledby={formId} onSubmit={submit}>
+  return <form className="discussion-form notebook-editor" aria-labelledby={formId} onSubmit={submit}>
     <h3 id={formId}>{l.arrangement}</h3>
     <p className="discussion-meta">{l.required}</p>
     <fieldset disabled={pending}>
       <div className="discussion-fields">
-        <label className="discussion-span">{l.day}<select required value={fields.day} onChange={event => update('day', event.target.value)}>
-          <option value="">{l.chooseDay}</option>
-          {days.map(({ day, date }) => <option key={date} value={date}>{dayLabel(day, language)} · {date}</option>)}
-        </select></label>
-        <label className="discussion-span">{l.title}<input maxLength={100} value={fields.title}
+        <label className="discussion-span notebook-note-title">{l.title}<input maxLength={100} value={fields.title}
           onChange={event => update('title', event.target.value)} required /></label>
-        <label className="discussion-span">{l.description}<textarea maxLength={2000} rows={2} value={fields.description}
+        <label className="discussion-span notebook-note-body">{l.description}<textarea maxLength={2000} rows={6} value={fields.description}
           onChange={event => update('description', event.target.value)} /></label>
+        <fieldset className="discussion-span notebook-days">
+          <legend>{l.day}</legend>
+          <div className="notebook-day-grid">
+            {days.map(({ day, date }) => <label key={date} className="notebook-day">
+              <input type="radio" name={formId + '-trip-day'} value={date} checked={fields.day === date}
+                onChange={() => update('day', date)} required />
+              <span>{dayLabel(day, language)}</span>
+            </label>)}
+          </div>
+        </fieldset>
+        <details className="discussion-span notebook-extras">
+          <summary>{l.extra}</summary>
+          <div className="discussion-fields">
         <div className="discussion-span">
           <label>{l.photos}<input type="file" accept={ORIGINAL_PHOTO_ACCEPT} multiple
             aria-describedby={formId + '-photos-note'} onChange={event => {
@@ -194,6 +212,8 @@ function ArrangementForm({ days, perform, demo }: { days: TripDay[]; perform: Pe
           value={fields.amount} onChange={event => update('amount', event.target.value)} /></label>
         <label>{l.currency}<input value={fields.currency} maxLength={3} placeholder="EUR"
           autoCapitalize="characters" onChange={event => update('currency', event.target.value)} /></label>
+          </div>
+        </details>
       </div>
       <label className="discussion-check"><input type="checkbox" checked={fields.asProposal}
         onChange={event => update('asProposal', event.target.checked)} />{l.voteCheck}</label>
@@ -211,6 +231,7 @@ function ProposalCard({ proposal, snapshot, days, perform, now, photos }: {
   const l = copy[language]
   const headingId = useId()
   const [comment, setComment] = useState('')
+  const [asking, setAsking] = useState(false)
   const { run, pending, failed } = useAction(perform)
   const votes = snapshot.votes.filter(vote => vote.proposal_id === proposal.id)
   const comments = snapshot.comments.filter(entry => entry.proposal_id === proposal.id)
@@ -218,6 +239,7 @@ function ProposalCard({ proposal, snapshot, days, perform, now, photos }: {
   const day = days.find(entry => entry.date === proposal.day_date)
   const open = proposal.status === 'open'
   const ended = Date.parse(proposal.deadline_at) <= now
+  const canCancel = open && !ended && proposal.created_by === snapshot.memberId
   const ownVote = votes.find(vote => vote.member_id === snapshot.memberId)?.choice
   const voteLabel = (choice: typeof choices[number], count: number) => l.decision[choice] + ' (' + count + ')'
   const displayCost = proposal.cost_estimate !== null && proposal.currency
@@ -247,7 +269,17 @@ function ProposalCard({ proposal, snapshot, days, perform, now, photos }: {
       <span>{day ? dayLabel(day.day, language) : proposal.day_date ?? l.unassigned}
         {proposal.time ? ' · ' + proposal.time.slice(0, 5) : ''}</span>
       {displayCost !== null && <span>{l.estimate}: {displayCost}</span>}
+      {canCancel && !asking && <button type="button" className="discussion-btn discussion-cancel" disabled={pending}
+        onClick={() => setAsking(true)}>{l.cancel}</button>}
     </div>
+    {canCancel && asking && <div className="discussion-cancel-ask" role="group" aria-label={l.cancel}>
+      <p>{l.cancelAsk}</p>
+      <div>
+        <button type="button" className="discussion-btn discussion-cancel-yes" disabled={pending}
+          onClick={() => void run({ kind: 'cancelProposal', proposalId: proposal.id }).then(done => { if (!done) setAsking(false) })}>{l.cancelYes}</button>
+        <button type="button" className="discussion-btn" disabled={pending} autoFocus onClick={() => setAsking(false)}>{l.cancelNo}</button>
+      </div>
+    </div>}
     {proposal.location_name && <p className="discussion-message">{l.place}: {proposal.location_name}</p>}
     {proposal.body && <ArrangementNote className="discussion-message" body={proposal.body} />}
     {!!photos?.length && <div className="proposal-arrangement-photos">
@@ -278,7 +310,7 @@ function ProposalCard({ proposal, snapshot, days, perform, now, photos }: {
         <p className="discussion-message">{entry.body}</p>
       </li>)}</ul> : <p className="discussion-meta">{l.noComments}</p>}
       <form onSubmit={postComment}>
-        <label>{l.writeComment}<textarea value={comment} maxLength={2000} rows={2}
+        <label className="notebook-note-body">{l.writeComment}<textarea value={comment} maxLength={2000} rows={2}
           onChange={event => setComment(event.target.value)} disabled={pending} required /></label>
         <button className="discussion-btn discussion-primary" disabled={pending || !comment.trim()}>{l.postComment}</button>
       </form>
@@ -293,9 +325,31 @@ export function DiscussionPanel({ snapshot, start, end, perform, demo = false, p
   const { language } = useT()
   const l = copy[language]
   const sectionId = useId()
+  const tabs = ['open', 'closed', 'checklist', 'budget'] as const
+  type Tab = typeof tabs[number]
+  const [active, setActive] = useState<Tab>('open')
+  const tabRefs = useRef<Partial<Record<Tab, HTMLButtonElement | null>>>({})
+  const sheet = useRef<HTMLDialogElement>(null)
+  const sheetTrigger = useRef<HTMLButtonElement>(null)
+  const [sheetOpen, setSheetOpen] = useState(false)
+  const [added, setAdded] = useState<'posted' | 'addedDirect' | ''>('')
   const [now, setNow] = useState(() => Date.now())
   const proposals = snapshot.proposals.filter(proposal => proposal.as_proposal)
-  const hasOpen = proposals.some(proposal => proposal.status === 'open')
+  const openCount = proposals.filter(proposal => proposal.status === 'open').length
+  const hasOpen = openCount > 0
+  const showSheet = () => {
+    const dialog = sheet.current
+    if (!dialog) return
+    setAdded('')
+    if (typeof dialog.showModal === 'function') dialog.showModal()
+    else dialog.setAttribute('open', '')
+    setSheetOpen(true)
+  }
+  const hideSheet = () => {
+    const dialog = sheet.current
+    if (dialog && typeof dialog.close === 'function') dialog.close()
+    else { dialog?.removeAttribute('open'); setSheetOpen(false); sheetTrigger.current?.focus() }
+  }
   const days = isIsoDate(start) && isIsoDate(end) ? dayTabs(start, end) : []
   useEffect(() => {
     if (!hasOpen) return
@@ -305,19 +359,63 @@ export function DiscussionPanel({ snapshot, start, end, perform, demo = false, p
 
   return <section className="discussion-panel" aria-labelledby={sectionId}>
     <header className="discussion-intro">
-      <h2 id={sectionId}>{l.heading}</h2>
+      <div className="discussion-intro-row">
+        <h2 id={sectionId}>{l.heading}</h2>
+        <button ref={sheetTrigger} type="button" className="discussion-btn discussion-primary discussion-add"
+          aria-haspopup="dialog" aria-expanded={sheetOpen} onClick={showSheet}>
+          <span aria-hidden="true">＋</span>{l.newArrangement}
+        </button>
+      </div>
       <p>{l.rule}</p>
     </header>
-    <ArrangementForm days={days} perform={perform} demo={demo} />
-    {(['open', 'closed'] as const).map(section => {
-      const entries = proposals.filter(proposal => (proposal.status === 'open') === (section === 'open'))
-      const titleId = sectionId + '-' + section
-      return <section key={section} aria-labelledby={titleId} className="discussion-proposals">
-        <h3 id={titleId}>{l[section]}</h3>
-        {entries.length ? entries.map(proposal => <ProposalCard key={proposal.id} proposal={proposal}
-          snapshot={snapshot} days={days} perform={perform} now={now} photos={photosByProposal?.[proposal.id]} />)
-          : <p className="discussion-meta">{section === 'open' ? l.noOpen : l.noClosed}</p>}
-      </section>
-    })}
+    {added && <p role="status" className="discussion-added">{l[added]}</p>}
+    <dialog ref={sheet} className="arrangement-sheet" aria-label={l.newArrangement}
+      onClose={() => { setSheetOpen(false); sheetTrigger.current?.focus() }}>
+      <div className="arrangement-sheet-head">
+        <span className="arrangement-sheet-grip" aria-hidden="true" />
+        <button type="button" className="discussion-btn arrangement-sheet-close" aria-label={l.closeSheet} onClick={hideSheet}>×</button>
+      </div>
+      <ArrangementForm days={days} perform={perform} demo={demo} onDone={result => {
+        hideSheet()
+        setAdded(result)
+        if (result === 'posted') setActive('open')
+      }} />
+    </dialog>
+    <div className="notebook">
+      <div role="tablist" aria-label={l.notebook} className="notebook-tabs">
+        {tabs.map((tab, index) => <button type="button" key={tab} role="tab"
+          id={sectionId + '-tab-' + tab} aria-controls={sectionId + '-page-' + tab}
+          aria-selected={active === tab} tabIndex={active === tab ? 0 : -1}
+          ref={element => { tabRefs.current[tab] = element }}
+          onClick={() => setActive(tab)}
+          onKeyDown={event => {
+            const next = event.key === 'ArrowRight' ? (index + 1) % tabs.length
+              : event.key === 'ArrowLeft' ? (index + tabs.length - 1) % tabs.length
+              : event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1 : null
+            if (next === null) return
+            event.preventDefault()
+            setActive(tabs[next])
+            tabRefs.current[tabs[next]]?.focus()
+          }}><span>{l.shortTabs[tab]}</span>
+          {tab === 'open' && openCount > 0 && <span className="notebook-tab-count" aria-hidden="true">{openCount}</span>}</button>)}
+      </div>
+      <div className="notebook-paper">
+        {tabs.map(tab => {
+          const entries = proposals.filter(proposal => (proposal.status === 'open') === (tab === 'open'))
+          const titleId = sectionId + '-' + tab
+          return <div key={tab} role="tabpanel" tabIndex={0} hidden={active !== tab}
+            id={sectionId + '-page-' + tab} aria-labelledby={sectionId + '-tab-' + tab}>
+            {tab === 'checklist' || tab === 'budget' ?
+                <DirectTripLists snapshot={snapshot} perform={perform} manage section={tab} />
+              : <section aria-labelledby={titleId} className="discussion-proposals">
+                <h3 id={titleId}>{l[tab]}</h3>
+                {entries.length ? entries.map(proposal => <ProposalCard key={proposal.id} proposal={proposal}
+                  snapshot={snapshot} days={days} perform={perform} now={now} photos={photosByProposal?.[proposal.id]} />)
+                  : <p className="discussion-meta">{tab === 'open' ? l.noOpen : l.noClosed}</p>}
+              </section>}
+          </div>
+        })}
+      </div>
+    </div>
   </section>
 }

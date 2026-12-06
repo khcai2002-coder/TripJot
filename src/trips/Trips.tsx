@@ -5,10 +5,11 @@ import { Card, PageTitle, PillButton } from '../components/Shell'
 import { useT } from '../i18n/Language'
 import type { MessageKey } from '../i18n/zh'
 import { DateRange, useDateRange } from './DateRange'
-import { addProposal, castVote, choices, confirmTrip, createGroup, isConfigured, joinGroup, listGroups, loadTrip, performDiscussionAction, reopenTrip, tallyVotes, type Group } from './api'
+import { addProposal, castVote, choices, confirmTrip, createGroup, isConfigured, joinGroup, listGroups, loadTrip, performDiscussionAction, renameGroup, reopenTrip, tallyVotes, type Group } from './api'
 
 import { CountryPicker } from './CountryPicker'
 import { countryName } from './countries'
+import { GroupNameEditor } from './GroupNameEditor'
 import { Itinerary } from './Itinerary'
 import { localDate } from './dates'
 import { useArchiveBack, useHistoryTab } from './historyNavigation'
@@ -255,6 +256,11 @@ function GroupRoute({ id, archive }: { id: string; archive: boolean }) {
 
   const { group, members, memberId, proposals, votes, items, discussion } = result.data
   const creator = group.creator_member_id === memberId
+  const notebookReady = group.status !== 'confirmed' || !discussion || discussion.reminders !== undefined
+  const saveName = creator && !archive && notebookReady ? async (name: string) => {
+    await renameGroup(id, name)
+    refresh()
+  } : undefined
   if (archive && group.status !== 'confirmed') return <Navigate to={groupPath} replace />
   if (group.status === 'confirmed') {
     const plan = proposals.find(proposal => proposal.id === group.confirmed_proposal_id)
@@ -285,17 +291,19 @@ function GroupRoute({ id, archive }: { id: string; archive: boolean }) {
       start={plan.start_date} end={plan.end_date} confirmed={group.confirmed_at} items={items}
       discussion={discussion ? { snapshot: discussion, perform } : undefined}
       photoGroup={{ groupId: id, memberId, creatorMemberId: group.creator_member_id, members }}
-      actions={((creator && !archive) || discussionError) && <div className="itinerary-actions">
-        {creator && !archive && <PillButton disabled={voteDisabled} onClick={() => void tripAction.run(async () => {
-          await reopenTrip(id)
-          refresh()
-        })}>{t('reopen')}</PillButton>}
+      saveName={saveName}
+      onReopen={creator && !archive ? () => void tripAction.run(async () => {
+        await reopenTrip(id)
+        refresh()
+      }) : undefined}
+      reopenDisabled={voteDisabled}
+      actions={(tripAction.error || discussionError) && <div className="itinerary-actions">
         {tripAction.error && <Status message={tripAction.error} error />}
         {discussionError && <Status message={discussionError} error />}
       </div>} />
   }
   return <>
-    <PageTitle>{group.title}</PageTitle>
+    {saveName ? <GroupNameEditor title={group.title} save={saveName} /> : <PageTitle>{group.title}</PageTitle>}
     {group.creator_member_id === null && <Card className="trip-panel">
       <Status message="missingCreator" />
     </Card>}

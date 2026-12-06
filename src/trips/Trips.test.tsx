@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import '@testing-library/jest-dom/vitest'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
@@ -451,6 +451,7 @@ test('confirmed discussion retains adopted places on the right map without repea
   })
   rpc.mockImplementation(async (name: string) => {
     if (name === 'my_member') return { data: 'ming', error: null }
+    if (name === 'read_checklist_reminders') return { data: [], error: null }
     if (name === 'discussion_vote') { adopted = true; return { data: 'adopted', error: null } }
     if (name === 'discussion_read') return { data: {
       proposals: [{ ...proposal, status: adopted ? 'adopted' : 'open' }],
@@ -463,17 +464,21 @@ test('confirmed discussion retains adopted places on the right map without repea
   })
   renderGroup()
   fireEvent.click(await screen.findByRole('button', { name: '讨论' }))
+  fireEvent.click(screen.getByRole('tab', { name: /^投票中/ }))
   fireEvent.click(await screen.findByRole('button', { name: /^采纳 \(1\)/ }))
+  fireEvent.click(screen.getByRole('tab', { name: '已结束' }))
   expect(await screen.findByText('已采纳')).toBeVisible()
   expect(rpc).toHaveBeenCalledWith('discussion_vote', {
     target_group: groupId, target_proposal: proposal.id, vote_choice: 'adopt',
   })
   fireEvent.click(screen.getByRole('button', { name: '行程' }))
   expect(screen.getAllByRole('button', { name: /地图标记.*Visit the aquarium/ })).toHaveLength(1)
-  fireEvent.click(screen.getByRole('button', { name: /^第1天/ }))
+  const days = within(screen.getByRole('group', { name: '按日期查看行程' }))
+  fireEvent.click(days.getByRole('button', { name: /^第1天/ }))
   expect(screen.queryByText(proposal.title)).not.toBeInTheDocument()
   expect(screen.queryByRole('region', { name: '预算清单' })).not.toBeInTheDocument()
-  fireEvent.click(screen.getByRole('button', { name: /^第2天/ }))
+  fireEvent.click(days.getByRole('button', { name: /^第2天/ }))
+  fireEvent.click(screen.getByText('当天地图', { selector: 'summary span' }))
   expect(screen.getAllByRole('button', { name: /地图标记.*Visit the aquarium/ })).toHaveLength(1)
 })
 
@@ -551,7 +556,7 @@ test('a former group opens only its itinerary and the return link restores the s
     fireEvent.click(historic)
     expect(await screen.findByRole('heading', { name: '秋日旧行程', level: 1 })).toBeVisible()
     expect(screen.queryByRole('navigation')).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: '重新开启规划' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '更多操作' })).not.toBeInTheDocument()
     const back = screen.getByRole('link', { name: '返回历史旅行' })
     expect(back).toHaveAttribute('href', '/groups/' + groupId + '?tab=history')
     fireEvent.click(back)

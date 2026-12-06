@@ -47,6 +47,9 @@ export function makeDemoDiscussion(language: 'zh' | 'en', now: number, start: st
       { id: 'demo-pack-booking', text: tr('保存住宿确认单', 'Save accommodation confirmation'),
         created_by: 'demo-jia', ticked_by: 'demo-jia', ticked_at: open.created_at, ticked_members: ['demo-jia'] },
     ],
+    // One sample reminder that is already due, so the preview shows the in-site reminder bell.
+    reminders: [{ checklist_item_id: 'demo-pack-passport', owner_member_id: 'demo-ming', audience: 'all',
+      remind_at: new Date(now - 60 * 60 * 1000).toISOString() }],
     budget: [
       { id: 'demo-budget-room', title: tr('住宿估算', 'Accommodation estimate'), category: 'stay', amount: 270, currency: 'EUR' },
       { id: 'demo-budget-food', title: tr('餐费估算', 'Food estimate'), category: 'food', amount: 120, currency: 'EUR' },
@@ -121,6 +124,14 @@ export function applyDemoDiscussion(snapshot: DiscussionSnapshot, action: Discus
       if ((entry.type === 'timeline' || entry.arrangement) && !entry.as_proposal) return { ...latest, items: [...latest.items, toItem(proposal)] }
       return { ...latest, proposals: [proposal, ...latest.proposals] }
     }
+    case 'cancelProposal': {
+      const target = latest.proposals.find(entry => entry.id === action.proposalId)
+      if (!target || target.status !== 'open' || target.created_by !== memberId) return latest
+      return { ...latest,
+        proposals: latest.proposals.filter(entry => entry.id !== action.proposalId),
+        votes: latest.votes.filter(vote => vote.proposal_id !== action.proposalId),
+        comments: latest.comments.filter(entry => entry.proposal_id !== action.proposalId) }
+    }
     case 'vote': {
       if (!latest.proposals.some(entry => entry.id === action.proposalId && entry.status === 'open')) return latest
       const votes = latest.votes.filter(vote => !(vote.proposal_id === action.proposalId && vote.member_id === memberId))
@@ -135,7 +146,21 @@ export function applyDemoDiscussion(snapshot: DiscussionSnapshot, action: Discus
     case 'saveChecklist': return { ...latest, checklist: action.id ?
       latest.checklist.map(item => item.id === action.id ? { ...item, text: action.text } : item)
       : [...latest.checklist, { id, text: action.text, created_by: memberId, ticked_by: null, ticked_at: null, ticked_members: [] }] }
-    case 'removeChecklist': return { ...latest, checklist: latest.checklist.filter(item => item.id !== action.id) }
+    case 'removeChecklist': return { ...latest, checklist: latest.checklist.filter(item => item.id !== action.id),
+      reminders: latest.reminders?.filter(reminder => reminder.checklist_item_id !== action.id) }
+    case 'setReminder': {
+      if (!latest.checklist.some(item => item.id === action.id)) return latest
+      const reminders = (latest.reminders ?? []).filter(reminder =>
+        reminder.checklist_item_id !== action.id || reminder.owner_member_id !== memberId)
+      const recipients = [...new Set(action.memberIds ?? [])]
+      if (action.remindAt && action.audience === 'members' && (!recipients.length
+        || recipients.some(id => !latest.members.some(member => member.id === id)))) return latest
+      if (action.remindAt) reminders.push({
+        checklist_item_id: action.id, owner_member_id: memberId, audience: action.audience, remind_at: action.remindAt,
+        ...(action.audience === 'members' ? { recipient_member_ids: recipients } : {}),
+      })
+      return { ...latest, reminders }
+    }
     case 'tickChecklist': return { ...latest, checklist: latest.checklist.map(item => {
       if (item.id !== action.id) return item
       const members = item.ticked_members ?? (item.ticked_by ? [item.ticked_by] : [])
