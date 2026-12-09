@@ -2,7 +2,6 @@ import { HashRouter, Link, Route, Routes } from 'react-router'
 import { AuthProvider, useAuth } from './auth/AuthContext'
 import { formatAccountLabel } from './auth/authHelpers'
 import { ErrorBoundary } from './components/ErrorBoundary'
-import { Icon } from './components/Icon'
 import { LanguagePicker } from './components/LanguagePicker'
 import { PageTitle } from './components/Shell'
 import { LanguageProvider, useT } from './i18n/Language'
@@ -30,7 +29,9 @@ function TripShell() {
     <div className="app-shell">
       <header className="app-header">
         <Link className="brand" to="/">
-          <span className="brand-icon"><Icon name="compass" /></span>
+          <span className="brand-icon" aria-hidden="true">
+            <img className="brand-logo-img" src="/assets/aistudio/1796835029002_0593edf0.jpg" alt="" />
+          </span>
           <span>
             <span lang="zh-CN">{t('appName')}</span>
             {subtitle && <small className="brand-subtitle">{subtitle}</small>}

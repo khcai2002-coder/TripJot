@@ -1,4 +1,8 @@
-# 🧭 TripMate · 旅伴
+<p align="center">
+  <img src="public/assets/aistudio/1796835029002_0593edf0.jpg" alt="TripMate · 旅伴 Logo" width="160" />
+</p>
+
+# TripMate · 旅伴
 
 > **Bilingual Overview / 双语简介**  
 > **English:** A cozy, scrapbook-style group travel planner where friends vote on destinations, build day-by-day itineraries and maps, track to-dos and budgets, save photos to their own Google Drive, and export trip memory videos right in the browser.  
