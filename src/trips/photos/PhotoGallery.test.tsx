@@ -119,7 +119,7 @@ test('reports upload progress and errors, exposes separate camera and multi-sele
   fireEvent.change(within(dialog).getByRole('textbox', { name: 'Caption for a.jpg (optional)' }), { target: { value: '  Dream photo  ' } })
   fireEvent.click(within(dialog).getByRole('button', { name: 'Upload photos' }))
   expect(uploader).toHaveBeenCalledWith([{ file: files[0], caption: 'Dream photo' }, { file: files[1], caption: null }], dayDate, expect.any(Function))
-  await waitFor(() => expect(within(dialog).getByRole('alert')).toHaveTextContent(/1 of 2.*capacity/i))
+  await waitFor(() => expect(within(dialog).getByRole('alert')).toHaveTextContent(/1 of 2.*quota/i))
   expect(within(dialog).queryByRole('textbox', { name: 'Caption for a.jpg (optional)' })).not.toBeInTheDocument()
   expect(within(dialog).getByRole('textbox', { name: 'Caption for b.png (optional)' })).toBeVisible()
   fireEvent.change(within(dialog).getByLabelText('Upload to day'), { target: { value: '2026-12-17' } })

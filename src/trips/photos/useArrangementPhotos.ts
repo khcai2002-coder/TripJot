@@ -22,11 +22,9 @@ export function useArrangementPhotos(group: string | undefined, snapshot: Discus
     }
     const refreshWhenVisible = () => { if (document.visibilityState === 'visible') void read() }
     void read()
-    const timer = window.setInterval(refreshWhenVisible, 240_000)
     document.addEventListener('visibilitychange', refreshWhenVisible)
     return () => {
       current = false
-      window.clearInterval(timer)
       document.removeEventListener('visibilitychange', refreshWhenVisible)
     }
   }, [group, snapshot])

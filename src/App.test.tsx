@@ -3,16 +3,40 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import '@testing-library/jest-dom/vitest'
 import { afterEach, expect, test, vi } from 'vitest'
 import { en } from './i18n/en'
+import { ja } from './i18n/ja'
+import { ko } from './i18n/ko'
+import { ms } from './i18n/ms'
 import { zh } from './i18n/zh'
+import { zhTW } from './i18n/zhTW'
 import { LanguageProvider } from './i18n/Language'
 import { BoardingPass, Itinerary } from './trips/Itinerary'
 import App from './App'
 
-vi.mock('@supabase/supabase-js', () => ({
-  createClient: () => ({ auth: { getSession: () => Promise.resolve({ data: { session: null }, error: null }) } }),
+vi.mock('./firebase', () => ({
+  isFirebaseConfigured: () => true,
+  initAuth: (onSuccess?: (user: { uid: string; displayName: string; email: string }, token: string | null) => void) => {
+    onSuccess?.({ uid: 'test-uid', displayName: 'Ming', email: 'ming@example.com' }, 'test-token')
+    return () => {}
+  },
+  googleSignIn: vi.fn(),
+  getAccessToken: () => 'test-token',
+  clearAccessToken: vi.fn(),
+  logout: vi.fn(),
+  auth: { currentUser: { uid: 'test-uid', displayName: 'Ming', email: 'ming@example.com' } },
+  db: {},
+  OperationType: { CREATE: 'create', UPDATE: 'update', DELETE: 'delete', LIST: 'list', GET: 'get', WRITE: 'write' },
+  handleFirestoreError: (err: unknown) => { throw err },
 }))
-vi.stubEnv('VITE_SUPABASE_URL', 'https://example.invalid')
-vi.stubEnv('VITE_SUPABASE_ANON_KEY', 'test-placeholder')
+
+vi.mock('./trips/api', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./trips/api')>()
+  return {
+    ...actual,
+    isConfigured: () => true,
+    listGroups: vi.fn().mockResolvedValue([]),
+    listPastTrips: vi.fn().mockResolvedValue([]),
+  }
+})
 
 afterEach(() => {
   cleanup()
@@ -103,16 +127,35 @@ test('defaults to Chinese and remembers a language change on the demo route', ()
   window.location.hash = '/demo'
   const { unmount } = render(<App />)
   expect(document.documentElement).toHaveAttribute('lang', 'zh-CN')
-  fireEvent.click(screen.getByRole('button', { name: zh.languageToggle + ' · ' + zh.englishMode }))
+  fireEvent.click(screen.getByRole('button', { name: zh.chooseLanguage + ' · 简体中文' }))
+  fireEvent.click(screen.getByRole('menuitemradio', { name: 'English' }))
   expect(screen.getByRole('heading', { name: en.demoTitle })).toBeVisible()
   unmount()
   render(<App />)
   expect(screen.getByRole('heading', { name: en.demoTitle })).toBeVisible()
   expect(document.documentElement).toHaveAttribute('lang', 'en')
+
+  fireEvent.click(screen.getByRole('button', { name: en.chooseLanguage + ' · English' }))
+  fireEvent.click(screen.getByRole('menuitemradio', { name: '日本語' }))
+  expect(screen.getByRole('heading', { name: ja.demoTitle })).toBeVisible()
+  expect(document.documentElement).toHaveAttribute('lang', 'ja')
+
+  fireEvent.click(screen.getByRole('button', { name: ja.chooseLanguage + ' · 日本語' }))
+  fireEvent.click(screen.getByRole('menuitemradio', { name: '한국어' }))
+  expect(screen.getByRole('heading', { name: ko.demoTitle })).toBeVisible()
+  expect(document.documentElement).toHaveAttribute('lang', 'ko')
+
+  fireEvent.click(screen.getByRole('button', { name: ko.chooseLanguage + ' · 한국어' }))
+  fireEvent.click(screen.getByRole('menuitemradio', { name: 'Bahasa Melayu' }))
+  expect(screen.getByRole('heading', { name: ms.demoTitle })).toBeVisible()
+  expect(document.documentElement).toHaveAttribute('lang', 'ms')
 })
 
 test('every dictionary has the same message keys', () => {
-  expect(Object.keys(en).sort()).toEqual(Object.keys(zh).sort())
+  const keys = Object.keys(zh).sort()
+  for (const dict of [zhTW, en, ja, ko, ms]) {
+    expect(Object.keys(dict).sort()).toEqual(keys)
+  }
 })
 
 test('offers All and every demo day with only All selected initially', () => {

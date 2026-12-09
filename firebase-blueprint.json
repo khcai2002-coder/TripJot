@@ -1,0 +1,871 @@
+{
+  "entities": {
+    "UserGroupRef": {
+      "title": "UserGroupRef",
+      "description": "Private index of groups a signed-in user belongs to, enabling secure list queries without exposing other users' groups.",
+      "type": "object",
+      "properties": {
+        "groupId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "joinedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["groupId", "title", "joinedAt"]
+    },
+    "Invite": {
+      "title": "Invite",
+      "description": "Maps a 32-character hex invite code to a trip group ID for single-document lookup.",
+      "type": "object",
+      "properties": {
+        "groupId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["groupId", "createdBy", "createdAt"]
+    },
+    "Group": {
+      "title": "Group",
+      "description": "A trip planning group with title, invite code, creator UID, and planning/confirmed state.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "invite_code": {
+          "type": "string",
+          "minLength": 32,
+          "maxLength": 32,
+          "pattern": "^[a-f0-9]{32}$"
+        },
+        "creator_member_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["planning", "confirmed"]
+        },
+        "confirmed_proposal_id": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "confirmed_at": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "confirmed_country": {
+          "type": "string",
+          "maxLength": 8
+        },
+        "confirmed_start": {
+          "type": "string",
+          "maxLength": 10
+        },
+        "confirmed_end": {
+          "type": "string",
+          "maxLength": 10
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "invite_code",
+        "creator_member_id",
+        "status",
+        "confirmed_proposal_id",
+        "confirmed_at",
+        "confirmed_country",
+        "confirmed_start",
+        "confirmed_end",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Member": {
+      "title": "Member",
+      "description": "A group member record keyed by Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "display_name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 50
+        },
+        "invite_code": {
+          "type": "string",
+          "minLength": 32,
+          "maxLength": 32,
+          "pattern": "^[a-f0-9]{32}$"
+        },
+        "joinedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "display_name", "invite_code", "joinedAt"]
+    },
+    "TripProposal": {
+      "title": "TripProposal",
+      "description": "A destination and date-range proposal during trip planning.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "member_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "destination": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "country_code": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 8,
+          "pattern": "^[A-Z]{2}$"
+        },
+        "start_date": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "end_date": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "budget_estimate": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "member_id",
+        "destination",
+        "country_code",
+        "start_date",
+        "end_date",
+        "budget_estimate",
+        "note",
+        "createdAt"
+      ]
+    },
+    "TripVote": {
+      "title": "TripVote",
+      "description": "A member's yes/maybe/no vote on a planning-stage trip proposal.",
+      "type": "object",
+      "properties": {
+        "proposal_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "member_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "choice": {
+          "type": "string",
+          "enum": ["yes", "maybe", "no"]
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["proposal_id", "member_id", "choice", "updatedAt"]
+    },
+    "DiscussionProposal": {
+      "title": "DiscussionProposal",
+      "description": "An arrangement or activity proposal put up for majority voting in a confirmed trip.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "type": {
+          "type": "string",
+          "enum": ["stay", "transport", "see", "eat", "book", "place", "timeline", "budget_note"]
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "body": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "day_date": {
+          "type": "string",
+          "maxLength": 10
+        },
+        "time": {
+          "type": "string",
+          "maxLength": 16
+        },
+        "cost_estimate": {
+          "type": "number"
+        },
+        "currency": {
+          "type": "string",
+          "maxLength": 8
+        },
+        "as_proposal": {
+          "type": "boolean"
+        },
+        "lat": {
+          "type": "number"
+        },
+        "lng": {
+          "type": "number"
+        },
+        "simple_proposal": {
+          "type": "boolean"
+        },
+        "arrangement": {
+          "type": "boolean"
+        },
+        "location_name": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "place_label": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "sort_order": {
+          "type": "number"
+        },
+        "created_by": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "created_at": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "deadline_at": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "status": {
+          "type": "string",
+          "enum": ["open", "adopted", "rejected"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "type",
+        "title",
+        "body",
+        "day_date",
+        "time",
+        "cost_estimate",
+        "currency",
+        "as_proposal",
+        "lat",
+        "lng",
+        "simple_proposal",
+        "arrangement",
+        "location_name",
+        "place_label",
+        "sort_order",
+        "created_by",
+        "created_at",
+        "deadline_at",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "DiscussionVote": {
+      "title": "DiscussionVote",
+      "description": "A member's adopt or reject vote on a confirmed-trip discussion proposal.",
+      "type": "object",
+      "properties": {
+        "proposal_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "member_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "choice": {
+          "type": "string",
+          "enum": ["adopt", "reject"]
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["proposal_id", "member_id", "choice", "updatedAt"]
+    },
+    "DiscussionComment": {
+      "title": "DiscussionComment",
+      "description": "A comment posted on a discussion proposal.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "proposal_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "member_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "body": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000
+        },
+        "created_at": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "proposal_id", "member_id", "body", "created_at", "createdAt"]
+    },
+    "ItineraryItem": {
+      "title": "ItineraryItem",
+      "description": "An adopted or directly added itinerary item displayed on the trip schedule and map.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "type": {
+          "type": "string",
+          "enum": ["stay", "transport", "see", "eat", "book", "place", "timeline", "budget_note", "budget"]
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "body": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "day_date": {
+          "type": "string",
+          "maxLength": 10
+        },
+        "time": {
+          "type": "string",
+          "maxLength": 16
+        },
+        "cost_estimate": {
+          "type": "number"
+        },
+        "currency": {
+          "type": "string",
+          "maxLength": 8
+        },
+        "lat": {
+          "type": "number"
+        },
+        "lng": {
+          "type": "number"
+        },
+        "place_label": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "sort_order": {
+          "type": "number"
+        },
+        "location_name": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "simple_proposal": {
+          "type": "boolean"
+        },
+        "arrangement": {
+          "type": "boolean"
+        },
+        "source_proposal_id": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "created_by": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "type",
+        "title",
+        "body",
+        "day_date",
+        "time",
+        "cost_estimate",
+        "currency",
+        "lat",
+        "lng",
+        "place_label",
+        "sort_order",
+        "location_name",
+        "simple_proposal",
+        "arrangement",
+        "source_proposal_id",
+        "created_by",
+        "createdAt"
+      ]
+    },
+    "ChecklistItem": {
+      "title": "ChecklistItem",
+      "description": "A shared trip checklist item with personal member tick tracking.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "created_by": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ticked_by": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "ticked_at": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "ticked_members": {
+          "type": "array"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "text",
+        "created_by",
+        "ticked_by",
+        "ticked_at",
+        "ticked_members",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ChecklistReminder": {
+      "title": "ChecklistReminder",
+      "description": "A reminder attached to a checklist item with audience scoping (self, members, or all).",
+      "type": "object",
+      "properties": {
+        "checklist_item_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "owner_member_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "audience": {
+          "type": "string",
+          "enum": ["all", "self", "members"]
+        },
+        "remind_at": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "recipient_member_ids": {
+          "type": "array"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "checklist_item_id",
+        "owner_member_id",
+        "audience",
+        "remind_at",
+        "recipient_member_ids",
+        "updatedAt"
+      ]
+    },
+    "BudgetItem": {
+      "title": "BudgetItem",
+      "description": "A direct trip budget entry categorized by spending type and currency.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "category": {
+          "type": "string",
+          "enum": ["flight", "stay", "food", "play", "other"]
+        },
+        "amount": {
+          "type": "number"
+        },
+        "currency": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 3,
+          "pattern": "^[A-Z]{3}$"
+        },
+        "created_by": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "title", "category", "amount", "currency", "created_by", "createdAt", "updatedAt"]
+    },
+    "TripPhoto": {
+      "title": "TripPhoto",
+      "description": "Metadata for a day photo uploaded to Google Drive.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "group_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "day_date": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "uploader_member_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "storage_path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "drive_file_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "width": {
+          "type": "number"
+        },
+        "height": {
+          "type": "number"
+        },
+        "caption": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "created_at": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "group_id",
+        "day_date",
+        "uploader_member_id",
+        "storage_path",
+        "drive_file_id",
+        "width",
+        "height",
+        "caption",
+        "created_at",
+        "createdAt"
+      ]
+    },
+    "ArrangementPhoto": {
+      "title": "ArrangementPhoto",
+      "description": "Metadata for a photo attached to an itinerary arrangement or discussion proposal, stored in Google Drive.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "group_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "item_id": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "proposal_id": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "uploader_member_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "storage_path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "drive_file_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "width": {
+          "type": "number"
+        },
+        "height": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "group_id",
+        "item_id",
+        "proposal_id",
+        "uploader_member_id",
+        "storage_path",
+        "drive_file_id",
+        "width",
+        "height",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/groupRefs/{groupId}": {
+      "schema": { "$ref": "#/entities/UserGroupRef" },
+      "description": "Per-user private list of trip groups the user belongs to."
+    },
+    "/invites/{inviteCode}": {
+      "schema": { "$ref": "#/entities/Invite" },
+      "description": "Invite code lookup table mapping 32-hex invite codes to group IDs."
+    },
+    "/groups/{groupId}": {
+      "schema": { "$ref": "#/entities/Group" },
+      "description": "Trip group root document storing title, status, invite code, creator, and confirmed plan summary."
+    },
+    "/groups/{groupId}/members/{memberId}": {
+      "schema": { "$ref": "#/entities/Member" },
+      "description": "Members of a trip group keyed by Firebase Auth UID."
+    },
+    "/groups/{groupId}/tripProposals/{proposalId}": {
+      "schema": { "$ref": "#/entities/TripProposal" },
+      "description": "Destination and date proposals submitted while planning a trip."
+    },
+    "/groups/{groupId}/tripVotes/{voteId}": {
+      "schema": { "$ref": "#/entities/TripVote" },
+      "description": "Member votes on planning-stage trip proposals."
+    },
+    "/groups/{groupId}/discussionProposals/{proposalId}": {
+      "schema": { "$ref": "#/entities/DiscussionProposal" },
+      "description": "Confirmed-trip proposals for majority adoption voting."
+    },
+    "/groups/{groupId}/discussionVotes/{voteId}": {
+      "schema": { "$ref": "#/entities/DiscussionVote" },
+      "description": "Member adopt/reject votes on confirmed-trip discussion proposals."
+    },
+    "/groups/{groupId}/discussionComments/{commentId}": {
+      "schema": { "$ref": "#/entities/DiscussionComment" },
+      "description": "Comments on discussion proposals."
+    },
+    "/groups/{groupId}/items/{itemId}": {
+      "schema": { "$ref": "#/entities/ItineraryItem" },
+      "description": "Confirmed or directly added itinerary items for the trip."
+    },
+    "/groups/{groupId}/checklist/{itemId}": {
+      "schema": { "$ref": "#/entities/ChecklistItem" },
+      "description": "Shared checklist entries with personal tick states."
+    },
+    "/groups/{groupId}/checklistReminders/{reminderId}": {
+      "schema": { "$ref": "#/entities/ChecklistReminder" },
+      "description": "Audience-scoped reminders for checklist items."
+    },
+    "/groups/{groupId}/budget/{budgetId}": {
+      "schema": { "$ref": "#/entities/BudgetItem" },
+      "description": "Shared budget estimates categorized by type and currency."
+    },
+    "/groups/{groupId}/photos/{photoId}": {
+      "schema": { "$ref": "#/entities/TripPhoto" },
+      "description": "Day gallery photo metadata backed by Google Drive files."
+    },
+    "/groups/{groupId}/arrangementPhotos/{photoId}": {
+      "schema": { "$ref": "#/entities/ArrangementPhoto" },
+      "description": "Arrangement and proposal attached photo metadata backed by Google Drive files."
+    }
+  }
+}

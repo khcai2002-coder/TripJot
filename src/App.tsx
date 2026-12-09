@@ -1,16 +1,28 @@
 import { HashRouter, Link, Route, Routes } from 'react-router'
+import { AuthProvider, useAuth } from './auth/AuthContext'
+import { ErrorBoundary } from './components/ErrorBoundary'
 import { Icon } from './components/Icon'
+import { LanguagePicker } from './components/LanguagePicker'
 import { PageTitle } from './components/Shell'
-import { GroupPage, GroupsPage, JoinPage, TripHome } from './trips/Trips'
-import { DemoPage } from './trips/Itinerary'
 import { LanguageProvider, useT } from './i18n/Language'
+import { DemoPage } from './trips/Itinerary'
+import { GroupPage, GroupsPage, JoinPage, TripHome } from './trips/Trips'
 
 export default function App() {
-  return <LanguageProvider><TripShell /></LanguageProvider>
+  return (
+    <ErrorBoundary>
+      <AuthProvider>
+        <LanguageProvider>
+          <TripShell />
+        </LanguageProvider>
+      </AuthProvider>
+    </ErrorBoundary>
+  )
 }
 
 function TripShell() {
-  const { language, toggleLanguage, t } = useT()
+  const { t } = useT()
+  const { user, signOut } = useAuth()
   const subtitle = t('appSubtitle')
 
   return <HashRouter>
@@ -23,9 +35,21 @@ function TripShell() {
             {subtitle && <small className="brand-subtitle">{subtitle}</small>}
           </span>
         </Link>
-        <button className="pill language-toggle" type="button"
-          aria-label={t('languageToggle') + ' · ' + t('englishMode')}
-          aria-pressed={language === 'en'} onClick={toggleLanguage}>{t('languageToggle')}</button>
+        <div className="header-actions">
+          {user && (
+            <button
+              className="pill account-pill"
+              type="button"
+              onClick={() => void signOut()}
+              title={user.email ?? user.displayName ?? undefined}
+            >
+              <span>{user.displayName?.split(' ')[0] || t('signOut')}</span>
+              <span aria-hidden="true">·</span>
+              <span>{t('signOut')}</span>
+            </button>
+          )}
+          <LanguagePicker />
+        </div>
       </header>
       <main className="page">
         <Routes>

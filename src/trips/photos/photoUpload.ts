@@ -4,7 +4,7 @@ import { MAX_ORIGINAL_PHOTO_BYTES, MAX_ORIGINAL_PHOTO_PIXELS, MAX_ORIGINAL_PHOTO
 
 type PhotoUploadPort = {
   inspect: (file: File) => Promise<OriginalPhoto>
-  put: (path: string, image: Blob, contentType: string) => Promise<void>
+  put: (path: string, image: Blob, contentType: string) => Promise<string | void>
   record: (photo: NewPhoto) => Promise<void>
   remove: (path: string) => Promise<void>
   online: () => boolean
@@ -16,7 +16,8 @@ export function photoError(error: unknown, online = true) {
   const object = error && typeof error === 'object' ? error as Record<string, unknown> : {}
   const code = String(object.statusCode ?? object.status ?? object.code ?? '')
   const message = String(object.message ?? '')
-  if (['invalid_type', 'too_large', 'offline', 'quota', 'caption_too_long'].includes(message)) return message
+  if (['invalid_type', 'too_large', 'offline', 'quota', 'caption_too_long', 'drive_auth'].includes(message)) return message
+  if (code === 'drive_auth' || code === '401') return 'drive_auth'
   if (code === '507' || /quota|storage limit|insufficient storage/i.test(message)) return 'quota'
   if (code === '413' || /too large|entitytoolarge|maximum allowed size/i.test(message)) return 'too_large'
   if (/failed to fetch|networkerror|network request failed|load failed/i.test(message)) return 'offline'
@@ -50,16 +51,17 @@ export async function uploadDayPhotos(
       const id = port.makeId()
       const storage_path = [group.groupId, group.memberId, `${id}.${packed.extension}`].join('/')
       progress({ done, total, phase: 'uploading' })
-      await port.put(storage_path, packed.blob, mime)
+      const driveFileId = await port.put(storage_path, packed.blob, mime)
       try {
         await port.record({
           id, group_id: group.groupId, day_date: day, uploader_member_id: group.memberId,
           ...(note ? { caption: note } : {}),
+          ...(driveFileId ? { drive_file_id: driveFileId } : {}),
           storage_path, width: packed.width, height: packed.height,
         })
       } catch (cause) {
-        // Storage and Postgres are separate requests. A failed record insert should leave no unused file.
-        await port.remove(storage_path).catch(() => {})
+        // Drive and Firestore are separate requests. A failed record insert should leave no unused file.
+        await port.remove(driveFileId || storage_path).catch(() => {})
         throw cause
       }
       done += 1

@@ -1,11 +1,62 @@
 import { useId, useRef, useState, type TouchEvent } from 'react'
-import { useT } from '../../i18n/Language'
+import { useT, type Language } from '../../i18n/Language'
 import type { ArrangementPhoto } from './arrangementPhotos'
 import './arrangement-photos.css'
 
+const copy: Record<Language, {
+  open: (title: string, count: string) => string
+  photo: (title: string, count: string) => string
+  previous: string
+  next: string
+  close: string
+}> = {
+  zh: {
+    open: (title, count) => `放大照片：${title}（${count}）`,
+    photo: (title, count) => `${title}：照片 ${count}`,
+    previous: '上一张安排照片',
+    next: '下一张安排照片',
+    close: '关闭安排照片',
+  },
+  'zh-TW': {
+    open: (title, count) => `放大照片：${title}（${count}）`,
+    photo: (title, count) => `${title}：照片 ${count}`,
+    previous: '上一張安排照片',
+    next: '下一張安排照片',
+    close: '關閉安排照片',
+  },
+  en: {
+    open: (title, count) => `Enlarge photo: ${title} (${count})`,
+    photo: (title, count) => `${title}: photo ${count}`,
+    previous: 'Previous arrangement photo',
+    next: 'Next arrangement photo',
+    close: 'Close arrangement photo',
+  },
+  ja: {
+    open: (title, count) => `写真を拡大：${title}（${count}）`,
+    photo: (title, count) => `${title}：写真 ${count}`,
+    previous: '前の予定写真',
+    next: '次の予定写真',
+    close: '予定写真を閉じる',
+  },
+  ko: {
+    open: (title, count) => `사진 확대: ${title} (${count})`,
+    photo: (title, count) => `${title}: 사진 ${count}`,
+    previous: '이전 일정 사진',
+    next: '다음 일정 사진',
+    close: '일정 사진 닫기',
+  },
+  ms: {
+    open: (title, count) => `Besarkan foto: ${title} (${count})`,
+    photo: (title, count) => `${title}: foto ${count}`,
+    previous: 'Foto susunan sebelumnya',
+    next: 'Foto susunan seterusnya',
+    close: 'Tutup foto susunan',
+  },
+}
+
 export function ArrangementPhotoStack({ title, photos }: { title: string; photos: readonly ArrangementPhoto[] }) {
   const { language } = useT()
-  const zh = language === 'zh'
+  const l = copy[language]
   const [position, setPosition] = useState(0)
   const dialog = useRef<HTMLDialogElement>(null)
   const trigger = useRef<HTMLButtonElement>(null)
@@ -18,11 +69,11 @@ export function ArrangementPhotoStack({ title, photos }: { title: string; photos
   if (!total) return null
 
   const count = (current + 1) + ' / ' + total
-  const openLabel = zh ? '放大照片：' + title + '（' + count + '）' : 'Enlarge photo: ' + title + ' (' + count + ')'
-  const photoLabel = zh ? title + '：照片 ' + count : title + ': photo ' + count
-  const previous = zh ? '上一张安排照片' : 'Previous arrangement photo'
-  const next = zh ? '下一张安排照片' : 'Next arrangement photo'
-  const close = zh ? '关闭安排照片' : 'Close arrangement photo'
+  const openLabel = l.open(title, count)
+  const photoLabel = l.photo(title, count)
+  const previous = l.previous
+  const next = l.next
+  const close = l.close
   function move(step: number) {
     if (total > 1) setPosition(value => ((value % total) + step + total) % total)
   }

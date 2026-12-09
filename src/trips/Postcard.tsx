@@ -3,9 +3,9 @@ import { countryImage, countryName } from './countries'
 import { useT } from '../i18n/Language'
 
 export function Postcard({ code }: { code: string }) {
-  const { language, t } = useT()
+  const { locale, t } = useT()
   const image = countryImage(code)
-  const name = countryName(code, language)
+  const name = countryName(code, locale)
   const trigger = useRef<HTMLButtonElement>(null)
   const dialog = useRef<HTMLDialogElement>(null)
   const closeButton = useRef<HTMLButtonElement>(null)

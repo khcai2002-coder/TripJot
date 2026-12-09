@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
-import { useT } from '../i18n/Language'
+import { useT, type Language } from '../i18n/Language'
+import { formatListJoin, getLanguageMeta } from '../i18n/locale'
 import type { DiscussionAction, DiscussionSnapshot, ReminderAudience } from './phase4'
 import './direct-trip-lists.css'
 
@@ -12,7 +13,6 @@ type Props = {
 }
 
 type BudgetCategory = DiscussionSnapshot['budget'][number]['category']
-type Copy = typeof dictionary.en | typeof dictionary.zh
 
 const dictionary = {
   zh: {
@@ -36,6 +36,27 @@ const dictionary = {
     failed: '未能保存，请重试。',
     categories: { flight: '机票', stay: '住宿', food: '餐饮', play: '活动', other: '其他' },
   },
+  'zh-TW': {
+    checklist: '旅行待辦', addTask: '新增待辦', task: '待辦事項', noTasks: '還沒有待辦事項。',
+    tick: '勾選', untick: '取消勾選', tickedBy: '已勾選：', pendingMigration: '群組尚未升級多人勾選。', unknown: '成員',
+    budget: '預算清單', editBudget: '修改', noBudget: '還沒有預算項目。',
+    noBudgetEdit: '沒有可修改的手動預算。新增安排填寫費用後，費用會自動出現在這裡。',
+    setReminder: '設定提醒', editReminder: '修改提醒', clearReminder: '取消提醒',
+    reminderTime: '提醒時間（當地時間）', reminderAudience: '提醒對象', all: '全組成員', self: '僅自己', members: '指定成員',
+    chooseMembers: '選擇要提醒的成員', missingMembers: '請至少選擇一位成員。',
+    reminderInfo: '到時間會在旅伴的旅行待辦裡顯示提醒，關閉網站時不會收到推播。',
+    reminderUnavailable: '此小組尚未啟用待辦提醒。', reminderDue: '待辦提醒已到時間', reminderElapsed: '提醒時間已過',
+    reminderScheduled: '已設定提醒', invalidReminder: '請選擇未來的提醒時間。',
+    entry: '項目名稱', category: '類別', amount: '金額', currency: '貨幣代碼',
+    arrangement: '來自行程安排', missingCurrency: '未填寫貨幣，不計入合計',
+    total: '合計', noTotal: '—', estimates: '僅供估算，不作分帳。',
+    notes: '已採納的預算備註', notesInfo: '備註不計入直接預算合計。',
+    save: '儲存', cancel: '取消', edit: '編輯', remove: '刪除',
+    invalidTask: '請輸入不超過 200 字的待辦事項。',
+    invalidBudget: '請填寫項目名稱、有效金額及三字母貨幣代碼。',
+    failed: '未能儲存，請重試。',
+    categories: { flight: '機票', stay: '住宿', food: '餐飲', play: '活動', other: '其他' },
+  },
   en: {
     checklist: 'Checklist', addTask: 'Add checklist item', task: 'Checklist item', noTasks: 'No checklist items yet.',
     tick: 'Tick', untick: 'Untick', tickedBy: 'Ticked by ', pendingMigration: 'This group has not enabled member-by-member checks yet.', unknown: 'Member',
@@ -57,12 +78,77 @@ const dictionary = {
     failed: 'Could not save the change. Please try again.',
     categories: { flight: 'Flights', stay: 'Accommodation', food: 'Food', play: 'Activities', other: 'Other' },
   },
-} as const
+  ja: {
+    checklist: '持ち物・やること', addTask: '項目を追加', task: 'チェック項目', noTasks: 'まだチェック項目はありません。',
+    tick: 'チェック', untick: 'チェックを外す', tickedBy: 'チェック済み：', pendingMigration: 'このグループでは個別チェックがまだ有効ではありません。', unknown: 'メンバー',
+    budget: '予算リスト', editBudget: '編集', noBudget: 'まだ予算項目はありません。',
+    noBudgetEdit: '編集できる手動予算はありません。予定に入力した費用は自動でここに表示されます。',
+    setReminder: 'リマインダー設定', editReminder: 'リマインダー変更', clearReminder: 'リマインダー解除',
+    reminderTime: '通知日時（現地時間）', reminderAudience: '通知対象', all: '全員', self: '自分のみ', members: '特定のメンバー',
+    chooseMembers: '通知するメンバーを選択', missingMembers: '1 人以上のメンバーを選択してください。',
+    reminderInfo: '時間になるとチェックリスト内に表示されます。サイトを閉じている間のプッシュ通知はありません。',
+    reminderUnavailable: 'このグループではリマインダー機能がまだ有効ではありません。', reminderDue: 'リマインダーの時間です', reminderElapsed: 'リマインダー時刻を過ぎました',
+    reminderScheduled: 'リマインダー設定済み', invalidReminder: '未来の日時を選択してください。',
+    entry: '項目名', category: 'カテゴリ', amount: '金額', currency: '通貨コード',
+    arrangement: '予定から自動反映', missingCurrency: '通貨未設定のため合計外',
+    total: '合計', noTotal: '—', estimates: '目安専用です。割り勘計算は行いません。',
+    notes: '採用された予算メモ', notesInfo: 'メモは予算合計に含まれません。',
+    save: '保存', cancel: 'キャンセル', edit: '編集', remove: '削除',
+    invalidTask: '200 文字以内で項目を入力してください。',
+    invalidBudget: '項目名・有効な金額・英字 3 文字の通貨コードを入力してください。',
+    failed: '保存できませんでした。もう一度お試しください。',
+    categories: { flight: '航空券', stay: '宿泊', food: '食事', play: '観光・体験', other: 'その他' },
+  },
+  ko: {
+    checklist: '여행 체크리스트', addTask: '항목 추가', task: '체크리스트 항목', noTasks: '아직 체크리스트 항목이 없습니다.',
+    tick: '체크', untick: '체크 해제', tickedBy: '체크함: ', pendingMigration: '이 그룹은 개별 체크 기능이 아직 활성화되지 않았습니다.', unknown: '멤버',
+    budget: '예산 목록', editBudget: '수정', noBudget: '아직 예산 항목이 없습니다.',
+    noBudgetEdit: '수정할 수동 예산이 없습니다. 일정에 입력한 비용은 자동으로 이곳에 표시됩니다.',
+    setReminder: '알림 설정', editReminder: '알림 수정', clearReminder: '알림 삭제',
+    reminderTime: '알림 시간 (현지 시간)', reminderAudience: '알림 대상', all: '그룹 전체', self: '나만 보기', members: '특정 멤버',
+    chooseMembers: '알림을 받을 멤버 선택', missingMembers: '최소 한 명의 멤버를 선택하세요.',
+    reminderInfo: '시간이 되면 체크리스트에 알림이 표시됩니다. 사이트를 닫으면 푸시 알림은 전송되지 않습니다.',
+    reminderUnavailable: '이 그룹에서는 아직 알림 기능이 활성화되지 않았습니다.', reminderDue: '체크리스트 알림 시간입니다', reminderElapsed: '알림 시간이 지났습니다',
+    reminderScheduled: '알림 예약됨', invalidReminder: '미래의 알림 시간을 선택하세요.',
+    entry: '항목명', category: '분류', amount: '금액', currency: '통화 코드',
+    arrangement: '일정에서 자동 반영', missingCurrency: '통화 미지정 · 합계 제외',
+    total: '합계', noTotal: '—', estimates: '참고용 예상 금액이며 정산 기능은 제공하지 않습니다.',
+    notes: '채택된 예산 메모', notesInfo: '메모는 예산 합계에 포함되지 않습니다.',
+    save: '저장', cancel: '취소', edit: '편집', remove: '삭제',
+    invalidTask: '200자 이내로 항목을 입력하세요.',
+    invalidBudget: '항목명, 유효한 금액, 영문 3자리 통화 코드를 입력하세요.',
+    failed: '변경 사항을 저장하지 못했습니다. 다시 시도해 주세요.',
+    categories: { flight: '항공권', stay: '숙소', food: '식비', play: '활동', other: '기타' },
+  },
+  ms: {
+    checklist: 'Senarai semak', addTask: 'Tambah item senarai semak', task: 'Item senarai semak', noTasks: 'Belum ada item senarai semak.',
+    tick: 'Tandakan', untick: 'Nyahtanda', tickedBy: 'Ditanda oleh ', pendingMigration: 'Kumpulan ini belum mengaktifkan semakan mengikut ahli.', unknown: 'Ahli',
+    budget: 'Anggaran bajet', editBudget: 'Edit', noBudget: 'Belum ada item bajet.',
+    noBudgetEdit: 'Tiada anggaran manual untuk diedit. Kos pada susunan perjalanan akan muncul di sini secara automatik.',
+    setReminder: 'Tetapkan peringatan', editReminder: 'Edit peringatan', clearReminder: 'Buang peringatan',
+    reminderTime: 'Masa peringatan (waktu tempatan)', reminderAudience: 'Ingatkan', all: 'Semua ahli kumpulan', self: 'Saya sahaja', members: 'Ahli tertentu',
+    chooseMembers: 'Pilih ahli untuk diingatkan', missingMembers: 'Pilih sekurang-kurangnya seorang ahli.',
+    reminderInfo: 'Peringatan yang tiba akan muncul dalam senarai semak perjalanan. Tiada notifikasi tolak dihantar apabila laman ditutup.',
+    reminderUnavailable: 'Peringatan belum diaktifkan untuk kumpulan ini.', reminderDue: 'Peringatan senarai semak telah tiba', reminderElapsed: 'Masa peringatan telah berlalu',
+    reminderScheduled: 'Peringatan dijadualkan', invalidReminder: 'Pilih masa peringatan pada masa hadapan.',
+    entry: 'Nama item', category: 'Kategori', amount: 'Jumlah', currency: 'Kod mata wang',
+    arrangement: 'Daripada susunan perjalanan', missingCurrency: 'Tiada mata wang; tidak termasuk dalam jumlah',
+    total: 'Jumlah', noTotal: '—', estimates: 'Anggaran sahaja. Tiada pembahagian bil.',
+    notes: 'Nota bajet diterima', notesInfo: 'Nota tidak termasuk dalam jumlah bajet langsung.',
+    save: 'Simpan', cancel: 'Batal', edit: 'Edit', remove: 'Padam',
+    invalidTask: 'Masukkan item senarai semak sehingga 200 aksara.',
+    invalidBudget: 'Masukkan nama item, jumlah yang sah dan kod mata wang tiga huruf.',
+    failed: 'Tidak dapat menyimpan perubahan. Sila cuba lagi.',
+    categories: { flight: 'Penerbangan', stay: 'Penginapan', food: 'Makanan', play: 'Aktiviti', other: 'Lain-lain' },
+  },
+} as const satisfies Record<Language, Record<string, unknown>>
+
+type Copy = (typeof dictionary)[Language]
 
 const categories = ['flight', 'stay', 'food', 'play', 'other'] as const satisfies readonly BudgetCategory[]
 
-function presentAmount(amount: number, currency: string, language: 'zh' | 'en') {
-  return new Intl.NumberFormat(language === 'zh' ? 'zh-CN' : 'en', {
+function presentAmount(amount: number, currency: string, language: Language) {
+  return new Intl.NumberFormat(getLanguageMeta(language).intlLocale, {
     style: 'currency', currency, currencyDisplay: 'code', maximumFractionDigits: 2,
   }).format(amount)
 }
@@ -146,7 +232,7 @@ export function dueReminders(snapshot: DiscussionSnapshot, now: number) {
   })
 }
 
-function Checklist({ snapshot, perform, copy, language, manage = false, readOnly = false }: Props & { copy: Copy; language: 'zh' | 'en' }) {
+function Checklist({ snapshot, perform, copy, language, manage = false, readOnly = false }: Props & { copy: Copy; language: Language }) {
   const heading = useId()
   const { busy, error, setError, run } = useMutation(perform, copy.failed)
   const [editor, setEditor] = useState<{ id?: string; text: string } | null>(null)
@@ -170,7 +256,7 @@ function Checklist({ snapshot, perform, copy, language, manage = false, readOnly
     }
   }, [now, firstFuture])
   const open = (next: typeof editor) => { setError(''); setReminderEditor(null); setEditor(next) }
-  const showDate = new Intl.DateTimeFormat(language === 'zh' ? 'zh-CN' : 'en', { dateStyle: 'medium', timeStyle: 'short' })
+  const showDate = new Intl.DateTimeFormat(getLanguageMeta(language).intlLocale, { dateStyle: 'medium', timeStyle: 'short' })
   const openReminder = (id: string) => {
     const owned = reminders?.find(row => row.checklist_item_id === id && row.owner_member_id === snapshot.memberId)
     setError('')
@@ -256,7 +342,7 @@ function Checklist({ snapshot, perform, copy, language, manage = false, readOnly
               const notify = due && (reminder.audience !== 'members' || reminder.recipient_member_ids?.includes(snapshot.memberId))
               const recipients = reminder.audience === 'members' ? snapshot.members
                 .filter(member => reminder.recipient_member_ids?.includes(member.id)).map(member => member.display_name) : []
-              const audienceLabel = copy[reminder.audience] + (recipients.length ? ': ' + recipients.join(language === 'zh' ? '、' : ', ') : '')
+              const audienceLabel = copy[reminder.audience] + (recipients.length ? ': ' + formatListJoin(recipients, language) : '')
               return <p key={reminder.owner_member_id} role={notify ? 'status' : undefined} className={notify ? 'direct-trip-reminder-due' : 'direct-trip-muted'}>
                 <strong>{notify ? copy.reminderDue : due ? copy.reminderElapsed : copy.reminderScheduled}</strong>
                 <span>{audienceLabel} · <time dateTime={reminder.remind_at}>{showDate.format(timestamp)}</time></span>
@@ -308,7 +394,7 @@ function Checklist({ snapshot, perform, copy, language, manage = false, readOnly
   </section>
 }
 
-function Budget({ snapshot, perform, copy, language, manage = false }: Props & { copy: Copy; language: 'zh' | 'en' }) {
+function Budget({ snapshot, perform, copy, language, manage = false }: Props & { copy: Copy; language: Language }) {
   const heading = useId()
   const { busy, error, setError, run } = useMutation(perform, copy.failed)
   const [editor, setEditor] = useState<{ id: string; title: string; category: BudgetCategory; amount: string; currency: string } | null>(null)
@@ -393,7 +479,7 @@ function Budget({ snapshot, perform, copy, language, manage = false }: Props & {
           <strong>{row.title}</strong>
           <span className="direct-trip-subtitle">{copy.arrangement} · {row.currency
             ? presentAmount(row.amount, row.currency, language)
-            : <>{new Intl.NumberFormat(language, { maximumFractionDigits: 2 }).format(row.amount)} · {copy.missingCurrency}</>}</span>
+            : <>{new Intl.NumberFormat(getLanguageMeta(language).intlLocale, { maximumFractionDigits: 2 }).format(row.amount)} · {copy.missingCurrency}</>}</span>
         </div>
       </li>)}
     </ul>

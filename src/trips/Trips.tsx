@@ -1,6 +1,8 @@
 import { addArrangementWithPhotos } from './photos/arrangementPhotos'
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { Link, Navigate, useNavigate, useParams } from 'react-router'
+import { useAuth } from '../auth/AuthContext'
+import { GoogleSignInButton } from '../components/GoogleSignInButton'
 import { Card, PageTitle, PillButton } from '../components/Shell'
 import { useT } from '../i18n/Language'
 import type { MessageKey } from '../i18n/zh'
@@ -64,11 +66,31 @@ function LoadError({ retry }: { retry: () => void }) {
   return <><Status message="tripError" error /><PillButton onClick={retry}>{t('tryAgain')}</PillButton></>
 }
 
-function Field({ label, name, max, required, multiline }: {
-  label: MessageKey; name: string; max: number; required?: boolean; multiline?: boolean
+function AuthGate({ children }: { children: React.ReactNode }) {
+  const { t } = useT()
+  const { authReady, user, isSigningIn, authError, signIn } = useAuth()
+  if (!authReady) return <Status message="loading" />
+  if (!user) {
+    return (
+      <div className="auth-gate">
+        <p>{t('signInPrompt')}</p>
+        <GoogleSignInButton
+          label={isSigningIn ? t('loading') : t('signInGoogle')}
+          onClick={() => void signIn()}
+          disabled={isSigningIn}
+        />
+        {authError && <Status message="tripError" error />}
+      </div>
+    )
+  }
+  return <>{children}</>
+}
+
+function Field({ label, name, max, required, multiline, defaultValue }: {
+  label: MessageKey; name: string; max: number; required?: boolean; multiline?: boolean; defaultValue?: string
 }) {
   const { t } = useT()
-  const props = { name, maxLength: max, required }
+  const props = { name, maxLength: max, required, defaultValue }
   return <label>{t(label)}{multiline ? <textarea {...props} rows={3} /> : <input {...props} />}</label>
 }
 
@@ -85,11 +107,15 @@ function formValues(event: FormEvent<HTMLFormElement>) {
 
 export function TripHome() {
   const { t } = useT()
+  const configured = isConfigured()
   return <>
     <PageTitle>{t('createGroup')}</PageTitle>
     <Card className="trip-panel">
-      <GroupSetup configured={isConfigured()} />
-      <Link className="text-link" to="/groups">{t('myGroups')}</Link>
+      {configured ? <AuthGate><GroupSetup configured={configured} /></AuthGate> : <GroupSetup configured={false} />}
+      <div className="home-links">
+        <Link className="text-link" to="/groups">{t('myGroups')}</Link>
+        <Link className="text-link" to="/demo">{t('demoLink')}</Link>
+      </div>
     </Card>
   </>
 }
@@ -98,7 +124,9 @@ export function GroupsPage() {
   const { t } = useT()
   return <>
     <PageTitle>{t('myGroups')}</PageTitle>
-    <Card className="trip-panel">{isConfigured() ? <GroupsList /> : <Status message="setupNeeded" />}</Card>
+    <Card className="trip-panel">
+      {isConfigured() ? <AuthGate><GroupsList /></AuthGate> : <Status message="setupNeeded" />}
+    </Card>
   </>
 }
 
@@ -114,6 +142,7 @@ function GroupsList() {
 
 function GroupSetup({ configured }: { configured: boolean }) {
   const { t } = useT()
+  const { user } = useAuth()
   const navigate = useNavigate()
   const action = useAction()
 
@@ -132,7 +161,7 @@ function GroupSetup({ configured }: { configured: boolean }) {
     {!configured && <Status message="setupNeeded" />}
     <form onSubmit={create} aria-label={t('createGroup')}>
       <Field label="groupTitle" name="title" max={100} required />
-      <Field label="displayName" name="name" max={50} required />
+      <Field label="displayName" name="name" max={50} required defaultValue={user?.displayName ?? ''} />
       {action.error && <Status message={action.error} error />}
       <Submit label="createGroup" pending={action.pending} disabled={!configured} />
     </form>
@@ -145,22 +174,22 @@ export function JoinPage() {
   return <>
     <PageTitle>{t('joinGroup')}</PageTitle>
     <Card className="trip-panel">
-      {isConfigured() ? <JoinForm key={code} code={code} /> : <Status message="setupNeeded" />}
+      {isConfigured() ? <AuthGate><JoinForm key={code} code={code} /></AuthGate> : <Status message="setupNeeded" />}
     </Card>
   </>
 }
 
 function JoinForm({ code }: { code: string }) {
   const { t } = useT()
+  const { user } = useAuth()
   const navigate = useNavigate()
   const action = useAction()
   const nameInput = useRef<HTMLInputElement>(null)
-  const [name, setName] = useState('')
+  const [name, setName] = useState(user?.displayName ?? '')
   const [duplicate, setDuplicate] = useState<{ memberId: string; displayName: string }>()
   const validCode = /^[a-f0-9]{32}$/i.test(code)
 
   function join(reclaimId?: string) {
-    // An invite and the display name can transfer the member to this session.
     void action.run(async () => {
       const result = await joinGroup(code, name, reclaimId)
       switch (result.status) {
@@ -218,14 +247,19 @@ function JoinForm({ code }: { code: string }) {
 
 export function GroupPage({ archive = false }: { archive?: boolean }) {
   const { id = '' } = useParams()
-  return isConfigured() ? <GroupRoute key={id + (archive ? ':past' : '')} id={id} archive={archive} /> : <Card className="trip-panel"><Status message="setupNeeded" /></Card>
+  if (!isConfigured()) return <Card className="trip-panel"><Status message="setupNeeded" /></Card>
+  return (
+    <AuthGate>
+      <GroupRoute key={id + (archive ? ':past' : '')} id={id} archive={archive} />
+    </AuthGate>
+  )
 }
 
 function GroupRoute({ id, archive }: { id: string; archive: boolean }) {
   const groupPath = '/groups/' + id
   const archiveBack = useArchiveBack(groupPath)
   const historyTab = useHistoryTab()
-  const { t, language } = useT()
+  const { t, locale } = useT()
   const [load] = useState(() => () => /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(id) ? loadTrip(id) : Promise.resolve(null))
   const { result, refresh, refreshing } = useRemote(load)
   const voteAction = useAction()
@@ -241,12 +275,8 @@ function GroupRoute({ id, archive }: { id: string; archive: boolean }) {
     if (proposalToConfirm) dialog.current?.showModal()
   }, [proposalToConfirm])
   useEffect(() => {
-    const timer = window.setInterval(() => {
-      if (document.visibilityState === 'visible') refresh()
-    }, 20_000)
     window.addEventListener('focus', refresh)
     return () => {
-      window.clearInterval(timer)
       window.removeEventListener('focus', refresh)
     }
   }, [refresh])
@@ -337,7 +367,7 @@ function GroupRoute({ id, archive }: { id: string; archive: boolean }) {
     {voteAction.error && <Status message={voteAction.error} error />}
     {!proposals.length && <Card className="trip-panel"><p>{t('homeEmpty')}</p></Card>}
     {proposals.map((proposal) => <Card key={proposal.id} className="trip-panel">
-      <h3>{[proposal.country_code && countryName(proposal.country_code, language), proposal.destination].filter(Boolean).join(' · ')}</h3>
+      <h3>{[proposal.country_code && countryName(proposal.country_code, locale), proposal.destination].filter(Boolean).join(' · ')}</h3>
       {proposal.start_date && proposal.end_date ? <p><time dateTime={proposal.start_date}>{proposal.start_date}</time>
         {' – '}<time dateTime={proposal.end_date}>{proposal.end_date}</time></p>
         : proposal.rough_dates && <p>{proposal.rough_dates}</p>}

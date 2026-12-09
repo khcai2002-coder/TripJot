@@ -1,10 +1,14 @@
 import { useId, useRef, useState, type FormEvent } from 'react'
-import { useT } from '../i18n/Language'
+import { useT, type Language } from '../i18n/Language'
 import './group-name-editor.css'
 
-const copy = {
+const copy: Record<Language, { edit: string; save: string; cancel: string; error: string }> = {
   zh: { edit: '修改小组名称', save: '保存', cancel: '取消', error: '未能更改小组名称，请稍后重试。' },
+  'zh-TW': { edit: '修改小組名稱', save: '儲存', cancel: '取消', error: '未能更改小組名稱，請稍後重試。' },
   en: { edit: 'Rename group', save: 'Save', cancel: 'Cancel', error: 'Could not rename the group. Try again.' },
+  ja: { edit: 'グループ名を変更', save: '保存', cancel: 'キャンセル', error: 'グループ名を変更できませんでした。もう一度お試しください。' },
+  ko: { edit: '그룹 이름 변경', save: '저장', cancel: '취소', error: '그룹 이름을 변경하지 못했습니다. 다시 시도해 주세요.' },
+  ms: { edit: 'Tukar nama kumpulan', save: 'Simpan', cancel: 'Batal', error: 'Tidak dapat menukar nama kumpulan. Cuba lagi.' },
 }
 
 export function GroupNameEditor({ title, save }: { title: string; save: (name: string) => Promise<void> }) {

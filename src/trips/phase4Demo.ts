@@ -1,3 +1,4 @@
+import type { Language } from '../i18n/Language'
 import type { Item } from './api'
 import type { DiscussionAction, DiscussionProposal, DiscussionSnapshot, Phase4Item, ProposalStatus } from './phase4'
 import { shiftDate } from './dates'
@@ -10,27 +11,97 @@ function toItem(proposal: DiscussionProposal): Phase4Item {
   return { id, type, title, body, day_date, time, cost_estimate, currency, ...(type === 'place' ? { lat, lng, location_name, simple_proposal, arrangement, place_label: place_label ?? title, sort_order } : {}), meta: {} }
 }
 
-export function makeDemoDiscussion(language: 'zh' | 'en', now: number, start: string, baseline: Item[]): DiscussionSnapshot {
-  const tr = (zh: string, en: string) => language === 'zh' ? zh : en
+const demoCopy: Record<Language, {
+  monastery: string; cruise: string; travelInfo: string; riverWalk: string; lateWalk: string
+  members: [string, string, string, string]
+  comment: string; passport: string; booking: string; roomBudget: string; foodBudget: string
+  places: Record<string, string>
+  cascaisTimes: [string, string, string, string]
+  dinner: string
+}> = {
+  zh: {
+    monastery: '参观热罗尼莫斯修道院', cruise: '乘坐杜罗河游船', travelInfo: '葡萄牙旅行资料：',
+    riverWalk: '到河畔散步', lateWalk: '改成深夜散步',
+    members: ['小明', '佳怡', '伟杰', '林莉'],
+    comment: '可以和贝伦塔安排在同一天。', passport: '检查护照', booking: '保存住宿确认单',
+    roomBudget: '住宿估算', foodBudget: '餐费估算',
+    places: { lisbon: '里斯本', belem: '贝伦塔', sintra: '辛特拉', cascais: '卡斯凯什', roca: '罗卡角', obidos: '奥比杜什', nazare: '纳扎雷', coimbra: '科英布拉', porto: '波尔图' },
+    cascaisTimes: ['从里斯本出发', '抵达罗卡角', '逛卡斯凯什海边', '返回里斯本'],
+    dinner: '抵达后一起吃晚餐',
+  },
+  'zh-TW': {
+    monastery: '參觀熱羅尼莫斯修道院', cruise: '搭乘杜羅河遊船', travelInfo: '葡萄牙旅行資料：',
+    riverWalk: '到河畔散步', lateWalk: '改成深夜散步',
+    members: ['小明', '佳怡', '偉傑', '林莉'],
+    comment: '可以和貝倫塔安排在同一天。', passport: '檢查護照', booking: '保存住宿確認單',
+    roomBudget: '住宿估算', foodBudget: '餐費估算',
+    places: { lisbon: '里斯本', belem: '貝倫塔', sintra: '辛特拉', cascais: '卡斯凱什', roca: '羅卡角', obidos: '奧比杜什', nazare: '納扎雷', coimbra: '科英布拉', porto: '波爾圖' },
+    cascaisTimes: ['從里斯本出發', '抵達羅卡角', '逛卡斯凱什海邊', '返回里斯本'],
+    dinner: '抵達後一起吃晚餐',
+  },
+  en: {
+    monastery: 'Visit Jerónimos Monastery', cruise: 'Take a Douro River cruise', travelInfo: 'Portugal travel information: ',
+    riverWalk: 'Take a riverside walk', lateWalk: 'Switch to a late-night walk',
+    members: ['Ming', 'Jia', 'Wei', 'Lin'],
+    comment: 'We could visit Bélem Tower the same day.', passport: 'Check passports', booking: 'Save accommodation confirmation',
+    roomBudget: 'Accommodation estimate', foodBudget: 'Food estimate',
+    places: { lisbon: 'Lisbon', belem: 'Belém Tower', sintra: 'Sintra', cascais: 'Cascais', roca: 'Cabo da Roca', obidos: 'Óbidos', nazare: 'Nazaré', coimbra: 'Coimbra', porto: 'Porto' },
+    cascaisTimes: ['Depart from Lisbon', 'Arrive at Cabo da Roca', 'Explore the Cascais seafront', 'Return to Lisbon'],
+    dinner: 'Meet for dinner after arrival',
+  },
+  ja: {
+    monastery: 'ジェロニモス修道院を見学', cruise: 'ドウロ川クルーズに乗る', travelInfo: 'ポルトガル旅行情報：',
+    riverWalk: '川沿いを散歩する', lateWalk: '夜の散歩に変更する',
+    members: ['ミン', 'ジア', 'ウェイ', 'リン'],
+    comment: 'ベレンの塔と同じ日に回れそうです。', passport: 'パスポートを確認', booking: '宿泊予約の確認書を保存',
+    roomBudget: '宿泊費の目安', foodBudget: '食費の目安',
+    places: { lisbon: 'リスボン', belem: 'ベレンの塔', sintra: 'シントラ', cascais: 'カスカイス', roca: 'ロカ岬', obidos: 'オビドス', nazare: 'ナザレ', coimbra: 'コインブラ', porto: 'ポルト' },
+    cascaisTimes: ['リスボンを出発', 'ロカ岬に到着', 'カスカイスの海辺を散策', 'リスボンへ戻る'],
+    dinner: '到着後にみんなで夕食',
+  },
+  ko: {
+    monastery: '제로니무스 수도원 방문', cruise: '도우루 강 크루즈 탑승', travelInfo: '포르투갈 여행 정보: ',
+    riverWalk: '강변 산책하기', lateWalk: '심야 산책으로 변경',
+    members: ['민', '지아', '웨이', '린'],
+    comment: '벨렝 탑과 같은 날에 다녀오면 좋겠어요.', passport: '여권 확인하기', booking: '숙소 예약 확인서 저장',
+    roomBudget: '숙소 예상 비용', foodBudget: '식비 예상 비용',
+    places: { lisbon: '리스본', belem: '벨렝 탑', sintra: '신트라', cascais: '카스카이스', roca: '호카 곶', obidos: '오비두스', nazare: '나자레', coimbra: '코임브라', porto: '포르투' },
+    cascaisTimes: ['리스본 출발', '호카 곶 도착', '카스카이스 해변 산책', '리스본 복귀'],
+    dinner: '도착 후 함께 저녁 식사',
+  },
+  ms: {
+    monastery: 'Lawati Biara Jerónimos', cruise: 'Naiki pelayaran Sungai Douro', travelInfo: 'Maklumat perjalanan Portugal: ',
+    riverWalk: 'Bersiar-siar di tepi sungai', lateWalk: 'Tukar kepada jalan-jalan lewat malam',
+    members: ['Ming', 'Jia', 'Wei', 'Lin'],
+    comment: 'Kita boleh lawati Menara Belém pada hari yang sama.', passport: 'Semak pasport', booking: 'Simpan pengesahan penginapan',
+    roomBudget: 'Anggaran penginapan', foodBudget: 'Anggaran makanan',
+    places: { lisbon: 'Lisbon', belem: 'Menara Belém', sintra: 'Sintra', cascais: 'Cascais', roca: 'Cabo da Roca', obidos: 'Óbidos', nazare: 'Nazaré', coimbra: 'Coimbra', porto: 'Porto' },
+    cascaisTimes: ['Bertolak dari Lisbon', 'Tiba di Cabo da Roca', 'Terokai tepi laut Cascais', 'Pulang ke Lisbon'],
+    dinner: 'Makan malam bersama selepas tiba',
+  },
+}
+
+export function makeDemoDiscussion(language: Language, now: number, start: string, baseline: Item[]): DiscussionSnapshot {
+  const c = demoCopy[language]
   const seed = (id: string, title: string, status: ProposalStatus): DiscussionProposal => ({
     id, title, status, type: 'see', created_by: 'demo-jia', body: null, day_date: shiftDate(start, 1), time: null,
     cost_estimate: null, currency: null, as_proposal: true,
     created_at: new Date(now - (status === 'open' ? ttl / 8 : ttl * 3)).toISOString(),
     deadline_at: new Date(now + (status === 'open' ? 7 * ttl / 8 : -2 * ttl)).toISOString(),
   })
-  const open = seed('demo-open', tr('参观热罗尼莫斯修道院', 'Visit Jerónimos Monastery'), 'open')
+  const open = seed('demo-open', c.monastery, 'open')
   const cruise: DiscussionProposal = {
-    ...seed('demo-douro-cruise', tr('乘坐杜罗河游船', 'Take a Douro River cruise'), 'open'),
+    ...seed('demo-douro-cruise', c.cruise, 'open'),
     type: 'place', simple_proposal: true, arrangement: true, cost_estimate: 28, currency: 'EUR',
     day_date: shiftDate(start, 6), time: '16:00',
-    body: tr('葡萄牙旅行资料：', 'Portugal travel information: ') + 'https://www.visitportugal.com/en',
+    body: c.travelInfo + 'https://www.visitportugal.com/en',
   }
-  const adopted = seed('demo-adopted', tr('到河畔散步', 'Take a riverside walk'), 'adopted')
-  const rejected = seed('demo-rejected', tr('改成深夜散步', 'Switch to a late-night walk'), 'rejected')
+  const adopted = seed('demo-adopted', c.riverWalk, 'adopted')
+  const rejected = seed('demo-rejected', c.lateWalk, 'rejected')
   return {
     memberId: 'demo-ming',
-    members: [{ id: 'demo-ming', display_name: tr('小明', 'Ming') }, { id: 'demo-jia', display_name: tr('佳怡', 'Jia') },
-      { id: 'demo-wei', display_name: tr('伟杰', 'Wei') }, { id: 'demo-lin', display_name: tr('林莉', 'Lin') }],
+    members: [{ id: 'demo-ming', display_name: c.members[0] }, { id: 'demo-jia', display_name: c.members[1] },
+      { id: 'demo-wei', display_name: c.members[2] }, { id: 'demo-lin', display_name: c.members[3] }],
     proposals: [open, cruise, adopted, rejected],
     votes: [
       { proposal_id: open.id, member_id: 'demo-jia', choice: 'adopt' },
@@ -41,46 +112,46 @@ export function makeDemoDiscussion(language: 'zh' | 'en', now: number, start: st
       ...['demo-jia', 'demo-ming'].map((member_id) => ({ proposal_id: rejected.id, member_id, choice: 'reject' as const })),
     ],
     comments: [{ id: 'demo-comment', proposal_id: open.id, member_id: 'demo-jia',
-      body: tr('可以和贝伦塔安排在同一天。', 'We could visit Bélem Tower the same day.'), created_at: open.created_at }],
+      body: c.comment, created_at: open.created_at }],
     checklist: [
-      { id: 'demo-pack-passport', text: tr('检查护照', 'Check passports'), created_by: 'demo-ming', ticked_by: null, ticked_at: null, ticked_members: [] },
-      { id: 'demo-pack-booking', text: tr('保存住宿确认单', 'Save accommodation confirmation'),
+      { id: 'demo-pack-passport', text: c.passport, created_by: 'demo-ming', ticked_by: null, ticked_at: null, ticked_members: [] },
+      { id: 'demo-pack-booking', text: c.booking,
         created_by: 'demo-jia', ticked_by: 'demo-jia', ticked_at: open.created_at, ticked_members: ['demo-jia'] },
     ],
     // One sample reminder that is already due, so the preview shows the in-site reminder bell.
     reminders: [{ checklist_item_id: 'demo-pack-passport', owner_member_id: 'demo-ming', audience: 'all',
       remind_at: new Date(now - 60 * 60 * 1000).toISOString() }],
     budget: [
-      { id: 'demo-budget-room', title: tr('住宿估算', 'Accommodation estimate'), category: 'stay', amount: 270, currency: 'EUR' },
-      { id: 'demo-budget-food', title: tr('餐费估算', 'Food estimate'), category: 'food', amount: 120, currency: 'EUR' },
+      { id: 'demo-budget-room', title: c.roomBudget, category: 'stay', amount: 270, currency: 'EUR' },
+      { id: 'demo-budget-food', title: c.foodBudget, category: 'food', amount: 120, currency: 'EUR' },
     ],
     items: [
       ...baseline.filter(item => item.type !== 'budget').map(item => ({ ...item, time: null })),
       toItem(adopted),
       ...([
-        ['lisbon', '里斯本', 'Lisbon', -9.140, 38.722, 0],
-        ['belem', '贝伦塔', 'Belém Tower', -9.216, 38.691, 0],
-        ['sintra', '辛特拉', 'Sintra', -9.385, 38.797, 1],
-        ['cascais', '卡斯凯什', 'Cascais', -9.422, 38.698, 2],
-        ['roca', '罗卡角', 'Cabo da Roca', -9.500, 38.780, 2],
-        ['obidos', '奥比杜什', 'Óbidos', -9.157, 39.360, 3],
-        ['nazare', '纳扎雷', 'Nazaré', -9.070, 39.601, 4],
-        ['coimbra', '科英布拉', 'Coimbra', -8.428, 40.205, 5],
-        ['porto', '波尔图', 'Porto', -8.611, 41.150, 6],
-      ] as const).map(([id, zh, en, lng, lat, offset], sort_order): Phase4Item => ({
-        id: 'demo-place-' + id, type: 'place', title: tr(zh, en), place_label: tr(zh, en), lng, lat, sort_order,
+        ['lisbon', -9.140, 38.722, 0],
+        ['belem', -9.216, 38.691, 0],
+        ['sintra', -9.385, 38.797, 1],
+        ['cascais', -9.422, 38.698, 2],
+        ['roca', -9.500, 38.780, 2],
+        ['obidos', -9.157, 39.360, 3],
+        ['nazare', -9.070, 39.601, 4],
+        ['coimbra', -8.428, 40.205, 5],
+        ['porto', -8.611, 41.150, 6],
+      ] as const).map(([id, lng, lat, offset], sort_order): Phase4Item => ({
+        id: 'demo-place-' + id, type: 'place', title: c.places[id], place_label: c.places[id], lng, lat, sort_order,
         day_date: shiftDate(start, offset), body: null, time: null, cost_estimate: null, currency: null, meta: {},
       })),
       ...([
-        ['09:00', '从里斯本出发', 'Depart from Lisbon'],
-        ['13:00', '抵达罗卡角', 'Arrive at Cabo da Roca'],
-        ['14:30', '逛卡斯凯什海边', 'Explore the Cascais seafront'],
-        ['17:30', '返回里斯本', 'Return to Lisbon'],
-      ] as const).map(([time, zh, en], i): Phase4Item => ({
-        id: 'demo-cascais-time-' + i, type: 'timeline', title: tr(zh, en), time,
+        ['09:00', 0],
+        ['13:00', 1],
+        ['14:30', 2],
+        ['17:30', 3],
+      ] as const).map(([time, i]): Phase4Item => ({
+        id: 'demo-cascais-time-' + i, type: 'timeline', title: c.cascaisTimes[i], time,
         day_date: shiftDate(start, 2), body: null, cost_estimate: null, currency: null, meta: {},
       })),
-      { id: 'demo-schedule', type: 'timeline', title: tr('抵达后一起吃晚餐', 'Meet for dinner after arrival'),
+      { id: 'demo-schedule', type: 'timeline', title: c.dinner,
         body: null, day_date: start, time: '18:30', cost_estimate: null, currency: null, meta: {} },
     ],
   }

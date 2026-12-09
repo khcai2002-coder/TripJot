@@ -14,6 +14,7 @@ import { ReminderBell, TripMenu } from './TripTools'
 import { Icon } from '../components/Icon'
 import { Card, PageTitle, PillButton } from '../components/Shell'
 import { useT } from '../i18n/Language'
+import { formatListJoin, formatShortMonthDay } from '../i18n/locale'
 import type { Item } from './api'
 import { countdown, dayTabs, inclusiveDays, isIsoDate, localDate, shiftDate } from './dates'
 import { countryImage, countryName } from './countries'
@@ -41,9 +42,9 @@ type TripDates = { start: string; end: string }
 type Ticket = TripDates & { country: string; items: readonly Item[] }
 
 function useDateLabels(includeYear = false) {
-  const { language } = useT()
-  const date = new Intl.DateTimeFormat(language, { year: includeYear ? 'numeric' : undefined, month: 'short', day: 'numeric', timeZone: 'UTC' })
-  const weekday = new Intl.DateTimeFormat(language, { weekday: 'short', timeZone: 'UTC' })
+  const { locale } = useT()
+  const date = new Intl.DateTimeFormat(locale, { year: includeYear ? 'numeric' : undefined, month: 'short', day: 'numeric', timeZone: 'UTC' })
+  const weekday = new Intl.DateTimeFormat(locale, { weekday: 'short', timeZone: 'UTC' })
   return (iso: string) => {
     const value = new Date(iso)
     return { date: date.format(value), weekday: weekday.format(value) }
@@ -68,8 +69,7 @@ function TripIcon({ name, className }: { name: TripIconName; className?: string 
 
 function useShortDate() {
   const { language } = useT()
-  const date = new Intl.DateTimeFormat(language, { month: 'numeric', day: 'numeric', timeZone: 'UTC' })
-  return (iso: string) => date.format(new Date(iso)).replace(/[月]/, '/').replace(/日$/, '')
+  return (iso: string) => formatShortMonthDay(iso, language)
 }
 
 function TicketDirection() {
@@ -83,7 +83,7 @@ function TicketDirection() {
 }
 
 export function BoardingPass({ country, start, end, items, travelers, places }: Ticket & { travelers?: number; places?: number }) {
-  const { t, language } = useT()
+  const { t, language, locale } = useT()
   const weekday = useDateLabels()
   const shortDate = useShortDate()
   const image = countryImage(country)
@@ -99,7 +99,7 @@ export function BoardingPass({ country, start, end, items, travelers, places }: 
       <Postcard code={country} />
       <h2 className="ticket-chip"><TripIcon name="plane" className="airplane" />{t('boardingPass')}</h2>
       {image && <p className="ticket-country" aria-hidden="true">
-        <b>{countryName(country, language)}</b>
+        <b>{countryName(country, locale)}</b>
         {language !== 'en' && <small>{countryName(country, 'en')}</small>}
       </p>}
     </div>
@@ -252,7 +252,7 @@ function DailyPlan({ start, end, items, onSelect }: TripDates & { items: readonl
             {entries.length > 1 && <small>{t('dailyPlanMore').replace('{n}', String(entries.length - 1))}</small>}
           </> : places.length ? <span className="daily-plan-places">
             <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 15s5-5 5-8.5a5 5 0 0 0-10 0C3 10 8 15 8 15z" /><circle cx="8" cy="6.5" r="1.8" /></svg>
-            {places.join(language === 'zh' ? '、' : ', ')}
+            {formatListJoin(places, language)}
           </span> : <small>{t('dailyPlanEmpty')}</small>}</span>
           <span className="daily-plan-go" aria-hidden="true">›</span>
         </button>
@@ -416,7 +416,7 @@ export function DemoPage({ past = false }: { past?: boolean }) {
     applyDemoDiscussion(state, record.action, record.at, 'demo-user-entry-' + index),
   makeDemoDiscussion(language, started, start, items))
   const snapshot = evaluateDemoDiscussion(model, now)
-  const sampleImages = demoPhotos(shiftDate(start, 2), start).slice(0, 3).flatMap(photo =>
+  const sampleImages = demoPhotos(shiftDate(start, 2), start, language).slice(0, 3).flatMap(photo =>
     photo.url ? [{ id: photo.id, url: photo.url, width: photo.width, height: photo.height }] : [])
   const allDemoPhotos: Record<string, ArrangementPhoto[]> = { 'demo-cascais-time-1': sampleImages, 'demo-douro-cruise': sampleImages }
   actions.forEach((action, index) => {

@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react'
-import { useT } from '../../i18n/Language'
+import { useT, type Language } from '../../i18n/Language'
 import { loadPhotoRange } from '../api'
 import { dayTabs } from '../dates'
 import { demoPhotos } from '../photos/PhotoGallery'
@@ -9,9 +9,7 @@ import { memoryCopy } from './memoryCopy'
 import { collectMemoryPhotos, defaultVideoOrientation, defaultVideoPreset, type VideoOrientation, type VideoPreset, limitPhotos, movePhoto, safeVideoName, slideLength, togglePhoto, type MemoryPhoto } from './memoryModel'
 import './memory-video.css'
 
-type Locale = 'zh' | 'en'
-
-async function readPhotos(trip: MemoryTrip, language: Locale) {
+async function readPhotos(trip: MemoryTrip, language: Language) {
   if (trip.demo) return collectMemoryPhotos(
     dayTabs(trip.start, trip.end).flatMap(({ date }) => demoPhotos(date, trip.start, language)),
     trip.items, trip.demoAttachments?.byItem ?? {},

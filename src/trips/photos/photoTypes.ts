@@ -4,6 +4,7 @@ export type PhotoRecord = {
   day_date: string
   uploader_member_id: string
   storage_path: string
+  drive_file_id?: string
   width: number
   height: number
   created_at: string

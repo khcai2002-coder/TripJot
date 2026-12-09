@@ -1,11 +1,11 @@
-import { database, ensureSession, performDiscussionAction } from '../api'
+import { collection, doc, getDocs, limit, query, serverTimestamp, writeBatch } from 'firebase/firestore'
+import { auth, db, handleFirestoreError, OperationType } from '../../firebase'
+import { buildDiscussionEntryPayload, performDiscussionAction } from '../api'
 import type { ProposalEntry } from '../phase4'
-import type { OriginalPhotoExtension } from './originalPhoto'
+import { deleteDrivePhoto, resolveDrivePhotoUrl, uploadPhotoToDrive } from './googleDrive'
 import { photoError } from './photoUpload'
 
 export const MAX_ARRANGEMENT_PHOTOS = 5
-const bucketName = 'arrangement-photos'
-const signedSeconds = 5 * 60
 
 export type ArrangementPhoto = {
   id: string
@@ -19,19 +19,19 @@ export type ArrangementPhotoGroups = {
   byProposal: Record<string, ArrangementPhoto[]>
 }
 
-type AttachmentDraft = { id: string; extension: OriginalPhotoExtension; width: number; height: number }
-type AttachmentRow = {
-  id: string; item_id: string | null; proposal_id: string | null; path: string
-  width: number; height: number
-}
-
-function unwrap<T>({ data, error }: { data: T; error: unknown }) {
-  if (error) throw error
-  return data
+type UploadedAttachment = {
+  id: string
+  driveFileId: string
+  storagePath: string
+  width: number
+  height: number
 }
 
 export async function addArrangementWithPhotos(
-  groupId: string, memberId: string, entry: ProposalEntry, files: readonly File[],
+  groupId: string,
+  memberId: string,
+  entry: ProposalEntry,
+  files: readonly File[],
 ): Promise<void> {
   if (!files.length) {
     await performDiscussionAction(groupId, { kind: 'add', entry })
@@ -39,65 +39,122 @@ export async function addArrangementWithPhotos(
   }
   if (files.length > MAX_ARRANGEMENT_PHOTOS) throw new Error('too_many')
   if (navigator.onLine === false) throw new Error('offline')
-  const staged: string[] = []
-  let definiteFailure = true
-  try {
-    await ensureSession()
-    const db = database()
-    const bucket = db.storage.from(bucketName)
-    try {
-      const { inspectOriginalPhoto } = await import('./originalPhoto')
-      // Validate all original files before starting any network requests.
-      const images = []
-      for (const file of files) images.push(await inspectOriginalPhoto(file))
+  const user = auth.currentUser
+  if (!user) throw new Error('drive_auth')
 
-      const attachments: AttachmentDraft[] = []
-      for (const image of images) {
-        const id = crypto.randomUUID()
-        const path = [groupId, memberId, `${id}.${image.extension}`].join('/')
-        // Track attempted uploads too, in case a remote upload succeeded
-        // but the response was lost. Cleanup can only delete staged files.
-        staged.push(path)
-        unwrap(await bucket.upload(path, image.blob, { contentType: image.blob.type, upsert: false, cacheControl: '60' }))
-        attachments.push({ id, extension: image.extension, width: image.width, height: image.height })
-      }
-      definiteFailure = false
-      const result = await db.rpc('discussion_add_with_photos', { target_group: groupId, entry, attachments })
-      if (result.error) {
-        // An explicit Postgres/PostgREST failure is rolled back; a network or
-        // gateway error may hide a successful commit, so don't delete in that case.
-        definiteFailure = /^(?:[0-9A-Z]{5}|PGRST\d+)$/.test(result.error.code ?? '')
-        throw result.error
-      }
+  const stagedFileIds: string[] = []
+  try {
+    const { inspectOriginalPhoto } = await import('./originalPhoto')
+    const images = []
+    for (const file of files) images.push(await inspectOriginalPhoto(file))
+
+    const uploaded: UploadedAttachment[] = []
+    for (const image of images) {
+      const id = crypto.randomUUID()
+      const storagePath = [groupId, memberId, `${id}.${image.extension}`].join('/')
+      const filename = `${id}.${image.extension}`
+      const { fileId } = await uploadPhotoToDrive(groupId, filename, image.blob, image.blob.type)
+      stagedFileIds.push(fileId)
+      uploaded.push({
+        id,
+        driveFileId: fileId,
+        storagePath,
+        width: image.width,
+        height: image.height,
+      })
+    }
+
+    const payload = buildDiscussionEntryPayload(entry)
+    const nowIso = new Date().toISOString()
+    const now = serverTimestamp()
+    const batch = writeBatch(db)
+    const base = `groups/${groupId}`
+    let itemId: string | null = null
+    let proposalId: string | null = null
+
+    if (!entry.as_proposal) {
+      itemId = crypto.randomUUID()
+      batch.set(doc(db, `${base}/items/${itemId}`), {
+        id: itemId,
+        ...payload,
+        source_proposal_id: null,
+        created_by: user.uid,
+        createdAt: now,
+      })
+    } else {
+      proposalId = crypto.randomUUID()
+      batch.set(doc(db, `${base}/discussionProposals/${proposalId}`), {
+        id: proposalId,
+        ...payload,
+        as_proposal: true,
+        created_by: user.uid,
+        created_at: nowIso,
+        deadline_at: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
+        status: 'open',
+        createdAt: now,
+        updatedAt: now,
+      })
+    }
+
+    for (const attachment of uploaded) {
+      batch.set(doc(db, `${base}/arrangementPhotos/${attachment.id}`), {
+        id: attachment.id,
+        group_id: groupId,
+        item_id: itemId,
+        proposal_id: proposalId,
+        uploader_member_id: user.uid,
+        storage_path: attachment.storagePath,
+        drive_file_id: attachment.driveFileId,
+        width: attachment.width,
+        height: attachment.height,
+        createdAt: now,
+      })
+    }
+
+    try {
+      await batch.commit()
     } catch (error) {
-      if (definiteFailure && staged.length) {
-        try { await bucket.remove(staged) } catch { /* best effort when connection is lost */ }
-      }
-      throw error
+      handleFirestoreError(error, OperationType.WRITE, `${base}/arrangementPhotos`)
     }
   } catch (cause) {
+    for (const fid of stagedFileIds) {
+      await deleteDrivePhoto(fid)
+    }
     throw new Error(photoError(cause, navigator.onLine))
   }
 }
 
 export async function readArrangementPhotos(groupId: string): Promise<ArrangementPhotoGroups> {
-  await ensureSession()
-  const db = database()
-  const rows = (unwrap(await db.rpc('read_arrangement_photos', { target_group: groupId })) ?? []) as AttachmentRow[]
+  if (!auth.currentUser) return { byItem: {}, byProposal: {} }
+  const path = `groups/${groupId}/arrangementPhotos`
   const groups: ArrangementPhotoGroups = { byItem: {}, byProposal: {} }
-  const bucket = db.storage.from(bucketName)
-  for (let i = 0; i < rows.length; i += 50) {
-    const batch = rows.slice(i, i + 50)
-    const results = unwrap(await bucket.createSignedUrls(batch.map(row => row.path), signedSeconds))
-    const urls = new Map((results ?? []).filter(result => result.path && result.signedUrl && !result.error)
-      .map(result => [result.path, result.signedUrl] as const))
-    for (const row of batch) {
-      const url = urls.get(row.path)
-      if (!url) continue
-      const photo: ArrangementPhoto = { id: row.id, url, width: row.width, height: row.height }
-      if (row.item_id) (groups.byItem[row.item_id] ??= []).push(photo)
-      if (row.proposal_id) (groups.byProposal[row.proposal_id] ??= []).push(photo)
+  try {
+    const snap = await getDocs(query(collection(db, path), limit(200)))
+    const entries = await Promise.all(
+      snap.docs.map(async d => {
+        const data = d.data()
+        const fileId = typeof data.drive_file_id === 'string' ? data.drive_file_id : ''
+        const url = fileId ? await resolveDrivePhotoUrl(fileId) : null
+        if (!url) return null
+        return {
+          itemId: typeof data.item_id === 'string' ? data.item_id : null,
+          proposalId: typeof data.proposal_id === 'string' ? data.proposal_id : null,
+          photo: {
+            id: String(data.id ?? d.id),
+            url,
+            width: Number(data.width),
+            height: Number(data.height),
+          },
+        }
+      }),
+    )
+    for (const entry of entries) {
+      if (!entry) continue
+      if (entry.itemId) (groups.byItem[entry.itemId] ??= []).push(entry.photo)
+      if (entry.proposalId) (groups.byProposal[entry.proposalId] ??= []).push(entry.photo)
     }
+    return groups
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path)
   }
-  return groups
 }

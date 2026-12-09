@@ -9,7 +9,7 @@ setWorkerUrl(workerUrl)
 
 const style = 'https://tiles.openfreemap.org/styles/liberty'
 type Props = {
-  places: readonly RoutePlace[]; bounds: Bounds; language: 'zh' | 'en'; labels: readonly string[]
+  places: readonly RoutePlace[]; bounds: Bounds; language: string; labels: readonly string[]
   onMarker: (place: RoutePlace) => void; onPicker?: (point: Coordinates) => void; onStatus: (status: boolean) => void
 }
 

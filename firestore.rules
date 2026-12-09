@@ -1,0 +1,790 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 0: Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive Helpers ---
+    function incoming() { return request.resource.data; }
+    function existing() { return resource.data; }
+    function isSignedIn() { return request.auth != null; }
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+    function isValidInviteCode(code) {
+      return code is string && code.size() == 32 && code.matches('^[a-f0-9]{32}$');
+    }
+    function isValidIsoDate(val) {
+      return val is string && val.size() == 10 && val.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
+    }
+    function isNullableString(val, maxLen) {
+      return val == null || (val is string && val.size() <= maxLen);
+    }
+    function isNullableNumber(val) {
+      return val == null || val is number;
+    }
+    function isNullableBool(val) {
+      return val == null || val is bool;
+    }
+    function isStringListBounded(val, maxLen) {
+      return val is list && val.size() <= maxLen && (val.size() == 0 || val[0] is string);
+    }
+
+    // --- Master Gate Relational Helpers ---
+    function groupPath(groupId) {
+      return /databases/$(database)/documents/groups/$(groupId);
+    }
+    function memberPath(groupId, uid) {
+      return /databases/$(database)/documents/groups/$(groupId)/members/$(uid);
+    }
+    function getGroup(groupId) {
+      return get(groupPath(groupId));
+    }
+    function isGroupMember(groupId) {
+      return isSignedIn()
+        && exists(memberPath(groupId, request.auth.uid))
+        && getGroup(groupId).data.id == groupId;
+    }
+    function isGroupCreator(groupId) {
+      return isGroupMember(groupId)
+        && getGroup(groupId).data.creator_member_id == request.auth.uid;
+    }
+    function groupIsPlanning(groupId) {
+      return getGroup(groupId).data.status == 'planning';
+    }
+    function groupIsConfirmed(groupId) {
+      return getGroup(groupId).data.status == 'confirmed';
+    }
+
+    // --- Validation Blueprints (Anti-Update-Gap) ---
+    function isValidUserGroupRef(data, groupId) {
+      return data.keys().hasAll(['groupId', 'title', 'joinedAt'])
+        && data.keys().hasOnly(['groupId', 'title', 'joinedAt'])
+        && isValidId(data.groupId) && data.groupId == groupId
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 100
+        && data.joinedAt is timestamp;
+    }
+
+    function isValidInvite(data) {
+      return data.keys().hasAll(['groupId', 'createdBy', 'createdAt'])
+        && data.keys().hasOnly(['groupId', 'createdBy', 'createdAt'])
+        && isValidId(data.groupId)
+        && isValidId(data.createdBy)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidGroup(data, groupId) {
+      return data.keys().hasAll([
+          'id', 'title', 'invite_code', 'creator_member_id', 'status',
+          'confirmed_proposal_id', 'confirmed_at', 'confirmed_country',
+          'confirmed_start', 'confirmed_end', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'title', 'invite_code', 'creator_member_id', 'status',
+          'confirmed_proposal_id', 'confirmed_at', 'confirmed_country',
+          'confirmed_start', 'confirmed_end', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id) && data.id == groupId
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 100
+        && isValidInviteCode(data.invite_code)
+        && isValidId(data.creator_member_id)
+        && (data.status == 'planning' || data.status == 'confirmed')
+        && (data.confirmed_proposal_id == null || isValidId(data.confirmed_proposal_id))
+        && isNullableString(data.confirmed_at, 64)
+        && (data.confirmed_country == null || (data.confirmed_country is string && data.confirmed_country.size() == 2 && data.confirmed_country.matches('^[A-Z]{2}$')))
+        && (data.confirmed_start == null || isValidIsoDate(data.confirmed_start))
+        && (data.confirmed_end == null || isValidIsoDate(data.confirmed_end))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMember(data, memberId) {
+      return data.keys().hasAll(['id', 'display_name', 'invite_code', 'joinedAt'])
+        && data.keys().hasOnly(['id', 'display_name', 'invite_code', 'joinedAt'])
+        && isValidId(data.id) && data.id == memberId
+        && data.display_name is string && data.display_name.size() >= 1 && data.display_name.size() <= 50
+        && isValidInviteCode(data.invite_code)
+        && data.joinedAt is timestamp;
+    }
+
+    function isValidTripProposal(data, proposalId) {
+      return data.keys().hasAll([
+          'id', 'member_id', 'destination', 'country_code', 'start_date',
+          'end_date', 'budget_estimate', 'note', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'member_id', 'destination', 'country_code', 'start_date',
+          'end_date', 'budget_estimate', 'note', 'createdAt'
+        ])
+        && isValidId(data.id) && data.id == proposalId
+        && isValidId(data.member_id)
+        && isNullableString(data.destination, 100)
+        && data.country_code is string && data.country_code.size() == 2 && data.country_code.matches('^[A-Z]{2}$')
+        && isValidIsoDate(data.start_date)
+        && isValidIsoDate(data.end_date)
+        && isNullableString(data.budget_estimate, 100)
+        && isNullableString(data.note, 1000)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidTripVote(data) {
+      return data.keys().hasAll(['proposal_id', 'member_id', 'choice', 'updatedAt'])
+        && data.keys().hasOnly(['proposal_id', 'member_id', 'choice', 'updatedAt'])
+        && isValidId(data.proposal_id)
+        && isValidId(data.member_id)
+        && (data.choice == 'yes' || data.choice == 'maybe' || data.choice == 'no')
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidProposalType(t) {
+      return t in ['stay', 'transport', 'see', 'eat', 'book', 'place', 'timeline', 'budget_note'];
+    }
+
+    function isValidDiscussionProposal(data, proposalId) {
+      return data.keys().hasAll([
+          'id', 'type', 'title', 'body', 'day_date', 'time', 'cost_estimate', 'currency',
+          'as_proposal', 'lat', 'lng', 'simple_proposal', 'arrangement', 'location_name',
+          'place_label', 'sort_order', 'created_by', 'created_at', 'deadline_at', 'status',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'type', 'title', 'body', 'day_date', 'time', 'cost_estimate', 'currency',
+          'as_proposal', 'lat', 'lng', 'simple_proposal', 'arrangement', 'location_name',
+          'place_label', 'sort_order', 'created_by', 'created_at', 'deadline_at', 'status',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id) && data.id == proposalId
+        && isValidProposalType(data.type)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 160
+        && isNullableString(data.body, 2000)
+        && (data.day_date == null || isValidIsoDate(data.day_date))
+        && isNullableString(data.time, 16)
+        && isNullableNumber(data.cost_estimate)
+        && isNullableString(data.currency, 8)
+        && data.as_proposal is bool
+        && isNullableNumber(data.lat)
+        && isNullableNumber(data.lng)
+        && isNullableBool(data.simple_proposal)
+        && isNullableBool(data.arrangement)
+        && isNullableString(data.location_name, 160)
+        && isNullableString(data.place_label, 160)
+        && isNullableNumber(data.sort_order)
+        && isValidId(data.created_by)
+        && data.created_at is string && data.created_at.size() <= 64
+        && data.deadline_at is string && data.deadline_at.size() <= 64
+        && (data.status == 'open' || data.status == 'adopted' || data.status == 'rejected')
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidDiscussionVote(data) {
+      return data.keys().hasAll(['proposal_id', 'member_id', 'choice', 'updatedAt'])
+        && data.keys().hasOnly(['proposal_id', 'member_id', 'choice', 'updatedAt'])
+        && isValidId(data.proposal_id)
+        && isValidId(data.member_id)
+        && (data.choice == 'adopt' || data.choice == 'reject')
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidDiscussionComment(data, commentId) {
+      return data.keys().hasAll(['id', 'proposal_id', 'member_id', 'body', 'created_at', 'createdAt'])
+        && data.keys().hasOnly(['id', 'proposal_id', 'member_id', 'body', 'created_at', 'createdAt'])
+        && isValidId(data.id) && data.id == commentId
+        && isValidId(data.proposal_id)
+        && isValidId(data.member_id)
+        && data.body is string && data.body.size() >= 1 && data.body.size() <= 1000
+        && data.created_at is string && data.created_at.size() <= 64
+        && data.createdAt is timestamp;
+    }
+
+    function isValidItineraryItem(data, itemId) {
+      return data.keys().hasAll([
+          'id', 'type', 'title', 'body', 'day_date', 'time', 'cost_estimate', 'currency',
+          'lat', 'lng', 'place_label', 'sort_order', 'location_name', 'simple_proposal',
+          'arrangement', 'source_proposal_id', 'created_by', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'type', 'title', 'body', 'day_date', 'time', 'cost_estimate', 'currency',
+          'lat', 'lng', 'place_label', 'sort_order', 'location_name', 'simple_proposal',
+          'arrangement', 'source_proposal_id', 'created_by', 'createdAt'
+        ])
+        && isValidId(data.id) && data.id == itemId
+        && (isValidProposalType(data.type) || data.type == 'budget')
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 160
+        && isNullableString(data.body, 2000)
+        && (data.day_date == null || isValidIsoDate(data.day_date))
+        && isNullableString(data.time, 16)
+        && isNullableNumber(data.cost_estimate)
+        && isNullableString(data.currency, 8)
+        && isNullableNumber(data.lat)
+        && isNullableNumber(data.lng)
+        && isNullableString(data.place_label, 160)
+        && isNullableNumber(data.sort_order)
+        && isNullableString(data.location_name, 160)
+        && isNullableBool(data.simple_proposal)
+        && isNullableBool(data.arrangement)
+        && (data.source_proposal_id == null || isValidId(data.source_proposal_id))
+        && isValidId(data.created_by)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidChecklistItem(data, itemId) {
+      return data.keys().hasAll([
+          'id', 'text', 'created_by', 'ticked_by', 'ticked_at', 'ticked_members', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'text', 'created_by', 'ticked_by', 'ticked_at', 'ticked_members', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id) && data.id == itemId
+        && data.text is string && data.text.size() >= 1 && data.text.size() <= 200
+        && isValidId(data.created_by)
+        && (data.ticked_by == null || isValidId(data.ticked_by))
+        && isNullableString(data.ticked_at, 64)
+        && isStringListBounded(data.ticked_members, 50)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidChecklistReminder(data) {
+      return data.keys().hasAll([
+          'checklist_item_id', 'owner_member_id', 'audience', 'remind_at', 'recipient_member_ids', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'checklist_item_id', 'owner_member_id', 'audience', 'remind_at', 'recipient_member_ids', 'updatedAt'
+        ])
+        && isValidId(data.checklist_item_id)
+        && isValidId(data.owner_member_id)
+        && (data.audience == 'all' || data.audience == 'self' || data.audience == 'members')
+        && data.remind_at is string && data.remind_at.size() >= 1 && data.remind_at.size() <= 64
+        && isStringListBounded(data.recipient_member_ids, 50)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidBudgetItem(data, budgetId) {
+      return data.keys().hasAll([
+          'id', 'title', 'category', 'amount', 'currency', 'created_by', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'title', 'category', 'amount', 'currency', 'created_by', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id) && data.id == budgetId
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 160
+        && data.category in ['flight', 'stay', 'food', 'play', 'other']
+        && data.amount is number && data.amount >= 0 && data.amount <= 1000000000
+        && data.currency is string && data.currency.size() == 3 && data.currency.matches('^[A-Z]{3}$')
+        && isValidId(data.created_by)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTripPhoto(data, photoId, groupId) {
+      return data.keys().hasAll([
+          'id', 'group_id', 'day_date', 'uploader_member_id', 'storage_path',
+          'drive_file_id', 'width', 'height', 'caption', 'created_at', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'group_id', 'day_date', 'uploader_member_id', 'storage_path',
+          'drive_file_id', 'width', 'height', 'caption', 'created_at', 'createdAt'
+        ])
+        && isValidId(data.id) && data.id == photoId
+        && isValidId(data.group_id) && data.group_id == groupId
+        && isValidIsoDate(data.day_date)
+        && isValidId(data.uploader_member_id)
+        && data.storage_path is string && data.storage_path.size() >= 1 && data.storage_path.size() <= 300
+        && data.drive_file_id is string && data.drive_file_id.size() >= 1 && data.drive_file_id.size() <= 200
+        && data.width is int && data.width > 0 && data.width <= 20000
+        && data.height is int && data.height > 0 && data.height <= 20000
+        && isNullableString(data.caption, 80)
+        && data.created_at is string && data.created_at.size() <= 64
+        && data.createdAt is timestamp;
+    }
+
+    function isValidArrangementPhoto(data, photoId, groupId) {
+      return data.keys().hasAll([
+          'id', 'group_id', 'item_id', 'proposal_id', 'uploader_member_id',
+          'storage_path', 'drive_file_id', 'width', 'height', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'group_id', 'item_id', 'proposal_id', 'uploader_member_id',
+          'storage_path', 'drive_file_id', 'width', 'height', 'createdAt'
+        ])
+        && isValidId(data.id) && data.id == photoId
+        && isValidId(data.group_id) && data.group_id == groupId
+        && (data.item_id == null || isValidId(data.item_id))
+        && (data.proposal_id == null || isValidId(data.proposal_id))
+        && (data.item_id != null || data.proposal_id != null)
+        && isValidId(data.uploader_member_id)
+        && data.storage_path is string && data.storage_path.size() >= 1 && data.storage_path.size() <= 300
+        && data.drive_file_id is string && data.drive_file_id.size() >= 1 && data.drive_file_id.size() <= 200
+        && data.width is int && data.width > 0 && data.width <= 20000
+        && data.height is int && data.height > 0 && data.height <= 20000
+        && data.createdAt is timestamp;
+    }
+
+    // --- Collection Rules ---
+
+    // 1. User's private group membership index
+    match /users/{userId}/groupRefs/{groupId} {
+      allow get: if isSignedIn() && isValidId(userId) && isValidId(groupId) && isOwner(userId);
+      allow list: if isSignedIn() && isValidId(userId) && isOwner(userId);
+      allow create: if isVerifiedUser()
+        && isValidId(userId) && isValidId(groupId)
+        && isOwner(userId)
+        && isValidUserGroupRef(incoming(), groupId)
+        && incoming().joinedAt == request.time
+        && existsAfter(memberPath(groupId, request.auth.uid));
+      allow update: if isVerifiedUser()
+        && isValidId(userId) && isValidId(groupId)
+        && isOwner(userId)
+        && isValidUserGroupRef(incoming(), groupId)
+        && incoming().groupId == existing().groupId
+        && incoming().joinedAt == existing().joinedAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['title']);
+      allow delete: if isVerifiedUser() && isValidId(userId) && isValidId(groupId) && isOwner(userId);
+    }
+
+    // 2. Invite lookup table (single-document get only; never listable)
+    match /invites/{inviteCode} {
+      allow get: if isSignedIn() && isValidInviteCode(inviteCode);
+      allow list: if false;
+      allow create: if isVerifiedUser()
+        && isValidInviteCode(inviteCode)
+        && isValidInvite(incoming())
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && getAfter(groupPath(incoming().groupId)).data.invite_code == inviteCode
+        && getAfter(groupPath(incoming().groupId)).data.creator_member_id == request.auth.uid;
+      allow update, delete: if false;
+    }
+
+    // 3. Trip groups (single-document get for members only; never listable)
+    match /groups/{groupId} {
+      allow get: if isSignedIn() && isValidId(groupId) && exists(memberPath(groupId, request.auth.uid));
+      allow list: if false;
+      allow create: if isVerifiedUser()
+        && isValidId(groupId)
+        && isValidGroup(incoming(), groupId)
+        && incoming().creator_member_id == request.auth.uid
+        && incoming().status == 'planning'
+        && incoming().confirmed_proposal_id == null
+        && incoming().confirmed_at == null
+        && incoming().confirmed_country == null
+        && incoming().confirmed_start == null
+        && incoming().confirmed_end == null
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && existsAfter(memberPath(groupId, request.auth.uid))
+        && existsAfter(/databases/$(database)/documents/invites/$(incoming().invite_code));
+      allow update: if isVerifiedUser()
+        && isValidId(groupId)
+        && isValidGroup(incoming(), groupId)
+        && isGroupCreator(groupId)
+        && incoming().id == existing().id
+        && incoming().invite_code == existing().invite_code
+        && incoming().creator_member_id == existing().creator_member_id
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action 1: Rename group
+          incoming().diff(existing()).affectedKeys().hasOnly(['title', 'updatedAt'])
+          ||
+          // Action 2: Confirm trip
+          (
+            existing().status == 'planning'
+            && incoming().status == 'confirmed'
+            && incoming().confirmed_proposal_id != null
+            && incoming().confirmed_at != null
+            && incoming().confirmed_country != null
+            && incoming().confirmed_start != null
+            && incoming().confirmed_end != null
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'confirmed_proposal_id', 'confirmed_at',
+              'confirmed_country', 'confirmed_start', 'confirmed_end', 'updatedAt'
+            ])
+          )
+          ||
+          // Action 3: Reopen trip
+          (
+            existing().status == 'confirmed'
+            && incoming().status == 'planning'
+            && incoming().confirmed_proposal_id == null
+            && incoming().confirmed_at == null
+            && incoming().confirmed_country == null
+            && incoming().confirmed_start == null
+            && incoming().confirmed_end == null
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'confirmed_proposal_id', 'confirmed_at',
+              'confirmed_country', 'confirmed_start', 'confirmed_end', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if false;
+
+      // 3a. Members
+      match /members/{memberId} {
+        allow get: if isSignedIn() && isValidId(groupId) && isValidId(memberId) && (memberId == request.auth.uid || isGroupMember(groupId));
+        allow list: if isSignedIn() && isValidId(groupId) && isGroupMember(groupId);
+        allow create: if isVerifiedUser()
+          && isValidId(groupId) && isValidId(memberId)
+          && memberId == request.auth.uid
+          && isValidMember(incoming(), memberId)
+          && incoming().joinedAt == request.time
+          && (
+            // Creator joining atomically when creating the group
+            (
+              getAfter(groupPath(groupId)).data.creator_member_id == request.auth.uid
+              && getAfter(groupPath(groupId)).data.invite_code == incoming().invite_code
+            )
+            ||
+            // Invited member proving possession of the 32-char invite code
+            (
+              exists(groupPath(groupId))
+              && getGroup(groupId).data.invite_code == incoming().invite_code
+            )
+          );
+        allow update: if isVerifiedUser()
+          && isValidId(groupId) && isValidId(memberId)
+          && memberId == request.auth.uid
+          && isValidMember(incoming(), memberId)
+          && isGroupMember(groupId)
+          && incoming().id == existing().id
+          && incoming().invite_code == existing().invite_code
+          && incoming().joinedAt == existing().joinedAt
+          && incoming().diff(existing()).affectedKeys().hasOnly(['display_name']);
+        allow delete: if false;
+      }
+
+      // 3b. Planning-stage trip proposals
+      match /tripProposals/{proposalId} {
+        allow get: if isSignedIn() && isValidId(groupId) && isValidId(proposalId) && isGroupMember(groupId);
+        allow list: if isSignedIn() && isValidId(groupId) && isGroupMember(groupId);
+        allow create: if isVerifiedUser()
+          && isValidId(groupId) && isValidId(proposalId)
+          && isValidTripProposal(incoming(), proposalId)
+          && incoming().member_id == request.auth.uid
+          && incoming().createdAt == request.time
+          && isGroupMember(groupId)
+          && groupIsPlanning(groupId);
+        allow update, delete: if false;
+      }
+
+      // 3c. Planning-stage trip votes
+      match /tripVotes/{voteId} {
+        allow get: if isSignedIn() && isValidId(groupId) && isValidId(voteId) && isGroupMember(groupId);
+        allow list: if isSignedIn() && isValidId(groupId) && isGroupMember(groupId);
+        allow create: if isVerifiedUser()
+          && isValidId(groupId) && isValidId(voteId)
+          && isValidTripVote(incoming())
+          && incoming().member_id == request.auth.uid
+          && voteId == incoming().proposal_id + '_' + request.auth.uid
+          && incoming().updatedAt == request.time
+          && isGroupMember(groupId)
+          && groupIsPlanning(groupId)
+          && exists(/databases/$(database)/documents/groups/$(groupId)/tripProposals/$(incoming().proposal_id));
+        allow update: if isVerifiedUser()
+          && isValidId(groupId) && isValidId(voteId)
+          && isValidTripVote(incoming())
+          && incoming().member_id == request.auth.uid
+          && existing().member_id == request.auth.uid
+          && incoming().proposal_id == existing().proposal_id
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['choice', 'updatedAt'])
+          && isGroupMember(groupId)
+          && groupIsPlanning(groupId);
+        allow delete: if false;
+      }
+
+      // 3d. Confirmed-trip discussion proposals
+      match /discussionProposals/{proposalId} {
+        allow get: if isSignedIn() && isValidId(groupId) && isValidId(proposalId) && isGroupMember(groupId);
+        allow list: if isSignedIn() && isValidId(groupId) && isGroupMember(groupId);
+        allow create: if isVerifiedUser()
+          && isValidId(groupId) && isValidId(proposalId)
+          && isValidDiscussionProposal(incoming(), proposalId)
+          && incoming().created_by == request.auth.uid
+          && incoming().status == 'open'
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && isGroupMember(groupId)
+          && groupIsConfirmed(groupId);
+        allow update: if isVerifiedUser()
+          && isValidId(groupId) && isValidId(proposalId)
+          && isValidDiscussionProposal(incoming(), proposalId)
+          && isGroupMember(groupId)
+          && groupIsConfirmed(groupId)
+          // Terminal state locking: only open proposals may close to adopted/rejected
+          && existing().status == 'open'
+          && (incoming().status == 'adopted' || incoming().status == 'rejected')
+          && incoming().id == existing().id
+          && incoming().created_by == existing().created_by
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+        allow delete: if isVerifiedUser()
+          && isValidId(groupId) && isValidId(proposalId)
+          && isGroupMember(groupId)
+          && groupIsConfirmed(groupId)
+          && existing().status == 'open'
+          && (existing().created_by == request.auth.uid || isGroupCreator(groupId));
+      }
+
+      // 3e. Confirmed-trip discussion votes
+      match /discussionVotes/{voteId} {
+        allow get: if isSignedIn() && isValidId(groupId) && isValidId(voteId) && isGroupMember(groupId);
+        allow list: if isSignedIn() && isValidId(groupId) && isGroupMember(groupId);
+        allow create: if isVerifiedUser()
+          && isValidId(groupId) && isValidId(voteId)
+          && isValidDiscussionVote(incoming())
+          && incoming().member_id == request.auth.uid
+          && voteId == incoming().proposal_id + '_' + request.auth.uid
+          && incoming().updatedAt == request.time
+          && isGroupMember(groupId)
+          && groupIsConfirmed(groupId)
+          && exists(/databases/$(database)/documents/groups/$(groupId)/discussionProposals/$(incoming().proposal_id));
+        allow update: if isVerifiedUser()
+          && isValidId(groupId) && isValidId(voteId)
+          && isValidDiscussionVote(incoming())
+          && incoming().member_id == request.auth.uid
+          && existing().member_id == request.auth.uid
+          && incoming().proposal_id == existing().proposal_id
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['choice', 'updatedAt'])
+          && isGroupMember(groupId)
+          && groupIsConfirmed(groupId);
+        allow delete: if isVerifiedUser()
+          && isValidId(groupId) && isValidId(voteId)
+          && isGroupMember(groupId)
+          && (
+            existing().member_id == request.auth.uid
+            || isGroupCreator(groupId)
+            || !existsAfter(/databases/$(database)/documents/groups/$(groupId)/discussionProposals/$(existing().proposal_id))
+          );
+      }
+
+      // 3f. Discussion comments
+      match /discussionComments/{commentId} {
+        allow get: if isSignedIn() && isValidId(groupId) && isValidId(commentId) && isGroupMember(groupId);
+        allow list: if isSignedIn() && isValidId(groupId) && isGroupMember(groupId);
+        allow create: if isVerifiedUser()
+          && isValidId(groupId) && isValidId(commentId)
+          && isValidDiscussionComment(incoming(), commentId)
+          && incoming().member_id == request.auth.uid
+          && incoming().createdAt == request.time
+          && isGroupMember(groupId)
+          && groupIsConfirmed(groupId)
+          && exists(/databases/$(database)/documents/groups/$(groupId)/discussionProposals/$(incoming().proposal_id));
+        allow update: if false;
+        allow delete: if isVerifiedUser()
+          && isValidId(groupId) && isValidId(commentId)
+          && isGroupMember(groupId)
+          && (
+            existing().member_id == request.auth.uid
+            || !existsAfter(/databases/$(database)/documents/groups/$(groupId)/discussionProposals/$(existing().proposal_id))
+          );
+      }
+
+      // 3g. Adopted and direct itinerary items
+      match /items/{itemId} {
+        allow get: if isSignedIn() && isValidId(groupId) && isValidId(itemId) && isGroupMember(groupId);
+        allow list: if isSignedIn() && isValidId(groupId) && isGroupMember(groupId);
+        allow create: if isVerifiedUser()
+          && isValidId(groupId) && isValidId(itemId)
+          && isValidItineraryItem(incoming(), itemId)
+          && incoming().createdAt == request.time
+          && isGroupMember(groupId)
+          && groupIsConfirmed(groupId)
+          && (
+            (incoming().source_proposal_id == null && incoming().created_by == request.auth.uid)
+            || (
+              incoming().source_proposal_id != null
+              && getAfter(/databases/$(database)/documents/groups/$(groupId)/discussionProposals/$(incoming().source_proposal_id)).data.status == 'adopted'
+            )
+          );
+        allow update: if false;
+        allow delete: if isVerifiedUser()
+          && isValidId(groupId) && isValidId(itemId)
+          && isGroupMember(groupId)
+          && (existing().created_by == request.auth.uid || isGroupCreator(groupId));
+      }
+
+      // 3h. Shared checklist with personal member ticks
+      match /checklist/{itemId} {
+        allow get: if isSignedIn() && isValidId(groupId) && isValidId(itemId) && isGroupMember(groupId);
+        allow list: if isSignedIn() && isValidId(groupId) && isGroupMember(groupId);
+        allow create: if isVerifiedUser()
+          && isValidId(groupId) && isValidId(itemId)
+          && isValidChecklistItem(incoming(), itemId)
+          && incoming().created_by == request.auth.uid
+          && incoming().ticked_by == null
+          && incoming().ticked_at == null
+          && incoming().ticked_members.size() == 0
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && isGroupMember(groupId)
+          && groupIsConfirmed(groupId);
+        allow update: if isVerifiedUser()
+          && isValidId(groupId) && isValidId(itemId)
+          && isValidChecklistItem(incoming(), itemId)
+          && isGroupMember(groupId)
+          && groupIsConfirmed(groupId)
+          && incoming().id == existing().id
+          && incoming().created_by == existing().created_by
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            // Action 1: Edit checklist text
+            incoming().diff(existing()).affectedKeys().hasOnly(['text', 'updatedAt'])
+            ||
+            // Action 2: Personal tick/untick (member may only toggle their own UID)
+            (
+              incoming().diff(existing()).affectedKeys().hasOnly(['ticked_by', 'ticked_at', 'ticked_members', 'updatedAt'])
+              && incoming().ticked_members.toSet().difference(existing().ticked_members.toSet()).hasOnly([request.auth.uid])
+              && existing().ticked_members.toSet().difference(incoming().ticked_members.toSet()).hasOnly([request.auth.uid])
+            )
+          );
+        allow delete: if isVerifiedUser()
+          && isValidId(groupId) && isValidId(itemId)
+          && isGroupMember(groupId)
+          && groupIsConfirmed(groupId);
+      }
+
+      // 3i. Audience-scoped checklist reminders
+      match /checklistReminders/{reminderId} {
+        allow get: if isSignedIn()
+          && isValidId(groupId) && isValidId(reminderId)
+          && isGroupMember(groupId)
+          && (
+            existing().owner_member_id == request.auth.uid
+            || existing().audience == 'all'
+            || (existing().audience == 'members' && request.auth.uid in existing().recipient_member_ids)
+          );
+        allow list: if isSignedIn()
+          && isValidId(groupId)
+          && isGroupMember(groupId)
+          && (
+            resource.data.owner_member_id == request.auth.uid
+            || resource.data.audience == 'all'
+            || (resource.data.audience == 'members' && request.auth.uid in resource.data.recipient_member_ids)
+          );
+        allow create: if isVerifiedUser()
+          && isValidId(groupId) && isValidId(reminderId)
+          && isValidChecklistReminder(incoming())
+          && incoming().owner_member_id == request.auth.uid
+          && reminderId == incoming().checklist_item_id + '_' + request.auth.uid
+          && incoming().updatedAt == request.time
+          && isGroupMember(groupId)
+          && groupIsConfirmed(groupId)
+          && exists(/databases/$(database)/documents/groups/$(groupId)/checklist/$(incoming().checklist_item_id));
+        allow update: if isVerifiedUser()
+          && isValidId(groupId) && isValidId(reminderId)
+          && isValidChecklistReminder(incoming())
+          && existing().owner_member_id == request.auth.uid
+          && incoming().owner_member_id == existing().owner_member_id
+          && incoming().checklist_item_id == existing().checklist_item_id
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['audience', 'remind_at', 'recipient_member_ids', 'updatedAt'])
+          && isGroupMember(groupId)
+          && groupIsConfirmed(groupId);
+        allow delete: if isVerifiedUser()
+          && isValidId(groupId) && isValidId(reminderId)
+          && isGroupMember(groupId)
+          && (
+            existing().owner_member_id == request.auth.uid
+            || !existsAfter(/databases/$(database)/documents/groups/$(groupId)/checklist/$(existing().checklist_item_id))
+          );
+      }
+
+      // 3j. Budget entries
+      match /budget/{budgetId} {
+        allow get: if isSignedIn() && isValidId(groupId) && isValidId(budgetId) && isGroupMember(groupId);
+        allow list: if isSignedIn() && isValidId(groupId) && isGroupMember(groupId);
+        allow create: if isVerifiedUser()
+          && isValidId(groupId) && isValidId(budgetId)
+          && isValidBudgetItem(incoming(), budgetId)
+          && incoming().created_by == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && isGroupMember(groupId)
+          && groupIsConfirmed(groupId);
+        allow update: if isVerifiedUser()
+          && isValidId(groupId) && isValidId(budgetId)
+          && isValidBudgetItem(incoming(), budgetId)
+          && isGroupMember(groupId)
+          && groupIsConfirmed(groupId)
+          && incoming().id == existing().id
+          && incoming().created_by == existing().created_by
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'category', 'amount', 'currency', 'updatedAt']);
+        allow delete: if isVerifiedUser()
+          && isValidId(groupId) && isValidId(budgetId)
+          && isGroupMember(groupId)
+          && groupIsConfirmed(groupId);
+      }
+
+      // 3k. Day gallery photos (backed by Google Drive)
+      match /photos/{photoId} {
+        allow get: if isSignedIn() && isValidId(groupId) && isValidId(photoId) && isGroupMember(groupId);
+        allow list: if isSignedIn() && isValidId(groupId) && isGroupMember(groupId);
+        allow create: if isVerifiedUser()
+          && isValidId(groupId) && isValidId(photoId)
+          && isValidTripPhoto(incoming(), photoId, groupId)
+          && incoming().uploader_member_id == request.auth.uid
+          && incoming().createdAt == request.time
+          && isGroupMember(groupId)
+          && groupIsConfirmed(groupId);
+        allow update: if false;
+        allow delete: if isVerifiedUser()
+          && isValidId(groupId) && isValidId(photoId)
+          && isGroupMember(groupId)
+          && (existing().uploader_member_id == request.auth.uid || isGroupCreator(groupId));
+      }
+
+      // 3l. Arrangement attached photos (backed by Google Drive)
+      match /arrangementPhotos/{photoId} {
+        allow get: if isSignedIn() && isValidId(groupId) && isValidId(photoId) && isGroupMember(groupId);
+        allow list: if isSignedIn() && isValidId(groupId) && isGroupMember(groupId);
+        allow create: if isVerifiedUser()
+          && isValidId(groupId) && isValidId(photoId)
+          && isValidArrangementPhoto(incoming(), photoId, groupId)
+          && incoming().uploader_member_id == request.auth.uid
+          && incoming().createdAt == request.time
+          && isGroupMember(groupId)
+          && groupIsConfirmed(groupId);
+        allow update: if isVerifiedUser()
+          && isValidId(groupId) && isValidId(photoId)
+          && isValidArrangementPhoto(incoming(), photoId, groupId)
+          && isGroupMember(groupId)
+          && groupIsConfirmed(groupId)
+          && existing().item_id == null
+          && incoming().item_id != null
+          && incoming().id == existing().id
+          && incoming().group_id == existing().group_id
+          && incoming().proposal_id == existing().proposal_id
+          && incoming().uploader_member_id == existing().uploader_member_id
+          && incoming().storage_path == existing().storage_path
+          && incoming().drive_file_id == existing().drive_file_id
+          && incoming().width == existing().width
+          && incoming().height == existing().height
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly(['item_id']);
+        allow delete: if isVerifiedUser()
+          && isValidId(groupId) && isValidId(photoId)
+          && isGroupMember(groupId)
+          && (
+            existing().uploader_member_id == request.auth.uid
+            || isGroupCreator(groupId)
+            || (existing().proposal_id != null && !existsAfter(/databases/$(database)/documents/groups/$(groupId)/discussionProposals/$(existing().proposal_id)))
+          );
+      }
+    }
+  }
+}

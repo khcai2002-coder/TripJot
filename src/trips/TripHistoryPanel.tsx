@@ -10,7 +10,7 @@ import { completedTrips, demoPastTrip, type TripHistoryEntry } from './tripHisto
 
 export function TripHistoryPanel({ demo }: { demo: boolean }) {
   const { pathname } = useLocation()
-  const { t, language } = useT()
+  const { t, locale } = useT()
   const title = useId()
   const [result, setResult] = useState<TripHistoryEntry[] | 'error'>()
   const [attempt, setAttempt] = useState(0)
@@ -25,7 +25,7 @@ export function TripHistoryPanel({ demo }: { demo: boolean }) {
   }, [attempt, demo])
 
   const entries = demo ? completedTrips([{ ...demoPastTrip, title: t('demoPastTitle') }], localDate()) : result
-  const dates = new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeZone: 'UTC' })
+  const dates = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeZone: 'UTC' })
   return <section className="card trip-history" aria-labelledby={title}>
     <h2 id={title}>{t('tripHistory')}</h2>
     <p>{t('tripHistoryIntro')}</p>
@@ -40,7 +40,7 @@ export function TripHistoryPanel({ demo }: { demo: boolean }) {
           <Icon name="plan" />
           <span className="trip-history-details">
             <strong>{trip.title}</strong>
-            <span>{countryName(trip.country, language)}</span>
+            <span>{countryName(trip.country, locale)}</span>
             <span className="trip-history-dates">
               <time dateTime={trip.start}>{dates.format(new Date(trip.start))}</time>
               <span aria-hidden="true">–</span>

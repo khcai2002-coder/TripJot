@@ -1,5 +1,6 @@
 import { Component, lazy, Suspense, useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react'
-import { useT } from '../i18n/Language'
+import { useT, type Language } from '../i18n/Language'
+import { formatDayLabel, getLanguageMeta } from '../i18n/locale'
 import { countryRings, loadShapes, routeBounds, type Coordinates, type CountryShape, type RoutePlace } from './map4b'
 import './route-map.css'
 import { SketchLandscape } from './SketchLandscape'
@@ -11,15 +12,35 @@ class TilesFallback extends Component<{ children: ReactNode; fail: () => void },
   componentDidCatch() { this.props.fail() }
   render() { return this.state.failed ? null : this.props.children }
 }
-const text = {
+const text: Record<Language, {
+  all: string; day: string; pick: string; choose: string; fallback: string; loading: string
+  list: string; none: string; jump: string; close: string; marker: string; place: string
+  goMap: string; detailMap: string; sketchMap: string; dayBadge: string; outline: string; sketchCredit: string
+}> = {
   zh: { all: '全程地图', day: '当天地图', pick: '点击地图标记地点', choose: '点击地图选择坐标，或输入经纬度。',
     fallback: '在线地图暂不可用。你仍可以查看离线路线和地点列表。',
     loading: '地图正在加载。', list: '地点列表', none: '还没有带坐标的已采纳地点。', jump: '查看当天行程',
-    close: '关闭地点详情', marker: '地图标记', place: '地点', goMap: '加载地图', detailMap: '查看详细地图', sketchMap: '返回手绘地图', dayBadge: '第{n}天', outline: '国界：Natural Earth' },
+    close: '关闭地点详情', marker: '地图标记', place: '地点', goMap: '加载地图', detailMap: '查看详细地图', sketchMap: '返回手绘地图', dayBadge: '第{n}天', outline: '国界：Natural Earth', sketchCredit: '手绘示意 · 非导航' },
+  'zh-TW': { all: '全程地圖', day: '當天地圖', pick: '點擊地圖標記地點', choose: '點擊地圖選擇座標，或輸入經緯度。',
+    fallback: '線上地圖暫時無法使用。你仍可以查看離線路線和地點清單。',
+    loading: '地圖載入中。', list: '地點清單', none: '還沒有附座標的已採納地點。', jump: '查看當天行程',
+    close: '關閉地點詳情', marker: '地圖標記', place: '地點', goMap: '載入地圖', detailMap: '查看詳細地圖', sketchMap: '返回手繪地圖', dayBadge: '第{n}天', outline: '國界：Natural Earth', sketchCredit: '手繪示意 · 非導航' },
   en: { all: 'Trip map', day: 'Day map', pick: 'Drop a pin on the map', choose: 'Tap the map or enter coordinates.',
     fallback: 'Online maps are unavailable. You can still use the offline route and place list.',
     loading: 'Loading map.', list: 'Places', none: 'No adopted places with coordinates yet.', jump: 'View this day',
-    close: 'Close place details', marker: 'Map marker', place: 'Place', goMap: 'Load map', detailMap: 'View detailed map', sketchMap: 'Back to illustrated map', dayBadge: 'Day {n}', outline: 'Boundaries: Natural Earth' },
+    close: 'Close place details', marker: 'Map marker', place: 'Place', goMap: 'Load map', detailMap: 'View detailed map', sketchMap: 'Back to illustrated map', dayBadge: 'Day {n}', outline: 'Boundaries: Natural Earth', sketchCredit: 'Illustrated overview · Not for navigation' },
+  ja: { all: '旅行全体の地図', day: 'この日の地図', pick: '地図をタップしてピンを置く', choose: '地図をタップするか座標を入力してください。',
+    fallback: 'オンライン地図を表示できません。オフラインのルートと場所一覧は利用できます。',
+    loading: '地図を読み込み中。', list: '場所一覧', none: '位置情報付きの採用スポットはまだありません。', jump: 'この日の予定を見る',
+    close: '場所の詳細を閉じる', marker: '地図マーカー', place: '場所', goMap: '地図を読み込む', detailMap: '詳細地図を見る', sketchMap: 'イラスト地図に戻る', dayBadge: '{n}日目', outline: '国境データ：Natural Earth', sketchCredit: 'イラスト地図 · ナビ用途外' },
+  ko: { all: '전체 지도', day: '이날의 지도', pick: '지도를 눌러 위치 표시', choose: '지도를 탭하거나 좌표를 입력하세요.',
+    fallback: '온라인 지도를 사용할 수 없습니다. 오프라인 경로와 장소 목록은 계속 볼 수 있습니다.',
+    loading: '지도를 불러오는 중.', list: '장소 목록', none: '좌표가 등록된 채택 장소가 아직 없습니다.', jump: '이날 일정 보기',
+    close: '장소 상세 닫기', marker: '지도 마커', place: '장소', goMap: '지도 불러오기', detailMap: '상세 지도 보기', sketchMap: '일러스트 지도로 돌아가기', dayBadge: '{n}일차', outline: '국경: Natural Earth', sketchCredit: '일러스트 안내도 · 내비게이션용 아님' },
+  ms: { all: 'Peta perjalanan', day: 'Peta hari ini', pick: 'Letakkan pin pada peta', choose: 'Ketik peta atau masukkan koordinat.',
+    fallback: 'Peta dalam talian tidak tersedia. Anda masih boleh melihat laluan dan senarai tempat luar talian.',
+    loading: 'Memuatkan peta.', list: 'Senarai tempat', none: 'Belum ada tempat diterima yang mempunyai koordinat.', jump: 'Lihat hari ini',
+    close: 'Tutup butiran tempat', marker: 'Penanda peta', place: 'Tempat', goMap: 'Muatkan peta', detailMap: 'Lihat peta terperinci', sketchMap: 'Kembali ke peta ilustrasi', dayBadge: 'Hari {n}', outline: 'Sempadan: Natural Earth', sketchCredit: 'Gambaran ilustrasi · Bukan untuk navigasi' },
 }
 
 type Props = { country: string; places: readonly RoutePlace[]; all: boolean; onDay?: (date: string) => void;
@@ -28,6 +49,7 @@ type Props = { country: string; places: readonly RoutePlace[]; all: boolean; onD
 export function RouteMap({ country, places, all, onDay, onPicker, illustrated = false, dayNumber, sample = false }: Props) {
   const { language } = useT()
   const l = text[language]
+  const mapLang = getLanguageMeta(language).mapLang
   const host = useRef<HTMLElement>(null)
   const [visible, setVisible] = useState(illustrated)
   const [detailed, setDetailed] = useState(false)
@@ -39,11 +61,10 @@ export function RouteMap({ country, places, all, onDay, onPicker, illustrated = 
   const [activeId, setActive] = useState('')
   const countryShape = shape?.country === country ? shape?.feature : undefined
   const picked = places.find(place => place.id === activeId)
-  const key = JSON.stringify([country, all, language, countryShape?.properties.iso, places])
+  const key = JSON.stringify([country, all, mapLang, countryShape?.properties.iso, places])
   const status = tileStatus?.key === key ? tileStatus.online : undefined
-  const format = (place: RoutePlace) => language === 'zh'
-    ? (all ? '第' + place.number + '天' : l.place + place.number) + ' · ' + place.label
-    : (all ? 'Day ' : l.place + ' ') + place.number + ' · ' + place.label
+  const placePrefix = (n: number) => language === 'zh' || language === 'zh-TW' || language === 'ja' ? l.place + n : l.place + ' ' + n
+  const format = (place: RoutePlace) => (all ? formatDayLabel(place.number, language) : placePrefix(place.number)) + ' · ' + place.label
   const heading = onPicker ? l.pick : all ? l.all : l.day
 
   useEffect(() => {
@@ -118,7 +139,7 @@ export function RouteMap({ country, places, all, onDay, onPicker, illustrated = 
       {!sketch && shape?.country === country && status !== false && <div className="route-map-tile-wrap" style={{ visibility: status === true ? 'visible' : 'hidden' }}>
         <TilesFallback key={key} fail={() => setTileStatus({ key, online: false })}><Suspense fallback={null}>
           <Tiles key={key} places={places} labels={places.map(place => l.marker + ' · ' + format(place))} bounds={bounds}
-            language={language} onMarker={place => setActive(place.id)} onPicker={onPicker}
+            language={mapLang} onMarker={place => setActive(place.id)} onPicker={onPicker}
             onStatus={online => setTileStatus({ key, online })} />
         </Suspense></TilesFallback>
       </div>}
@@ -143,7 +164,6 @@ export function RouteMap({ country, places, all, onDay, onPicker, illustrated = 
       <a href="https://www.openmaptiles.org/" rel="noreferrer">© OpenMapTiles</a>
       <a href="https://www.openstreetmap.org/copyright" rel="noreferrer">© OpenStreetMap</a>
     </div>}
-    {visible && <small className="sketch-map-credit">{sketch && portugalStory
-      ? (language === 'zh' ? '手绘示意 · 非导航' : 'Illustrated overview · Not for navigation') : l.outline}</small>}
+    {visible && <small className="sketch-map-credit">{sketch && portugalStory ? l.sketchCredit : l.outline}</small>}
   </section>
 }

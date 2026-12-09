@@ -5,7 +5,8 @@ import { ArrangementNote } from './ArrangementNote'
 import { PlaceBinding } from './PlaceBinding'
 import type { Coordinates } from './map4b'
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
-import { useT } from '../i18n/Language'
+import { useT, type Language } from '../i18n/Language'
+import { formatDayLabel } from '../i18n/locale'
 import { dayTabs, isIsoDate } from './dates'
 import type { DiscussionAction, DiscussionSnapshot } from './phase4'
 import { DirectTripLists } from './DirectTripLists'
@@ -14,10 +15,25 @@ import './discussion.css'
 const choices = ['adopt', 'reject'] as const
 type Proposal = DiscussionSnapshot['proposals'][number]
 type Perform = (action: DiscussionAction) => Promise<boolean>
-type Language = 'zh' | 'en'
 type TripDay = ReturnType<typeof dayTabs>[number]
 
-const copy = {
+const copy: Record<Language, {
+  heading: string; notebook: string; newArrangement: string; closeSheet: string
+  shortTabs: { open: string; closed: string; checklist: string; budget: string }
+  extra: string; arrangement: string; open: string; closed: string
+  noOpen: string; noClosed: string; place: string; placeHint: string; required: string; missingDay: string
+  photos: string; photoHint: string; tooManyPhotos: string; removePhoto: string
+  saving: string; title: string; description: string; day: string; time: string
+  estimate: string; currency: string; voteCheck: string; publish: string
+  direct: string; addedDirect: string; posted: string; error: string; blankTitle: string
+  badPrice: string; endsIn: string; awaiting: string; adopted: string
+  rejected: string; voters: string; noVoters: string; author: string
+  unknown: string; comments: string; writeComment: string; postComment: string
+  deleteComment: string; noComments: string; unassigned: string; rule: string
+  typeNames: { stay: string; transport: string; see: string; eat: string; book: string; place: string; timeline: string; budget_note: string }
+  decision: { adopt: string; reject: string }
+  cancel: string; cancelAsk: string; cancelYes: string; cancelNo: string
+}> = {
   zh: {
     heading: '讨论', notebook: '旅行讨论笔记本', newArrangement: '新增安排', closeSheet: '关闭',
     shortTabs: { open: '投票中', closed: '已结束', checklist: '待办', budget: '预算' }, extra: '时间、地点、费用和图片（选填）', arrangement: '新增安排', open: '投票中的提议', closed: '已结束的提议',
@@ -35,6 +51,24 @@ const copy = {
     typeNames: { stay: '住宿', transport: '交通', see: '景点', eat: '美食', book: '提前预订', place: '地点', timeline: '时间线', budget_note: '预算备注' },
     decision: { adopt: '采纳', reject: '不采纳' },
     cancel: '取消提议', cancelAsk: '确定取消这个提议吗？投票、评论和图片会一起删除。', cancelYes: '确定取消', cancelNo: '保留',
+  },
+  'zh-TW': {
+    heading: '討論', notebook: '旅行討論筆記本', newArrangement: '新增安排', closeSheet: '關閉',
+    shortTabs: { open: '投票中', closed: '已結束', checklist: '待辦', budget: '預算' }, extra: '時間、地點、費用和圖片（選填）', arrangement: '新增安排', open: '投票中的提議', closed: '已結束的提議',
+    noOpen: '目前沒有投票中的提議。', noClosed: '還沒有已結束的提議。', place: '地點', placeHint: '搜尋地名，或直接保留輸入的名稱', required: '日期和標題必填，其餘選填。', missingDay: '請選擇行程日期。',
+    photos: '圖片（選填）', photoHint: '最多 5 張 JPG、PNG、WebP 或 GIF，每張最多 20 MB。僅本組可見，原圖可能含拍攝位置。', tooManyPhotos: '每項安排最多新增 5 張照片。', removePhoto: '移除 ',
+    saving: '正在儲存…', title: '標題', description: '說明', day: '行程日期', time: '時間',
+    estimate: '預計費用', currency: '貨幣代碼', voteCheck: '發起投票', publish: '送交投票',
+    direct: '直接加入', addedDirect: '已加入時間軸，無需投票。', posted: '提議已發布。', error: '未能儲存，請重試。', blankTitle: '請輸入標題。',
+    badPrice: '金額須為有效數字；如填寫貨幣代碼，請用三個英文字母。',
+    endsIn: '投票剩餘時間', awaiting: '投票已結束，正在等待結果。', adopted: '已採納',
+    rejected: '未採納', voters: '投票詳情', noVoters: '暫時沒有投票', author: '提出者',
+    unknown: '已離開成員', comments: '留言', writeComment: '寫留言', postComment: '送出留言',
+    deleteComment: '刪除留言', noComments: '還沒有留言。', unassigned: '未指定日期',
+    rule: '投票限時 24 小時。是否採納以全體成員人數計算，包含未投票者。',
+    typeNames: { stay: '住宿', transport: '交通', see: '景點', eat: '美食', book: '提前預訂', place: '地點', timeline: '時間軸', budget_note: '預算備註' },
+    decision: { adopt: '採納', reject: '不採納' },
+    cancel: '取消提議', cancelAsk: '確定取消這個提議嗎？投票、留言和圖片會一起刪除。', cancelYes: '確定取消', cancelNo: '保留',
   },
   en: {
     heading: 'Discussion', notebook: 'Trip discussion notebook', newArrangement: 'Add arrangement', closeSheet: 'Close',
@@ -54,10 +88,64 @@ const copy = {
     decision: { adopt: 'Adopt', reject: 'Do not adopt' },
     cancel: 'Cancel proposal', cancelAsk: 'Cancel this proposal? Its votes, comments and photos will be deleted.', cancelYes: 'Yes, cancel it', cancelNo: 'Keep it',
   },
+  ja: {
+    heading: '相談', notebook: '旅行相談ノート', newArrangement: '予定を追加', closeSheet: '閉じる',
+    shortTabs: { open: '投票中', closed: '終了', checklist: '持ち物', budget: '予算' }, extra: '時間・場所・費用・写真（任意）', arrangement: '予定を追加', open: '投票中の提案', closed: '終了した提案',
+    noOpen: '投票中の提案はありません。', noClosed: '終了した提案はまだありません。', place: '場所', placeHint: '場所を検索するか、入力したままにできます', required: '日程とタイトルのみ必須です。', missingDay: '旅行の日程を選択してください。',
+    photos: '写真（任意）', photoHint: 'JPG・PNG・WebP・GIF を最大 5 枚（各 20 MB まで）。グループ内のみ公開。元データに位置情報が含まれる場合があります。', tooManyPhotos: '1 つの予定につき写真は 5 枚までです。', removePhoto: '削除 ',
+    saving: '保存中…', title: 'タイトル', description: 'メモ', day: '日程', time: '時間',
+    estimate: '予想費用', currency: '通貨コード', voteCheck: '投票にかける', publish: '投票に出す',
+    direct: 'そのまま追加', addedDirect: '投票なしでタイムラインに追加しました。', posted: '提案を投稿しました。', error: '保存できませんでした。もう一度お試しください。', blankTitle: 'タイトルを入力してください。',
+    badPrice: '有効な金額を入力してください。通貨コードは半角英字 3 文字です。',
+    endsIn: '投票残り時間', awaiting: '投票は終了し、集計待ちです。', adopted: '採用',
+    rejected: '不採用', voters: '投票メンバー', noVoters: 'まだ投票がありません', author: '提案者',
+    unknown: '退会メンバー', comments: 'コメント', writeComment: 'コメントを書く', postComment: 'コメントを投稿',
+    deleteComment: 'コメントを削除', noComments: 'まだコメントはありません。', unassigned: '日付未定',
+    rule: '投票期限は 24 時間です。未投票のメンバーも含めた全員の人数で採否を判定します。',
+    typeNames: { stay: '宿泊', transport: '移動', see: '見どころ', eat: 'グルメ', book: '事前予約', place: 'スポット', timeline: 'タイムライン', budget_note: '予算メモ' },
+    decision: { adopt: '採用する', reject: '採用しない' },
+    cancel: '提案を取り消す', cancelAsk: 'この提案を取り消しますか？投票・コメント・写真も一緒に削除されます。', cancelYes: '取り消す', cancelNo: '残す',
+  },
+  ko: {
+    heading: '토론', notebook: '여행 토론 노트', newArrangement: '일정 추가', closeSheet: '닫기',
+    shortTabs: { open: '투표 중', closed: '마감', checklist: '체크리스트', budget: '예산' }, extra: '시간, 장소, 비용, 사진 (선택)', arrangement: '일정 추가', open: '진행 중인 제안', closed: '마감된 제안',
+    noOpen: '진행 중인 제안이 없습니다.', noClosed: '마감된 제안이 아직 없습니다.', place: '장소', placeHint: '장소를 검색하거나 입력한 이름을 그대로 사용하세요', required: '날짜와 제목만 필수입니다.', missingDay: '여행 날짜를 선택하세요.',
+    photos: '사진 (선택)', photoHint: 'JPG, PNG, WebP, GIF 최대 5장(장당 최대 20 MB). 이 그룹에서만 볼 수 있으며 원본에 위치 정보가 포함될 수 있습니다.', tooManyPhotos: '일정당 사진은 최대 5장까지 선택할 수 있습니다.', removePhoto: '제거 ',
+    saving: '저장 중…', title: '제목', description: '설명', day: '여행 날짜', time: '시간',
+    estimate: '예상 비용', currency: '통화 코드', voteCheck: '투표 올리기', publish: '투표에 부치기',
+    direct: '바로 추가', addedDirect: '투표 없이 타임라인에 추가되었습니다.', posted: '제안이 등록되었습니다.', error: '저장하지 못했습니다. 다시 시도해 주세요.', blankTitle: '제목을 입력하세요.',
+    badPrice: '유효한 금액과 영문 3자리 통화 코드를 입력하세요.',
+    endsIn: '남은 투표 시간', awaiting: '투표가 마감되어 결과를 기다리는 중입니다.', adopted: '채택됨',
+    rejected: '미채택', voters: '투표 현황', noVoters: '아직 투표가 없습니다', author: '제안자',
+    unknown: '나간 멤버', comments: '댓글', writeComment: '댓글 작성', postComment: '댓글 등록',
+    deleteComment: '댓글 삭제', noComments: '아직 댓글이 없습니다.', unassigned: '날짜 미정',
+    rule: '투표는 24시간 동안 진행됩니다. 미투표자를 포함한 전체 그룹 인원을 기준으로 채택 여부를 결정합니다.',
+    typeNames: { stay: '숙소', transport: '교통', see: '볼거리', eat: '먹거리', book: '사전 예약', place: '장소', timeline: '타임라인', budget_note: '예산 메모' },
+    decision: { adopt: '채택', reject: '반대' },
+    cancel: '제안 취소', cancelAsk: '이 제안을 취소할까요? 투표, 댓글, 사진도 함께 삭제됩니다.', cancelYes: '취소하기', cancelNo: '유지하기',
+  },
+  ms: {
+    heading: 'Perbincangan', notebook: 'Buku nota perbincangan perjalanan', newArrangement: 'Tambah susunan', closeSheet: 'Tutup',
+    shortTabs: { open: 'Undian', closed: 'Tamat', checklist: 'Semak', budget: 'Bajet' }, extra: 'Masa, tempat, kos dan foto (pilihan)', arrangement: 'Tambah susunan', open: 'Cadangan terbuka', closed: 'Cadangan ditutup',
+    noOpen: 'Tiada cadangan terbuka buat masa ini.', noClosed: 'Belum ada cadangan ditutup.', place: 'Tempat', placeHint: 'Cari mengikut nama, atau kekalkan teks anda', required: 'Hanya hari perjalanan dan tajuk diperlukan.', missingDay: 'Pilih hari perjalanan.',
+    photos: 'Foto (pilihan)', photoHint: 'Sehingga 5 fail JPG, PNG, WebP atau GIF, maksimum 20 MB setiap satu. Hanya kumpulan ini boleh melihatnya. Fail asal mungkin mengandungi lokasi.', tooManyPhotos: 'Pilih sehingga 5 foto bagi setiap susunan.', removePhoto: 'Buang ',
+    saving: 'Menyimpan…', title: 'Tajuk', description: 'Butiran', day: 'Hari perjalanan', time: 'Masa',
+    estimate: 'Anggaran kos', currency: 'Kod mata wang', voteCheck: 'Mulakan undian', publish: 'Hantar untuk undian',
+    direct: 'Tambah terus', addedDirect: 'Ditambah ke garis masa tanpa undian.', posted: 'Cadangan disiarkan.', error: 'Tidak dapat disimpan. Cuba lagi.', blankTitle: 'Masukkan tajuk.',
+    badPrice: 'Masukkan jumlah yang sah dan, jika diisi, kod mata wang tiga huruf.',
+    endsIn: 'Baki masa undian', awaiting: 'Undian tamat; menunggu keputusan.', adopted: 'Diterima',
+    rejected: 'Tidak diterima', voters: 'Siapa yang mengundi', noVoters: 'Belum ada undian', author: 'Dicadangkan oleh',
+    unknown: 'Bekas ahli', comments: 'Komen', writeComment: 'Tulis komen', postComment: 'Hantar komen',
+    deleteComment: 'Padam komen', noComments: 'Belum ada komen.', unassigned: 'Tiada hari dipilih',
+    rule: 'Undian berlangsung selama 24 jam. Keputusan mengambil kira semua ahli dalam kumpulan termasuk yang belum mengundi.',
+    typeNames: { stay: 'Penginapan', transport: 'Pengangkutan', see: 'Lihat', eat: 'Makan', book: 'Tempah awal', place: 'Tempat', timeline: 'Garis masa', budget_note: 'Nota bajet' },
+    decision: { adopt: 'Terima', reject: 'Tolak' },
+    cancel: 'Batal cadangan', cancelAsk: 'Batalkan cadangan ini? Undian, komen dan fotonya akan dipadam.', cancelYes: 'Ya, batalkan', cancelNo: 'Simpan',
+  },
 }
 
 function dayLabel(day: number, language: Language) {
-  return language === 'zh' ? '第' + day + '天' : 'Day ' + day
+  return formatDayLabel(day, language)
 }
 
 export function formatTimeRemaining(deadline: string, now: number) {
@@ -227,7 +315,7 @@ function ArrangementForm({ days, perform, demo, onDone }: {
 function ProposalCard({ proposal, snapshot, days, perform, now, photos }: {
   proposal: Proposal; snapshot: DiscussionSnapshot; days: TripDay[]; perform: Perform; now: number; photos?: readonly ArrangementPhoto[]
 }) {
-  const { language } = useT()
+  const { language, locale } = useT()
   const l = copy[language]
   const headingId = useId()
   const [comment, setComment] = useState('')
@@ -243,8 +331,8 @@ function ProposalCard({ proposal, snapshot, days, perform, now, photos }: {
   const ownVote = votes.find(vote => vote.member_id === snapshot.memberId)?.choice
   const voteLabel = (choice: typeof choices[number], count: number) => l.decision[choice] + ' (' + count + ')'
   const displayCost = proposal.cost_estimate !== null && proposal.currency
-    ? new Intl.NumberFormat(language, { style: 'currency', currency: proposal.currency }).format(proposal.cost_estimate)
-    : proposal.cost_estimate !== null ? new Intl.NumberFormat(language).format(proposal.cost_estimate) : proposal.currency
+    ? new Intl.NumberFormat(locale, { style: 'currency', currency: proposal.currency }).format(proposal.cost_estimate)
+    : proposal.cost_estimate !== null ? new Intl.NumberFormat(locale).format(proposal.cost_estimate) : proposal.currency
 
   async function postComment(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()

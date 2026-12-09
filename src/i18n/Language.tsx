@@ -1,14 +1,27 @@
 import { createContext, use, useEffect, useState, type ReactNode } from 'react'
 import { en } from './en'
-import { zh, type MessageKey } from './zh'
+import { ja } from './ja'
+import { ko } from './ko'
+import { getLanguageMeta, nextLanguage, normalizeStoredLanguage, type Language } from './locale'
+import { ms } from './ms'
+import { zh, type Dictionary, type MessageKey } from './zh'
+import { zhTW } from './zhTW'
 
-const dictionaries = { zh, en }
-type Language = keyof typeof dictionaries
+export const dictionaries: Record<Language, Dictionary> = {
+  zh,
+  'zh-TW': zhTW,
+  en,
+  ja,
+  ko,
+  ms,
+}
+
+export type { Language } from './locale'
 const storageKey = 'tripmate-language'
 
 function readLanguage(): Language {
   try {
-    return localStorage.getItem(storageKey) === 'en' ? 'en' : 'zh'
+    return normalizeStoredLanguage(localStorage.getItem(storageKey))
   } catch {
     return 'zh'
   }
@@ -16,28 +29,33 @@ function readLanguage(): Language {
 
 const LanguageContext = createContext<{
   language: Language
+  locale: string
+  setLanguage: (language: Language) => void
   toggleLanguage: () => void
   t: (key: MessageKey) => string
 } | null>(null)
 
 export function LanguageProvider({ children }: { children: ReactNode }) {
-  const [language, setLanguage] = useState(readLanguage)
+  const [language, setLanguage] = useState<Language>(readLanguage)
   const dictionary = dictionaries[language]
+  const meta = getLanguageMeta(language)
 
   useEffect(() => {
-    document.documentElement.lang = language === 'zh' ? 'zh-CN' : 'en'
+    document.documentElement.lang = meta.htmlLang
     document.title = dictionary.documentTitle
     try {
       localStorage.setItem(storageKey, language)
     } catch {
       // The current session can still switch languages when storage is unavailable.
     }
-  }, [dictionary, language])
+  }, [dictionary, language, meta.htmlLang])
 
   return (
     <LanguageContext.Provider value={{
       language,
-      toggleLanguage: () => setLanguage((current) => current === 'zh' ? 'en' : 'zh'),
+      locale: meta.intlLocale,
+      setLanguage,
+      toggleLanguage: () => setLanguage(nextLanguage),
       t: (key) => dictionary[key],
     }}>
       {children}

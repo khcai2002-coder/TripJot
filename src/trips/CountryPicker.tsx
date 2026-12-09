@@ -9,7 +9,7 @@ function searchText(text: string) {
 export function CountryPicker({ value, onChange, inputRef, invalid }: {
   value: string; onChange: (code: string) => void; inputRef: Ref<HTMLInputElement>; invalid: boolean
 }) {
-  const { t, language } = useT()
+  const { t, locale } = useT()
   const id = useId()
   const listboxId = id + '-list'
   const errorId = id + '-error'
@@ -19,10 +19,10 @@ export function CountryPicker({ value, onChange, inputRef, invalid }: {
   const activeOption = useRef<HTMLLIElement>(null)
   const options = useMemo(() => {
     const english = new Intl.DisplayNames('en', { type: 'region' })
-    return countries(language).map(({ code, name }) => ({
+    return countries(locale).map(({ code, name }) => ({
       code, name, searchable: [code, name, english.of(code) ?? code].map(searchText),
     }))
-  }, [language])
+  }, [locale])
   const needle = searchText(query.trim())
   const matches = options.filter(({ searchable }) => searchable.some(text => text.includes(needle)))
   const activeIndex = open ? matches.findIndex(({ code }) => code === highlighted) : -1
