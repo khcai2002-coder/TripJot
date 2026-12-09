@@ -63,9 +63,9 @@ test('without an invite starts directly at the two-field create form', async () 
   expect(await screen.findByRole('heading', { name: zh.createGroup, level: 1 })).toBeVisible()
 })
 
-test('English branding uses TripMate for both header subtitle and document title', () => {
-  expect(en.appSubtitle).toBe('TripMate')
-  expect(en.documentTitle).toBe('旅伴 | TripMate')
+test('English branding uses TripJot for both header subtitle and document title', () => {
+  expect(en.appSubtitle).toBe('TripJot')
+  expect(en.documentTitle).toBe('旅账 | TripJot')
 })
 
 test('direct invite route asks only for a display name', () => {

@@ -50,7 +50,7 @@ const labels: Record<Language, {
     next: '下一张', delete: '删除照片', download: '下载照片', cancel: '取消',
     confirm: '确认删除', asking: '确认永久删除这张照片？这也会从你的 Google Drive 中移除对应文件。', uploader: '上传者',
     unknown: '旅行成员', demoUploader: '示例成员', missing: '暂时无法显示这张照片。',
-    privacy: '照片保存在你的 Google Drive（TripMate Photos 文件夹）中，仅本组成员可见。原文件可能含拍摄时间或位置。',
+    privacy: '照片保存在你的 Google Drive（TripJot Photos 文件夹）中，仅本组成员可见。原文件可能含拍摄时间或位置。',
     demo: '示例不支持上传照片。', preview: '仅供测试。照片和配文只留在当前页面，刷新后清空，不会上传。', working: '正在读取照片…', unavailable: '暂时无法读取相册，请稍后再试。',
     checking: '正在检查原图', uploading: '正在上传照片到 Google Drive', uploaded: '照片已上传到', previewSaved: '测试照片已添加到',
     removed: '照片已删除。', failed: '操作失败，请重试。', too_large: '照片超出大小限制：每张最多 20 MB。',
@@ -68,7 +68,7 @@ const labels: Record<Language, {
     next: '下一張', delete: '刪除照片', download: '下載照片', cancel: '取消',
     confirm: '確認刪除', asking: '確認永久刪除這張照片？這也會從你的 Google 雲端硬碟移除對應檔案。', uploader: '上傳者',
     unknown: '旅行成員', demoUploader: '範例成員', missing: '暫時無法顯示這張照片。',
-    privacy: '照片儲存在你的 Google 雲端硬碟（TripMate Photos 資料夾）中，僅本組成員可見。原始檔案可能含拍攝時間或位置。',
+    privacy: '照片儲存在你的 Google 雲端硬碟（TripJot Photos 資料夾）中，僅本組成員可見。原始檔案可能含拍攝時間或位置。',
     demo: '範例不支援上傳照片。', preview: '僅供測試。照片和配文只留在目前頁面，重新整理後清空，不會上傳。', working: '正在讀取照片…', unavailable: '暫時無法讀取相簿，請稍後再試。',
     checking: '正在檢查原圖', uploading: '正在上傳照片到 Google 雲端硬碟', uploaded: '照片已上傳到', previewSaved: '測試照片已新增到',
     removed: '照片已刪除。', failed: '操作失敗，請重試。', too_large: '照片超出大小限制：每張最多 20 MB。',
@@ -86,7 +86,7 @@ const labels: Record<Language, {
     next: 'Next photo', delete: 'Delete photo', download: 'Download photo', cancel: 'Cancel',
     confirm: 'Confirm delete', asking: 'Permanently delete this photo from this trip and Google Drive?', uploader: 'Uploaded by',
     unknown: 'Group member', demoUploader: 'Demo member', missing: 'This photo is temporarily unavailable.',
-    privacy: 'Photos are stored in your Google Drive (TripMate Photos folder) and visible to trip members. Original files may include capture dates or location.',
+    privacy: 'Photos are stored in your Google Drive (TripJot Photos folder) and visible to trip members. Original files may include capture dates or location.',
     demo: 'Uploads are disabled in the demo.', preview: 'Test only. Photos and captions stay in this page and clear when refreshed; nothing is uploaded.', working: 'Loading photos…', unavailable: 'The photo gallery is temporarily unavailable.',
     checking: 'Checking original files', uploading: 'Uploading photos to Google Drive', uploaded: 'Photos uploaded to', previewSaved: 'Test photos added to',
     removed: 'Photo deleted.', failed: 'Could not finish. Try again.', too_large: 'This photo is over the 20 MB per-file limit.',
@@ -104,7 +104,7 @@ const labels: Record<Language, {
     next: '次の写真', delete: '写真を削除', download: '写真をダウンロード', cancel: 'キャンセル',
     confirm: '削除を確定', asking: 'この写真を完全に削除しますか？Google ドライブのファイルも削除されます。', uploader: '投稿者',
     unknown: 'グループメンバー', demoUploader: 'サンプルメンバー', missing: 'この写真は現在表示できません。',
-    privacy: '写真はあなたの Google ドライブ（TripMate Photos フォルダ）に保存され、グループメンバーのみ閲覧できます。原本には撮影日時や位置情報が含まれる場合があります。',
+    privacy: '写真はあなたの Google ドライブ（TripJot Photos フォルダ）に保存され、グループメンバーのみ閲覧できます。原本には撮影日時や位置情報が含まれる場合があります。',
     demo: 'サンプルでは写真をアップロードできません。', preview: 'テスト用です。写真とキャプションはこのページのみに保持され、更新すると消えます。', working: '写真を読み込み中…', unavailable: 'アルバムを一時的に読み込めません。',
     checking: '原本ファイルを確認中', uploading: 'Google ドライブへアップロード中', uploaded: '写真をアップロードしました：', previewSaved: 'テスト写真を追加しました：',
     removed: '写真を削除しました。', failed: '操作を完了できませんでした。もう一度お試しください。', too_large: 'ファイルサイズが上限（1 枚 20 MB）を超えています。',
@@ -122,7 +122,7 @@ const labels: Record<Language, {
     next: '다음 사진', delete: '사진 삭제', download: '사진 다운로드', cancel: '취소',
     confirm: '삭제 확인', asking: '이 사진을 여행과 Google 드라이브에서 영구 삭제할까요?', uploader: '올린 사람',
     unknown: '그룹 멤버', demoUploader: '샘플 멤버', missing: '이 사진은 일시적으로 표시할 수 없습니다.',
-    privacy: '사진은 내 Google 드라이브(TripMate Photos 폴더)에 저장되며 그룹 멤버만 볼 수 있습니다. 원본 파일에는 촬영 시간이나 위치가 포함될 수 있습니다.',
+    privacy: '사진은 내 Google 드라이브(TripJot Photos 폴더)에 저장되며 그룹 멤버만 볼 수 있습니다. 원본 파일에는 촬영 시간이나 위치가 포함될 수 있습니다.',
     demo: '샘플에서는 사진 업로드가 지원되지 않습니다.', preview: '테스트 전용입니다. 사진과 설명은 현재 페이지에만 남으며 새로고침 시 사라집니다.', working: '사진 불러오는 중…', unavailable: '사진첩을 일시적으로 불러올 수 없습니다.',
     checking: '원본 파일 확인 중', uploading: 'Google 드라이브에 사진 업로드 중', uploaded: '사진 업로드 완료:', previewSaved: '테스트 사진 추가됨:',
     removed: '사진이 삭제되었습니다.', failed: '작업을 완료하지 못했습니다. 다시 시도해 주세요.', too_large: '사진 크기가 파일당 최대 20 MB 제한을 초과했습니다.',
@@ -140,7 +140,7 @@ const labels: Record<Language, {
     next: 'Foto seterusnya', delete: 'Padam foto', download: 'Muat turun foto', cancel: 'Batal',
     confirm: 'Sahkan padam', asking: 'Padam foto ini secara kekal daripada perjalanan ini dan Google Drive?', uploader: 'Dimuat naik oleh',
     unknown: 'Ahli kumpulan', demoUploader: 'Ahli contoh', missing: 'Foto ini tidak tersedia buat sementara waktu.',
-    privacy: 'Foto disimpan dalam Google Drive anda (folder TripMate Photos) dan boleh dilihat oleh ahli perjalanan. Fail asal mungkin mengandungi tarikh atau lokasi.',
+    privacy: 'Foto disimpan dalam Google Drive anda (folder TripJot Photos) dan boleh dilihat oleh ahli perjalanan. Fail asal mungkin mengandungi tarikh atau lokasi.',
     demo: 'Muat naik dinyahdayakan dalam demo.', preview: 'Untuk ujian sahaja. Foto dan kapsyen kekal di halaman ini dan hilang apabila dimuat semula.', working: 'Memuatkan foto…', unavailable: 'Galeri foto tidak tersedia buat sementara waktu.',
     checking: 'Menyemak fail asal', uploading: 'Memuat naik foto ke Google Drive', uploaded: 'Foto dimuat naik ke', previewSaved: 'Foto ujian ditambah ke',
     removed: 'Foto dipadam.', failed: 'Tidak dapat diselesaikan. Cuba lagi.', too_large: 'Foto ini melebihi had 20 MB bagi setiap fail.',
@@ -273,7 +273,7 @@ function findError(value: unknown, l: Copy) {
 function downloadName(photo: PhotoView, index: number, tripDay?: number) {
   const extension = /\.(jpe?g|png|webp|gif|svg)$/i.exec(photo.storage_path)?.[1].toLowerCase() ?? 'webp'
   const date = tripDay ? 'day' + tripDay : isIsoDate(photo.day_date) ? photo.day_date : 'photo'
-  return '旅伴-' + date + '-' + (index + 1) + '.' + extension
+  return '旅账-' + date + '-' + (index + 1) + '.' + extension
 }
 
 export function PhotoGallery({ dayDate, start, end, photos, members, memberId, creatorMemberId,

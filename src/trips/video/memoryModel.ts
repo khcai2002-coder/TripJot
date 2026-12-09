@@ -42,7 +42,7 @@ export function slideLength(count: number) {
 
 export function safeVideoName(title: string) {
   const name = Array.from(title.replace(/[<>:"/\\|?*\u0000-\u001F]/g, '-').trim().replace(/^[.]+|[. ]+$/g, '')).slice(0, 70).join('')
-  return (name || 'TripMate') + '.mp4'
+  return (name || 'TripJot') + '.mp4'
 }
 
 export const videoPresets = {

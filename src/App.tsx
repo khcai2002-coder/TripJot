@@ -30,7 +30,7 @@ function TripShell() {
       <header className="app-header">
         <Link className="brand" to="/">
           <span className="brand-icon" aria-hidden="true">
-            <img className="brand-logo-img" src="/assets/aistudio/1796835029002_0593edf0.jpg" alt="" />
+            <img className="brand-logo-img" src="/assets/aistudio/1796839616343_eb07b9b6.png" alt="" />
           </span>
           <span>
             <span lang="zh-CN">{t('appName')}</span>

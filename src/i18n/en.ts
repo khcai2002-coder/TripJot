@@ -1,9 +1,9 @@
 import type { Dictionary } from './zh'
 
 export const en = {
-  appName: '旅伴',
-  appSubtitle: 'TripMate',
-  documentTitle: '旅伴 | TripMate',
+  appName: '旅账',
+  appSubtitle: 'TripJot',
+  documentTitle: '旅账 | TripJot',
   languageToggle: '中 / EN',
   englishMode: 'English interface',
   chooseLanguage: 'Choose language',

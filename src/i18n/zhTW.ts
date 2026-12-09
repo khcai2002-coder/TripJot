@@ -1,9 +1,9 @@
 import type { Dictionary } from './zh'
 
 export const zhTW = {
-  appName: '旅伴',
+  appName: '旅帳',
   appSubtitle: '',
-  documentTitle: '旅伴',
+  documentTitle: '旅帳',
   languageToggle: '繁體中文',
   englishMode: '繁體中文介面',
   chooseLanguage: '切換語言',

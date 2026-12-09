@@ -2,7 +2,7 @@ import type { Language } from '../../i18n/Language'
 
 export const memoryCopy = {
   zh: {
-    open: '制作回忆视频', close: '关闭', label: '旅伴 · 旅途手账',
+    open: '制作回忆视频', close: '关闭', label: '旅账 · 旅途手账',
     intro: '手动选照片，按顺序排好。视频在本机合成，不上传到外部服务。',
     template: '模板：手账日记 · 无配乐',
     gallery: '选择旅行照片', order: '播放顺序', moveUp: '上移照片', moveDown: '下移照片',
@@ -19,7 +19,7 @@ export const memoryCopy = {
     failed: '有照片无法读取，或视频生成失败。请重试，或少选几张照片再试。',
   },
   'zh-TW': {
-    open: '製作回憶影片', close: '關閉', label: '旅伴 · 旅途手帳',
+    open: '製作回憶影片', close: '關閉', label: '旅帳 · 旅途手帳',
     intro: '手動選照片並排好順序。影片在本機合成，不上傳至外部服務。',
     template: '範本：手帳日記 · 無配樂',
     gallery: '選擇旅行照片', order: '播放順序', moveUp: '上移照片', moveDown: '下移照片',
@@ -36,7 +36,7 @@ export const memoryCopy = {
     failed: '有照片無法讀取，或影片產生失敗。請重試，或少選幾張照片再試。',
   },
   en: {
-    open: 'Make a memory video', close: 'Close', label: 'TripMate · Travel scrapbook',
+    open: 'Make a memory video', close: 'Close', label: 'TripJot · Travel scrapbook',
     intro: 'Choose and order your photos. The video is made on this device without uploading to another service.',
     template: 'Template: Scrapbook diary · No soundtrack',
     gallery: 'Choose trip photos', order: 'Playback order', moveUp: 'Move photo up', moveDown: 'Move photo down',
@@ -53,7 +53,7 @@ export const memoryCopy = {
     failed: 'A photo could not be opened or the export failed. Try again or select fewer photos.',
   },
   ja: {
-    open: '思い出動画をつくる', close: '閉じる', label: '旅伴 · 旅のスクラップブック',
+    open: '思い出動画をつくる', close: '閉じる', label: 'TripJot · 旅のスクラップブック',
     intro: '写真を選んで順番に並べるだけ。動画はこの端末内で作成され、外部にアップロードされません。',
     template: 'テンプレート：旅日記 · BGM なし',
     gallery: '旅行写真を選ぶ', order: '再生順', moveUp: '上へ移動', moveDown: '下へ移動',
@@ -70,7 +70,7 @@ export const memoryCopy = {
     failed: '写真を読み込めないか、書き出しに失敗しました。枚数を減らして再度お試しください。',
   },
   ko: {
-    open: '추억 영상 만들기', close: '닫기', label: '旅伴 · 여행 스크랩북',
+    open: '추억 영상 만들기', close: '닫기', label: 'TripJot · 여행 스크랩북',
     intro: '사진을 골라 순서를 정하세요. 영상은 이 기기에서 직접 생성되며 외부 서비스로 업로드되지 않습니다.',
     template: '템플릿: 스크랩북 다이어리 · 배경음 없음',
     gallery: '여행 사진 선택', order: '재생 순서', moveUp: '위로 이동', moveDown: '아래로 이동',
@@ -87,7 +87,7 @@ export const memoryCopy = {
     failed: '사진을 열 수 없거나 영상 생성에 실패했습니다. 사진 수를 줄여 다시 시도해 주세요.',
   },
   ms: {
-    open: 'Buat video kenangan', close: 'Tutup', label: 'TripMate · Buku skrap kembara',
+    open: 'Buat video kenangan', close: 'Tutup', label: 'TripJot · Buku skrap kembara',
     intro: 'Pilih dan susun foto anda. Video dijana terus pada peranti ini tanpa memuat naik ke perkhidmatan lain.',
     template: 'Templat: Diari buku skrap · Tanpa muzik',
     gallery: 'Pilih foto perjalanan', order: 'Turutan main', moveUp: 'Naikkan foto', moveDown: 'Turunkan foto',

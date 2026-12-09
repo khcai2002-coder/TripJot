@@ -1,7 +1,7 @@
 export const zh = {
-  appName: '旅伴',
+  appName: '旅账',
   appSubtitle: '',
-  documentTitle: '旅伴',
+  documentTitle: '旅账',
   languageToggle: '中 / EN',
   englishMode: '英文界面',
   chooseLanguage: '切换语言',

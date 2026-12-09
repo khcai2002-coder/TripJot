@@ -1,9 +1,9 @@
 import type { Dictionary } from './zh'
 
 export const ms = {
-  appName: '旅伴',
-  appSubtitle: 'Rakan Kembara',
-  documentTitle: '旅伴 | Rakan Kembara',
+  appName: '旅账',
+  appSubtitle: 'TripJot',
+  documentTitle: '旅账 | TripJot',
   languageToggle: 'Bahasa Melayu',
   englishMode: 'Antara muka Bahasa Melayu',
   chooseLanguage: 'Pilih bahasa',

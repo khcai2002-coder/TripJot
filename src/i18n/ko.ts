@@ -1,9 +1,9 @@
 import type { Dictionary } from './zh'
 
 export const ko = {
-  appName: '旅伴',
-  appSubtitle: '여행 메이트',
-  documentTitle: '旅伴 | 여행 메이트',
+  appName: '旅账',
+  appSubtitle: 'TripJot',
+  documentTitle: '旅账 | TripJot',
   languageToggle: '한국어',
   englishMode: '한국어 인터페이스',
   chooseLanguage: '언어 선택',

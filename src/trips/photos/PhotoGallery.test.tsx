@@ -140,7 +140,7 @@ test('validates uploader permissions, confirms deletion, and downloads with a sa
   fireEvent.click(within(dialog).getByRole('button', { name: 'Confirm delete' }))
   await waitFor(() => expect(remove).toHaveBeenCalledWith(expect.objectContaining({ id: '2' })))
   fireEvent.click(within(dialog).getByRole('button', { name: 'Download photo 1' }))
-  await waitFor(() => expect(download).toHaveBeenCalledWith(expect.objectContaining({ id: '1' }), '旅伴-day1-1.webp'))
+  await waitFor(() => expect(download).toHaveBeenCalledWith(expect.objectContaining({ id: '1' }), '旅账-day1-1.webp'))
 })
 
 test('shows accessible captionless empty frames and still lets users open the empty gallery', () => {

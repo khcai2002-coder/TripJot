@@ -2,7 +2,7 @@ import { clearAccessToken, getAccessToken } from '../../firebase'
 
 const DRIVE_FILES_API = 'https://www.googleapis.com/drive/v3/files'
 const DRIVE_UPLOAD_API = 'https://www.googleapis.com/upload/drive/v3/files'
-const ROOT_FOLDER_NAME = 'TripMate Photos'
+const ROOT_FOLDER_NAME = 'TripJot Photos'
 
 const folderCache = new Map<string, string>()
 const blobUrlCache = new Map<string, string>()
@@ -75,7 +75,7 @@ async function findOrCreateFolder(name: string, parentId?: string): Promise<stri
 
 async function ensureGroupFolder(groupId: string): Promise<string> {
   const rootId = await findOrCreateFolder(ROOT_FOLDER_NAME)
-  return findOrCreateFolder(`TripMate-${groupId.slice(0, 12)}`, rootId)
+  return findOrCreateFolder(`TripJot-${groupId.slice(0, 12)}`, rootId)
 }
 
 export async function uploadPhotoToDrive(

@@ -1,8 +1,8 @@
 <p align="center">
-  <img src="public/assets/aistudio/1796835029002_0593edf0.jpg" alt="TripMate · 旅伴 Logo" width="160" />
+  <img src="public/assets/aistudio/1796839616343_eb07b9b6.png" alt="TripJot · 旅账 Logo" width="180" />
 </p>
 
-# TripMate · 旅伴
+# TripJot · 旅账
 
 > **Bilingual Overview / 双语简介**  
 > **English:** A cozy, scrapbook-style group travel planner where friends vote on destinations, build day-by-day itineraries and maps, track to-dos and budgets, save photos to their own Google Drive, and export trip memory videos right in the browser.  
@@ -14,31 +14,32 @@
 
 ## 🇬🇧 English
 
-### ✨ What is TripMate?
+### ✨ What is TripJot?
 
-Planning a group trip usually turns into messy chat logs and forgotten links. **TripMate** brings your whole group together in one warm, notebook-style travel board—from picking where to go all the way to saving memories after you get home.
+Planning a group trip usually turns into messy chat logs and forgotten links. **TripJot** brings your whole group together in one warm, notebook-style travel board—from picking where to go all the way to saving memories after you get home.
 
-- 🚀 **Try it instantly:** Add `#/demo` to the website URL to explore a full 7-day **Portugal Getaway** sample trip offline—no sign-in required.
-- 🌐 **6 languages built in:** Switch anytime between English, 简体中文, 繁體中文, 日本語, 한국어, and Bahasa Melayu.
+- 🌐 **Live Website:** [https://tripmate-6495.ai.studio](https://tripmate-6495.ai.studio)
+- 🚀 **Try it instantly:** Open the [7-day Portugal Getaway Demo](https://tripmate-6495.ai.studio/#/demo) offline—no sign-in required.
+- 🗣️ **6 languages built in:** Switch anytime between English, 简体中文, 繁體中文, 日本語, 한국어, and Bahasa Melayu.
 
 ---
 
 ### 📸 Live Demo Preview
 
 <p align="center">
-  <img src=".github/previews/demo-overview-en.png" alt="TripMate English demo: boarding pass, departure countdown, illustrated map, and day-by-day plan" width="760" />
+  <img src=".github/previews/demo-overview-en.png" alt="TripJot English demo: boarding pass, departure countdown, illustrated map, and day-by-day plan" width="760" />
   <br />
   <em>Boarding pass postcard, departure countdown, hand-drawn trip map, and daily plan</em>
 </p>
 
 <p align="center">
-  <img src=".github/previews/demo-day-en.png" alt="TripMate English demo: day-by-day timeline, scrapbook photo wall, and day map" width="760" />
+  <img src=".github/previews/demo-day-en.png" alt="TripJot English demo: day-by-day timeline, scrapbook photo wall, and day map" width="760" />
   <br />
   <em>Day-by-day timeline, scrapbook polaroid photo wall, and collapsible day route map</em>
 </p>
 
 <p align="center">
-  <img src=".github/previews/demo-discussion-en.png" alt="TripMate English demo: discussion notebook with 24-hour group voting and comments" width="760" />
+  <img src=".github/previews/demo-discussion-en.png" alt="TripJot English demo: discussion notebook with 24-hour group voting and comments" width="760" />
   <br />
   <em>Discussion notebook with 24-hour group voting, comments, and shared links</em>
 </p>
@@ -62,7 +63,7 @@ Planning a group trip usually turns into messy chat logs and forgotten links. **
 - ✅ **Shared To-Dos & Estimated Budget**  
   Keep one shared packing checklist where each friend ticks off their own progress (with reminders), plus an easy multi-currency cost estimate.
 - 📷 **Private Trip Photos (Your Own Google Drive)**  
-  Upload photos by trip day. Every photo is saved directly in the **uploader’s own Google Drive** (`TripMate Photos` folder)—private to your group and friendly on storage.
+  Upload photos by trip day. Every photo is saved directly in the **uploader’s own Google Drive** (`TripJot Photos` folder)—private to your group and friendly on storage.
 - 🎬 **Instant Memory Video Maker**  
   After the trip, pick up to 12 favorite photos and export a scrapbook MP4 video (1080p or 4K, vertical 9:16 or landscape 16:9) right on your device—no server upload needed.
 
@@ -70,31 +71,32 @@ Planning a group trip usually turns into messy chat logs and forgotten links. **
 
 ## 🇨🇳 中文介绍
 
-### ✨ 什么是「旅伴 TripMate」？
+### ✨ 什么是「旅账 TripJot」？
 
-和朋友一起计划旅行，常常在聊天记录里翻不到攻略、意见不统一、待办也容易漏掉。**旅伴（TripMate）** 把整个出游流程放进一本可爱的手帐里：从选地点投票、排每日路线，到旅途存照片、回家做回忆视频，一个网站全部搞定。
+和朋友一起计划旅行，常常在聊天记录里翻不到攻略、意见不统一、待办也容易漏掉。**旅账（TripJot）** 把整个出游流程放进一本可爱的手帐里：从选地点投票、排每日路线，到旅途存照片、回家做回忆视频，一个网站全部搞定。
 
-- 🚀 **免登录试玩示例：** 在网址后面加上 `#/demo`，就能直接离线体验完整的「葡萄牙七日游」示例行程。
-- 🌐 **支持 6 种语言：** 右上角随时切换 简体中文、繁體中文、English、日本語、한국어、Bahasa Melayu，并自动记住你的选择。
+- 🌐 **在线网站：** [https://tripmate-6495.ai.studio](https://tripmate-6495.ai.studio)
+- 🚀 **免登录试玩示例：** 直接打开 [葡萄牙七日游示例行程](https://tripmate-6495.ai.studio/#/demo)，无需登录即可离线体验。
+- 🗣️ **支持 6 种语言：** 右上角随时切换 简体中文、繁體中文、English、日本語、한국어、Bahasa Melayu，并自动记住你的选择。
 
 ---
 
 ### 📸 示例界面预览
 
 <p align="center">
-  <img src=".github/previews/demo-overview-zh.png" alt="旅伴中文示例界面：手帐登机牌、出发倒计时、手绘全程地图与每日安排" width="760" />
+  <img src=".github/previews/demo-overview-zh.png" alt="旅账中文示例界面：手帐登机牌、出发倒计时、手绘全程地图与每日安排" width="760" />
   <br />
   <em>手帐明信片登机牌、出发倒计时、手绘路线地图与每日安排</em>
 </p>
 
 <p align="center">
-  <img src=".github/previews/demo-day-zh.png" alt="旅伴中文示例界面：当天时间线、手帐相册墙与当天地图" width="760" />
+  <img src=".github/previews/demo-day-zh.png" alt="旅账中文示例界面：当天时间线、手帐相册墙与当天地图" width="760" />
   <br />
   <em>按天查看时间线、手帐拍立得照片墙与当天路线图</em>
 </p>
 
 <p align="center">
-  <img src=".github/previews/demo-discussion-zh.png" alt="旅伴中文示例界面：讨论笔记本、24 小时限时投票与留言" width="760" />
+  <img src=".github/previews/demo-discussion-zh.png" alt="旅账中文示例界面：讨论笔记本、24 小时限时投票与留言" width="760" />
   <br />
   <em>讨论笔记本：24 小时限时投票、成员评论与攻略分享链接</em>
 </p>
@@ -118,7 +120,7 @@ Planning a group trip usually turns into messy chat logs and forgotten links. **
 - ✅ **共享待办清单 & 多币种预算估算**  
   全组共用一份准备清单，每个人单独勾选自己的进度并可设置站内提醒；预算清单支持多币种估算并自动汇总。
 - 📷 **旅行相册（存进各自的 Google Drive）**  
-  照片按行程日期自动归档，直接保存在**上传者自己的 Google Drive**（`TripMate Photos` 文件夹）里，仅本组成员可见，不占站长空间。
+  照片按行程日期自动归档，直接保存在**上传者自己的 Google Drive**（`TripJot Photos` 文件夹）里，仅本组成员可见，不占站长空间。
 - 🎬 **一键制作旅行回忆视频**  
   旅程结束后进入「历史旅行」，挑最多 12 张照片排好顺序，直接在浏览器本机合成手帐风 MP4 视频（支持 1080p / 4K、竖屏 9:16 或横屏 16:9），不用上传第三方服务器。
 
