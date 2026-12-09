@@ -28,9 +28,15 @@ Planning a group trip usually turns into messy chat logs and forgotten links. **
 </p>
 
 <p align="center">
+  <img src=".github/previews/demo-day-en.png" alt="TripMate English demo: day-by-day timeline, scrapbook photo wall, and day map" width="760" />
+  <br />
+  <em>Day-by-day timeline, scrapbook polaroid photo wall, and collapsible day route map</em>
+</p>
+
+<p align="center">
   <img src=".github/previews/demo-discussion-en.png" alt="TripMate English demo: discussion notebook with 24-hour group voting and comments" width="760" />
   <br />
-  <em>Discussion notebook with 24-hour voting, comments, and shared links</em>
+  <em>Discussion notebook with 24-hour group voting, comments, and shared links</em>
 </p>
 
 ---
@@ -81,6 +87,12 @@ Planning a group trip usually turns into messy chat logs and forgotten links. **
   <img src=".github/previews/demo-day-zh.png" alt="旅伴中文示例界面：当天时间线、手帐相册墙与当天地图" width="760" />
   <br />
   <em>按天查看时间线、手帐拍立得照片墙与当天路线图</em>
+</p>
+
+<p align="center">
+  <img src=".github/previews/demo-discussion-zh.png" alt="旅伴中文示例界面：讨论笔记本、24 小时限时投票与留言" width="760" />
+  <br />
+  <em>讨论笔记本：24 小时限时投票、成员评论与攻略分享链接</em>
 </p>
 
 ---
