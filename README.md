@@ -18,8 +18,8 @@
 
 Planning a group trip usually turns into messy chat logs and forgotten links. **TripJot** brings your whole group together in one warm, notebook-style travel board—from picking where to go all the way to saving memories after you get home.
 
-- 🌐 **Live Website:** [https://tripmate-6495.ai.studio](https://tripjot-6495.ai.studio)
-- 🚀 **Try it instantly:** Open the [7-day Portugal Getaway Demo](https://tripmate-6495.ai.studio/#/demo) offline—no sign-in required.
+- 🌐 **Live Website:** [https://tripjot-6495.ai.studio](https://tripjot-6495.ai.studio)
+- 🚀 **Try it instantly:** Open the [7-day Portugal Getaway Demo](https://tripjot-6495.ai.studio/#/demo) offline—no sign-in required.
 - 🗣️ **6 languages built in:** Switch anytime between English, 简体中文, 繁體中文, 日本語, 한국어, and Bahasa Melayu.
 
 ---
@@ -75,8 +75,8 @@ Planning a group trip usually turns into messy chat logs and forgotten links. **
 
 和朋友一起计划旅行，常常在聊天记录里翻不到攻略、意见不统一、待办也容易漏掉。**旅账（TripJot）** 把整个出游流程放进一本可爱的手帐里：从选地点投票、排每日路线，到旅途存照片、回家做回忆视频，一个网站全部搞定。
 
-- 🌐 **在线网站：** [https://tripmate-6495.ai.studio](https://tripmate-6495.ai.studio)
-- 🚀 **免登录试玩示例：** 直接打开 [葡萄牙七日游示例行程](https://tripmate-6495.ai.studio/#/demo)，无需登录即可离线体验。
+- 🌐 **在线网站：** [https://tripjot-6495.ai.studio](https://tripjot-6495.ai.studio)
+- 🚀 **免登录试玩示例：** 直接打开 [葡萄牙七日游示例行程](https://tripjot-6495.ai.studio/#/demo)，无需登录即可离线体验。
 - 🗣️ **支持 6 种语言：** 右上角随时切换 简体中文、繁體中文、English、日本語、한국어、Bahasa Melayu，并自动记住你的选择。
 
 ---
