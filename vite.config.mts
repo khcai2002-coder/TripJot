@@ -8,6 +8,6 @@ export default defineConfig({
   },
   // @ts-expect-error Vitest reads test options from Vite config
   test: {
-    exclude: ['node_modules/**', 'dist/**', 'firestore.rules.test.ts', 'firebaseLogic.test.ts', 'locale.test.ts'],
+    exclude: ['node_modules/**', 'dist/**', 'firestore.rules.test.ts', 'firebaseLogic.test.ts', 'locale.test.ts', 'authHelpers.test.ts'],
   },
 })

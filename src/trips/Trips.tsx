@@ -2,7 +2,7 @@ import { addArrangementWithPhotos } from './photos/arrangementPhotos'
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { Link, Navigate, useNavigate, useParams } from 'react-router'
 import { useAuth } from '../auth/AuthContext'
-import { GoogleSignInButton } from '../components/GoogleSignInButton'
+import { AuthPanel } from '../components/AuthPanel'
 import { Card, PageTitle, PillButton } from '../components/Shell'
 import { useT } from '../i18n/Language'
 import type { MessageKey } from '../i18n/zh'
@@ -67,22 +67,9 @@ function LoadError({ retry }: { retry: () => void }) {
 }
 
 function AuthGate({ children }: { children: React.ReactNode }) {
-  const { t } = useT()
-  const { authReady, user, isSigningIn, authError, signIn } = useAuth()
+  const { authReady, user } = useAuth()
   if (!authReady) return <Status message="loading" />
-  if (!user) {
-    return (
-      <div className="auth-gate">
-        <p>{t('signInPrompt')}</p>
-        <GoogleSignInButton
-          label={isSigningIn ? t('loading') : t('signInGoogle')}
-          onClick={() => void signIn()}
-          disabled={isSigningIn}
-        />
-        {authError && <Status message="tripError" error />}
-      </div>
-    )
-  }
+  if (!user) return <AuthPanel />
   return <>{children}</>
 }
 
@@ -120,9 +107,22 @@ export function TripHome() {
   </>
 }
 
+function BackHomeLink() {
+  const { t } = useT()
+  return (
+    <Link className="pill page-back-link" to="/">
+      <svg className="back-arrow-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+        <path d="M19 12H5M12 19l-7-7 7-7" />
+      </svg>
+      <span>{t('backHome')}</span>
+    </Link>
+  )
+}
+
 export function GroupsPage() {
   const { t } = useT()
   return <>
+    <BackHomeLink />
     <PageTitle>{t('myGroups')}</PageTitle>
     <Card className="trip-panel">
       {isConfigured() ? <AuthGate><GroupsList /></AuthGate> : <Status message="setupNeeded" />}
@@ -172,6 +172,7 @@ export function JoinPage() {
   const { code = '' } = useParams()
   const { t } = useT()
   return <>
+    <BackHomeLink />
     <PageTitle>{t('joinGroup')}</PageTitle>
     <Card className="trip-panel">
       {isConfigured() ? <AuthGate><JoinForm key={code} code={code} /></AuthGate> : <Status message="setupNeeded" />}
@@ -247,11 +248,14 @@ function JoinForm({ code }: { code: string }) {
 
 export function GroupPage({ archive = false }: { archive?: boolean }) {
   const { id = '' } = useParams()
-  if (!isConfigured()) return <Card className="trip-panel"><Status message="setupNeeded" /></Card>
+  if (!isConfigured()) return <>{!archive && <BackHomeLink />}<Card className="trip-panel"><Status message="setupNeeded" /></Card></>
   return (
-    <AuthGate>
-      <GroupRoute key={id + (archive ? ':past' : '')} id={id} archive={archive} />
-    </AuthGate>
+    <>
+      {!archive && <BackHomeLink />}
+      <AuthGate>
+        <GroupRoute key={id + (archive ? ':past' : '')} id={id} archive={archive} />
+      </AuthGate>
+    </>
   )
 }
 

@@ -435,10 +435,22 @@ export function DemoPage({ past = false }: { past?: boolean }) {
       <PillButton onClick={() => setDemoPlanning(false)}>{t('demoBackToPlan')}</PillButton>
     </Card>
   </>
-  return <Itinerary historyTab={historyTab} photoPreview={photoPreview} demoArrangementPhotos={demoArrangementPhotos} archiveBack={past ? archiveBack : undefined} title={title} country="PT"
-    saveName={past ? undefined : async next => { setDemoName(next) }}
-    onReopen={past ? undefined : () => setDemoPlanning(true)}
-    start={start} end={past ? demoPastTrip.end : shiftDate(start, 6)}
-    confirmed={past ? demoPastTrip.confirmed : '2026-11-21T12:00:00'} items={items} sample demoToday={demoToday}
-    discussion={{ snapshot, perform }} />
+  return (
+    <>
+      {!past && (
+        <Link className="pill page-back-link" to="/">
+          <svg className="back-arrow-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+            <path d="M19 12H5M12 19l-7-7 7-7" />
+          </svg>
+          <span>{t('backHome')}</span>
+        </Link>
+      )}
+      <Itinerary historyTab={historyTab} photoPreview={photoPreview} demoArrangementPhotos={demoArrangementPhotos} archiveBack={past ? archiveBack : undefined} title={title} country="PT"
+        saveName={past ? undefined : async next => { setDemoName(next) }}
+        onReopen={past ? undefined : () => setDemoPlanning(true)}
+        start={start} end={past ? demoPastTrip.end : shiftDate(start, 6)}
+        confirmed={past ? demoPastTrip.confirmed : '2026-11-21T12:00:00'} items={items} sample demoToday={demoToday}
+        discussion={{ snapshot, perform }} />
+    </>
+  )
 }

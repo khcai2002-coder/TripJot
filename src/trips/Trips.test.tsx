@@ -14,6 +14,11 @@ const mockAuthState = vi.hoisted(() => ({
     isSigningIn: false,
     authError: null,
     signIn: vi.fn().mockResolvedValue(true),
+    signInAsGuest: vi.fn().mockResolvedValue(true),
+    signInWithEmail: vi.fn().mockResolvedValue(true),
+    signUpWithEmail: vi.fn().mockResolvedValue(true),
+    connectDrive: vi.fn().mockResolvedValue(true),
+    clearAuthError: vi.fn(),
     signOut: vi.fn().mockResolvedValue(undefined),
   } as AuthState,
 }))
@@ -57,6 +62,11 @@ beforeEach(() => {
     isSigningIn: false,
     authError: null,
     signIn: vi.fn().mockResolvedValue(true),
+    signInAsGuest: vi.fn().mockResolvedValue(true),
+    signInWithEmail: vi.fn().mockResolvedValue(true),
+    signUpWithEmail: vi.fn().mockResolvedValue(true),
+    connectDrive: vi.fn().mockResolvedValue(true),
+    clearAuthError: vi.fn(),
     signOut: vi.fn().mockResolvedValue(undefined),
   }
   mockApi.isConfigured.mockReturnValue(true)
@@ -69,7 +79,7 @@ afterEach(() => {
   localStorage.clear()
 })
 
-test('prompts Google Sign-In when signed out and still offers the offline Portugal demo', () => {
+test('offers Guest, Email/Password, and Google Sign-In when signed out plus the offline Portugal demo', () => {
   mockAuthState.current = { ...mockAuthState.current, user: null, hasDriveToken: false }
   render(
     <LanguageProvider>
@@ -78,6 +88,32 @@ test('prompts Google Sign-In when signed out and still offers the offline Portug
       </MemoryRouter>
     </LanguageProvider>,
   )
+  const guestBtn = screen.getByRole('button', { name: '游客一键进入' })
+  expect(guestBtn).toBeVisible()
+  fireEvent.click(guestBtn)
+  expect(mockAuthState.current.signInAsGuest).toHaveBeenCalledOnce()
+
+  const emailInput = screen.getByLabelText('邮箱地址（支持 QQ / 163 / Outlook 等）')
+  const passwordInput = screen.getByLabelText('密码（至少 6 位）')
+  const emailSubmit = screen.getByRole('button', { name: '邮箱登录' })
+
+  // Invalid email shows inline alert and blocks submission
+  fireEvent.change(emailInput, { target: { value: 'invalid-email' } })
+  fireEvent.change(passwordInput, { target: { value: '123456' } })
+  fireEvent.click(emailSubmit)
+  expect(screen.getByRole('alert')).toHaveTextContent('请输入有效的邮箱地址。')
+  expect(mockAuthState.current.signInWithEmail).not.toHaveBeenCalled()
+
+  // Valid QQ email signs in
+  fireEvent.change(emailInput, { target: { value: '12345678@qq.com' } })
+  fireEvent.click(emailSubmit)
+  expect(mockAuthState.current.signInWithEmail).toHaveBeenCalledWith('12345678@qq.com', '123456')
+
+  // Switching to sign-up calls signUpWithEmail
+  fireEvent.click(screen.getByRole('button', { name: '还没有邮箱账号？去注册' }))
+  fireEvent.click(screen.getByRole('button', { name: '注册邮箱账号' }))
+  expect(mockAuthState.current.signUpWithEmail).toHaveBeenCalledWith('12345678@qq.com', '123456')
+
   const signInBtn = screen.getByRole('button', { name: '使用 Google 登录' })
   expect(signInBtn).toBeVisible()
   fireEvent.click(signInBtn)

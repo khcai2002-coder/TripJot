@@ -82,6 +82,8 @@ svg { width: 1.25em; height: 1.25em; flex: none; }
   min-height: 44px;
   font: 800 1.55rem var(--heading);
   letter-spacing: .12em;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .brand-icon {
@@ -395,16 +397,121 @@ dialog::backdrop { background: #163a2e88; }
 }
 
 .account-pill {
-  max-width: 14rem;
+  max-width: min(14rem, 52vw);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
+.account-pill > span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+
+.page-back-link {
+  margin-bottom: 16px;
+  font-size: 0.88rem;
+}
+
+.back-arrow-icon {
+  width: 1.05em;
+  height: 1.05em;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.25;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
 .auth-gate {
   display: grid;
-  gap: 0.85rem;
+  gap: 1rem;
+  justify-items: stretch;
+  max-width: 30rem;
+}
+
+.auth-prompt {
+  line-height: 1.55;
+}
+
+.auth-guest-block,
+.auth-google-block {
+  display: grid;
+  gap: 0.45rem;
   justify-items: start;
+}
+
+.auth-guest-btn {
+  background: var(--yellow);
+  padding-inline: 18px;
+  font-size: 0.96rem;
+}
+
+.auth-guest-btn:not(:disabled):hover {
+  background: #ffe88a;
+}
+
+.auth-hint {
+  font-size: 0.84rem;
+  line-height: 1.45;
+  color: #5a5248;
+}
+
+.auth-divider {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  color: #6b6155;
+  font-size: 0.82rem;
+}
+
+.auth-divider::before,
+.auth-divider::after {
+  content: "";
+  flex: 1;
+  border-top: 1px dashed #a99b86;
+}
+
+.auth-email-form {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.auth-email-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  margin-top: 0.15rem;
+}
+
+.auth-email-submit {
+  background: var(--mint);
+  padding-inline: 16px;
+}
+
+.auth-email-submit:not(:disabled):hover {
+  background: #d7e5c5;
+}
+
+.auth-mode-switch {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  cursor: pointer;
+  font-size: 0.88rem;
+  color: #3f5e4d;
+}
+
+.auth-error {
+  padding: 0.6rem 0.8rem;
+  border: 1.5px solid #9b332b;
+  border-radius: 12px;
+  background: #fff2f0;
+  color: #8b231b;
+  font-size: 0.9rem;
+  line-height: 1.45;
 }
 
 .home-links {
@@ -412,6 +519,8 @@ dialog::backdrop { background: #163a2e88; }
   flex-wrap: wrap;
   gap: 0.5rem 1.25rem;
   align-items: center;
+  padding-top: 0.35rem;
+  border-top: 1px dashed #d3c6b2;
 }
 
 .gsi-material-button {

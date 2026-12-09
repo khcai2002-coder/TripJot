@@ -10,9 +10,8 @@ service cloud.firestore {
     function incoming() { return request.resource.data; }
     function existing() { return resource.data; }
     function isSignedIn() { return request.auth != null; }
-    function isVerifiedUser() {
-      return isSignedIn() && request.auth.token.email_verified == true;
-    }
+    // Writes allow any Firebase-authenticated user (Google, Email/Password, or Anonymous guest).
+    // Access is enforced strictly by request.auth.uid ownership, group membership, and 32-char invite-code proof.
     function isOwner(uid) {
       return isSignedIn() && request.auth.uid == uid;
     }
@@ -335,27 +334,27 @@ service cloud.firestore {
     match /users/{userId}/groupRefs/{groupId} {
       allow get: if isSignedIn() && isValidId(userId) && isValidId(groupId) && isOwner(userId);
       allow list: if isSignedIn() && isValidId(userId) && isOwner(userId);
-      allow create: if isVerifiedUser()
+      allow create: if isSignedIn()
         && isValidId(userId) && isValidId(groupId)
         && isOwner(userId)
         && isValidUserGroupRef(incoming(), groupId)
         && incoming().joinedAt == request.time
         && existsAfter(memberPath(groupId, request.auth.uid));
-      allow update: if isVerifiedUser()
+      allow update: if isSignedIn()
         && isValidId(userId) && isValidId(groupId)
         && isOwner(userId)
         && isValidUserGroupRef(incoming(), groupId)
         && incoming().groupId == existing().groupId
         && incoming().joinedAt == existing().joinedAt
         && incoming().diff(existing()).affectedKeys().hasOnly(['title']);
-      allow delete: if isVerifiedUser() && isValidId(userId) && isValidId(groupId) && isOwner(userId);
+      allow delete: if isSignedIn() && isValidId(userId) && isValidId(groupId) && isOwner(userId);
     }
 
     // 2. Invite lookup table (single-document get only; never listable)
     match /invites/{inviteCode} {
       allow get: if isSignedIn() && isValidInviteCode(inviteCode);
       allow list: if false;
-      allow create: if isVerifiedUser()
+      allow create: if isSignedIn()
         && isValidInviteCode(inviteCode)
         && isValidInvite(incoming())
         && incoming().createdBy == request.auth.uid
@@ -369,7 +368,7 @@ service cloud.firestore {
     match /groups/{groupId} {
       allow get: if isSignedIn() && isValidId(groupId) && exists(memberPath(groupId, request.auth.uid));
       allow list: if false;
-      allow create: if isVerifiedUser()
+      allow create: if isSignedIn()
         && isValidId(groupId)
         && isValidGroup(incoming(), groupId)
         && incoming().creator_member_id == request.auth.uid
@@ -383,7 +382,7 @@ service cloud.firestore {
         && incoming().updatedAt == request.time
         && existsAfter(memberPath(groupId, request.auth.uid))
         && existsAfter(/databases/$(database)/documents/invites/$(incoming().invite_code));
-      allow update: if isVerifiedUser()
+      allow update: if isSignedIn()
         && isValidId(groupId)
         && isValidGroup(incoming(), groupId)
         && isGroupCreator(groupId)
@@ -432,7 +431,7 @@ service cloud.firestore {
       match /members/{memberId} {
         allow get: if isSignedIn() && isValidId(groupId) && isValidId(memberId) && (memberId == request.auth.uid || isGroupMember(groupId));
         allow list: if isSignedIn() && isValidId(groupId) && isGroupMember(groupId);
-        allow create: if isVerifiedUser()
+        allow create: if isSignedIn()
           && isValidId(groupId) && isValidId(memberId)
           && memberId == request.auth.uid
           && isValidMember(incoming(), memberId)
@@ -450,7 +449,7 @@ service cloud.firestore {
               && getGroup(groupId).data.invite_code == incoming().invite_code
             )
           );
-        allow update: if isVerifiedUser()
+        allow update: if isSignedIn()
           && isValidId(groupId) && isValidId(memberId)
           && memberId == request.auth.uid
           && isValidMember(incoming(), memberId)
@@ -466,7 +465,7 @@ service cloud.firestore {
       match /tripProposals/{proposalId} {
         allow get: if isSignedIn() && isValidId(groupId) && isValidId(proposalId) && isGroupMember(groupId);
         allow list: if isSignedIn() && isValidId(groupId) && isGroupMember(groupId);
-        allow create: if isVerifiedUser()
+        allow create: if isSignedIn()
           && isValidId(groupId) && isValidId(proposalId)
           && isValidTripProposal(incoming(), proposalId)
           && incoming().member_id == request.auth.uid
@@ -480,7 +479,7 @@ service cloud.firestore {
       match /tripVotes/{voteId} {
         allow get: if isSignedIn() && isValidId(groupId) && isValidId(voteId) && isGroupMember(groupId);
         allow list: if isSignedIn() && isValidId(groupId) && isGroupMember(groupId);
-        allow create: if isVerifiedUser()
+        allow create: if isSignedIn()
           && isValidId(groupId) && isValidId(voteId)
           && isValidTripVote(incoming())
           && incoming().member_id == request.auth.uid
@@ -489,7 +488,7 @@ service cloud.firestore {
           && isGroupMember(groupId)
           && groupIsPlanning(groupId)
           && exists(/databases/$(database)/documents/groups/$(groupId)/tripProposals/$(incoming().proposal_id));
-        allow update: if isVerifiedUser()
+        allow update: if isSignedIn()
           && isValidId(groupId) && isValidId(voteId)
           && isValidTripVote(incoming())
           && incoming().member_id == request.auth.uid
@@ -506,7 +505,7 @@ service cloud.firestore {
       match /discussionProposals/{proposalId} {
         allow get: if isSignedIn() && isValidId(groupId) && isValidId(proposalId) && isGroupMember(groupId);
         allow list: if isSignedIn() && isValidId(groupId) && isGroupMember(groupId);
-        allow create: if isVerifiedUser()
+        allow create: if isSignedIn()
           && isValidId(groupId) && isValidId(proposalId)
           && isValidDiscussionProposal(incoming(), proposalId)
           && incoming().created_by == request.auth.uid
@@ -515,7 +514,7 @@ service cloud.firestore {
           && incoming().updatedAt == request.time
           && isGroupMember(groupId)
           && groupIsConfirmed(groupId);
-        allow update: if isVerifiedUser()
+        allow update: if isSignedIn()
           && isValidId(groupId) && isValidId(proposalId)
           && isValidDiscussionProposal(incoming(), proposalId)
           && isGroupMember(groupId)
@@ -528,7 +527,7 @@ service cloud.firestore {
           && incoming().createdAt == existing().createdAt
           && incoming().updatedAt == request.time
           && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
-        allow delete: if isVerifiedUser()
+        allow delete: if isSignedIn()
           && isValidId(groupId) && isValidId(proposalId)
           && isGroupMember(groupId)
           && groupIsConfirmed(groupId)
@@ -540,7 +539,7 @@ service cloud.firestore {
       match /discussionVotes/{voteId} {
         allow get: if isSignedIn() && isValidId(groupId) && isValidId(voteId) && isGroupMember(groupId);
         allow list: if isSignedIn() && isValidId(groupId) && isGroupMember(groupId);
-        allow create: if isVerifiedUser()
+        allow create: if isSignedIn()
           && isValidId(groupId) && isValidId(voteId)
           && isValidDiscussionVote(incoming())
           && incoming().member_id == request.auth.uid
@@ -549,7 +548,7 @@ service cloud.firestore {
           && isGroupMember(groupId)
           && groupIsConfirmed(groupId)
           && exists(/databases/$(database)/documents/groups/$(groupId)/discussionProposals/$(incoming().proposal_id));
-        allow update: if isVerifiedUser()
+        allow update: if isSignedIn()
           && isValidId(groupId) && isValidId(voteId)
           && isValidDiscussionVote(incoming())
           && incoming().member_id == request.auth.uid
@@ -559,7 +558,7 @@ service cloud.firestore {
           && incoming().diff(existing()).affectedKeys().hasOnly(['choice', 'updatedAt'])
           && isGroupMember(groupId)
           && groupIsConfirmed(groupId);
-        allow delete: if isVerifiedUser()
+        allow delete: if isSignedIn()
           && isValidId(groupId) && isValidId(voteId)
           && isGroupMember(groupId)
           && (
@@ -573,7 +572,7 @@ service cloud.firestore {
       match /discussionComments/{commentId} {
         allow get: if isSignedIn() && isValidId(groupId) && isValidId(commentId) && isGroupMember(groupId);
         allow list: if isSignedIn() && isValidId(groupId) && isGroupMember(groupId);
-        allow create: if isVerifiedUser()
+        allow create: if isSignedIn()
           && isValidId(groupId) && isValidId(commentId)
           && isValidDiscussionComment(incoming(), commentId)
           && incoming().member_id == request.auth.uid
@@ -582,7 +581,7 @@ service cloud.firestore {
           && groupIsConfirmed(groupId)
           && exists(/databases/$(database)/documents/groups/$(groupId)/discussionProposals/$(incoming().proposal_id));
         allow update: if false;
-        allow delete: if isVerifiedUser()
+        allow delete: if isSignedIn()
           && isValidId(groupId) && isValidId(commentId)
           && isGroupMember(groupId)
           && (
@@ -595,7 +594,7 @@ service cloud.firestore {
       match /items/{itemId} {
         allow get: if isSignedIn() && isValidId(groupId) && isValidId(itemId) && isGroupMember(groupId);
         allow list: if isSignedIn() && isValidId(groupId) && isGroupMember(groupId);
-        allow create: if isVerifiedUser()
+        allow create: if isSignedIn()
           && isValidId(groupId) && isValidId(itemId)
           && isValidItineraryItem(incoming(), itemId)
           && incoming().createdAt == request.time
@@ -609,7 +608,7 @@ service cloud.firestore {
             )
           );
         allow update: if false;
-        allow delete: if isVerifiedUser()
+        allow delete: if isSignedIn()
           && isValidId(groupId) && isValidId(itemId)
           && isGroupMember(groupId)
           && (existing().created_by == request.auth.uid || isGroupCreator(groupId));
@@ -619,7 +618,7 @@ service cloud.firestore {
       match /checklist/{itemId} {
         allow get: if isSignedIn() && isValidId(groupId) && isValidId(itemId) && isGroupMember(groupId);
         allow list: if isSignedIn() && isValidId(groupId) && isGroupMember(groupId);
-        allow create: if isVerifiedUser()
+        allow create: if isSignedIn()
           && isValidId(groupId) && isValidId(itemId)
           && isValidChecklistItem(incoming(), itemId)
           && incoming().created_by == request.auth.uid
@@ -630,7 +629,7 @@ service cloud.firestore {
           && incoming().updatedAt == request.time
           && isGroupMember(groupId)
           && groupIsConfirmed(groupId);
-        allow update: if isVerifiedUser()
+        allow update: if isSignedIn()
           && isValidId(groupId) && isValidId(itemId)
           && isValidChecklistItem(incoming(), itemId)
           && isGroupMember(groupId)
@@ -650,7 +649,7 @@ service cloud.firestore {
               && existing().ticked_members.toSet().difference(incoming().ticked_members.toSet()).hasOnly([request.auth.uid])
             )
           );
-        allow delete: if isVerifiedUser()
+        allow delete: if isSignedIn()
           && isValidId(groupId) && isValidId(itemId)
           && isGroupMember(groupId)
           && groupIsConfirmed(groupId);
@@ -674,7 +673,7 @@ service cloud.firestore {
             || resource.data.audience == 'all'
             || (resource.data.audience == 'members' && request.auth.uid in resource.data.recipient_member_ids)
           );
-        allow create: if isVerifiedUser()
+        allow create: if isSignedIn()
           && isValidId(groupId) && isValidId(reminderId)
           && isValidChecklistReminder(incoming())
           && incoming().owner_member_id == request.auth.uid
@@ -683,7 +682,7 @@ service cloud.firestore {
           && isGroupMember(groupId)
           && groupIsConfirmed(groupId)
           && exists(/databases/$(database)/documents/groups/$(groupId)/checklist/$(incoming().checklist_item_id));
-        allow update: if isVerifiedUser()
+        allow update: if isSignedIn()
           && isValidId(groupId) && isValidId(reminderId)
           && isValidChecklistReminder(incoming())
           && existing().owner_member_id == request.auth.uid
@@ -693,7 +692,7 @@ service cloud.firestore {
           && incoming().diff(existing()).affectedKeys().hasOnly(['audience', 'remind_at', 'recipient_member_ids', 'updatedAt'])
           && isGroupMember(groupId)
           && groupIsConfirmed(groupId);
-        allow delete: if isVerifiedUser()
+        allow delete: if isSignedIn()
           && isValidId(groupId) && isValidId(reminderId)
           && isGroupMember(groupId)
           && (
@@ -706,7 +705,7 @@ service cloud.firestore {
       match /budget/{budgetId} {
         allow get: if isSignedIn() && isValidId(groupId) && isValidId(budgetId) && isGroupMember(groupId);
         allow list: if isSignedIn() && isValidId(groupId) && isGroupMember(groupId);
-        allow create: if isVerifiedUser()
+        allow create: if isSignedIn()
           && isValidId(groupId) && isValidId(budgetId)
           && isValidBudgetItem(incoming(), budgetId)
           && incoming().created_by == request.auth.uid
@@ -714,7 +713,7 @@ service cloud.firestore {
           && incoming().updatedAt == request.time
           && isGroupMember(groupId)
           && groupIsConfirmed(groupId);
-        allow update: if isVerifiedUser()
+        allow update: if isSignedIn()
           && isValidId(groupId) && isValidId(budgetId)
           && isValidBudgetItem(incoming(), budgetId)
           && isGroupMember(groupId)
@@ -724,7 +723,7 @@ service cloud.firestore {
           && incoming().createdAt == existing().createdAt
           && incoming().updatedAt == request.time
           && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'category', 'amount', 'currency', 'updatedAt']);
-        allow delete: if isVerifiedUser()
+        allow delete: if isSignedIn()
           && isValidId(groupId) && isValidId(budgetId)
           && isGroupMember(groupId)
           && groupIsConfirmed(groupId);
@@ -734,7 +733,7 @@ service cloud.firestore {
       match /photos/{photoId} {
         allow get: if isSignedIn() && isValidId(groupId) && isValidId(photoId) && isGroupMember(groupId);
         allow list: if isSignedIn() && isValidId(groupId) && isGroupMember(groupId);
-        allow create: if isVerifiedUser()
+        allow create: if isSignedIn()
           && isValidId(groupId) && isValidId(photoId)
           && isValidTripPhoto(incoming(), photoId, groupId)
           && incoming().uploader_member_id == request.auth.uid
@@ -742,7 +741,7 @@ service cloud.firestore {
           && isGroupMember(groupId)
           && groupIsConfirmed(groupId);
         allow update: if false;
-        allow delete: if isVerifiedUser()
+        allow delete: if isSignedIn()
           && isValidId(groupId) && isValidId(photoId)
           && isGroupMember(groupId)
           && (existing().uploader_member_id == request.auth.uid || isGroupCreator(groupId));
@@ -752,14 +751,14 @@ service cloud.firestore {
       match /arrangementPhotos/{photoId} {
         allow get: if isSignedIn() && isValidId(groupId) && isValidId(photoId) && isGroupMember(groupId);
         allow list: if isSignedIn() && isValidId(groupId) && isGroupMember(groupId);
-        allow create: if isVerifiedUser()
+        allow create: if isSignedIn()
           && isValidId(groupId) && isValidId(photoId)
           && isValidArrangementPhoto(incoming(), photoId, groupId)
           && incoming().uploader_member_id == request.auth.uid
           && incoming().createdAt == request.time
           && isGroupMember(groupId)
           && groupIsConfirmed(groupId);
-        allow update: if isVerifiedUser()
+        allow update: if isSignedIn()
           && isValidId(groupId) && isValidId(photoId)
           && isValidArrangementPhoto(incoming(), photoId, groupId)
           && isGroupMember(groupId)
@@ -776,7 +775,7 @@ service cloud.firestore {
           && incoming().height == existing().height
           && incoming().createdAt == existing().createdAt
           && incoming().diff(existing()).affectedKeys().hasOnly(['item_id']);
-        allow delete: if isVerifiedUser()
+        allow delete: if isSignedIn()
           && isValidId(groupId) && isValidId(photoId)
           && isGroupMember(groupId)
           && (

@@ -1,8 +1,13 @@
 import { initializeApp } from 'firebase/app'
 import {
+  createUserWithEmailAndPassword,
   getAuth,
   GoogleAuthProvider,
+  linkWithPopup,
   onAuthStateChanged,
+  reauthenticateWithPopup,
+  signInAnonymously,
+  signInWithEmailAndPassword,
   signInWithPopup,
   type User,
 } from 'firebase/auth'
@@ -54,6 +59,65 @@ export async function googleSignIn(): Promise<{ user: User; accessToken: string 
   isSigningIn = true
   try {
     const result = await signInWithPopup(auth, provider)
+    const credential = GoogleAuthProvider.credentialFromResult(result)
+    if (!credential?.accessToken) {
+      throw new Error('Failed to get access token from Firebase Auth')
+    }
+    cachedAccessToken = credential.accessToken
+    return { user: result.user, accessToken: cachedAccessToken }
+  } finally {
+    isSigningIn = false
+  }
+}
+
+export async function guestSignIn(): Promise<{ user: User }> {
+  isSigningIn = true
+  try {
+    const result = await signInAnonymously(auth)
+    cachedAccessToken = null
+    return { user: result.user }
+  } finally {
+    isSigningIn = false
+  }
+}
+
+export async function emailSignIn(email: string, password: string): Promise<{ user: User }> {
+  isSigningIn = true
+  try {
+    const result = await signInWithEmailAndPassword(auth, email.trim(), password)
+    cachedAccessToken = null
+    return { user: result.user }
+  } finally {
+    isSigningIn = false
+  }
+}
+
+export async function emailSignUp(email: string, password: string): Promise<{ user: User }> {
+  isSigningIn = true
+  try {
+    const result = await createUserWithEmailAndPassword(auth, email.trim(), password)
+    cachedAccessToken = null
+    return { user: result.user }
+  } finally {
+    isSigningIn = false
+  }
+}
+
+/**
+ * Connects or refreshes Google Drive access for the current user without losing their UID
+ * or trip group memberships. Links Google for Guest / Email users; re-authenticates Google users.
+ */
+export async function connectGoogleDrive(): Promise<{ user: User; accessToken: string }> {
+  const currentUser = auth.currentUser
+  if (!currentUser) {
+    return googleSignIn()
+  }
+  isSigningIn = true
+  try {
+    const hasGoogleProvider = currentUser.providerData?.some(p => p.providerId === 'google.com')
+    const result = hasGoogleProvider
+      ? await reauthenticateWithPopup(currentUser, provider)
+      : await linkWithPopup(currentUser, provider)
     const credential = GoogleAuthProvider.credentialFromResult(result)
     if (!credential?.accessToken) {
       throw new Error('Failed to get access token from Firebase Auth')

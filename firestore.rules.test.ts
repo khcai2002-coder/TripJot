@@ -41,8 +41,9 @@ test('Dirty Dozen security invariants are enforced in firestore.rules', () => {
   assert.ok(rules.includes("resource.data.audience == 'all'"))
   // 11: Photo caption maxLength 80 synced with blueprint
   assert.ok(rules.includes('isNullableString(data.caption, 80)'))
-  // 12: Server timestamp & verified email enforcement
-  assert.ok(rules.includes('request.auth.token.email_verified == true'))
+  // 12: Server timestamp & authenticated write enforcement (supports Google, Email/Password, and Anonymous guests)
+  assert.ok(!rules.includes('request.auth.token.email_verified'))
+  assert.ok(rules.includes('function isSignedIn() { return request.auth != null; }'))
   assert.ok(rules.includes('== request.time'))
   // Personal checklist tick protection
   assert.ok(rules.includes('.toSet().difference('))

@@ -1,5 +1,6 @@
 import { HashRouter, Link, Route, Routes } from 'react-router'
 import { AuthProvider, useAuth } from './auth/AuthContext'
+import { formatAccountLabel } from './auth/authHelpers'
 import { ErrorBoundary } from './components/ErrorBoundary'
 import { Icon } from './components/Icon'
 import { LanguagePicker } from './components/LanguagePicker'
@@ -41,9 +42,9 @@ function TripShell() {
               className="pill account-pill"
               type="button"
               onClick={() => void signOut()}
-              title={user.email ?? user.displayName ?? undefined}
+              title={user.email ?? user.displayName ?? (user.isAnonymous ? t('guestLabel') : undefined)}
             >
-              <span>{user.displayName?.split(' ')[0] || t('signOut')}</span>
+              <span>{formatAccountLabel(user, t('guestLabel'), t('signOut'))}</span>
               <span aria-hidden="true">·</span>
               <span>{t('signOut')}</span>
             </button>

@@ -19,6 +19,10 @@ vi.mock('./firebase', () => ({
     return () => {}
   },
   googleSignIn: vi.fn(),
+  guestSignIn: vi.fn(),
+  emailSignIn: vi.fn(),
+  emailSignUp: vi.fn(),
+  connectGoogleDrive: vi.fn(),
   getAccessToken: () => 'test-token',
   clearAccessToken: vi.fn(),
   logout: vi.fn(),
@@ -53,6 +57,15 @@ test('without an invite starts directly at the two-field create form', async () 
   expect(screen.queryByRole('navigation')).not.toBeInTheDocument()
   fireEvent.click(screen.getByRole('link', { name: zh.myGroups }))
   expect(await screen.findByRole('heading', { name: zh.myGroups })).toBeVisible()
+  const backLink = screen.getByRole('link', { name: zh.backHome })
+  expect(backLink).toHaveAttribute('href', '#/')
+  fireEvent.click(backLink)
+  expect(await screen.findByRole('heading', { name: zh.createGroup, level: 1 })).toBeVisible()
+})
+
+test('English branding uses TripMate for both header subtitle and document title', () => {
+  expect(en.appSubtitle).toBe('TripMate')
+  expect(en.documentTitle).toBe('旅伴 | TripMate')
 })
 
 test('direct invite route asks only for a display name', () => {
