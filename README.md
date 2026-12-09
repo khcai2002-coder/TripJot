@@ -1,76 +1,133 @@
-# 旅伴 · TripMate
+# 🧭 TripMate · 旅伴
 
-一款手帐风格的多人旅行协作网站——和朋友一起选目的地、投票定行程、排每日路线、记待办与预算、存旅行照片，并在旅途结束后把回忆直接合成 MP4 视频。
-
-A scrapbook-style collaborative group travel planner for friends to propose destinations, vote on plans, organize day-by-day itineraries and maps, track checklists and estimated budgets, save photos to Google Drive, and export in-browser MP4 memory videos.
-
-- **多语言支持 / 6 Languages**：简体中文、繁體中文、English、日本語、한국어、Bahasa Melayu（顶部一键切换并自动记住偏好）
-- **无需登录即可试玩 / Instant Offline Demo**：打开网站并在网址后加上 `#/demo`，即可离线体验完整的葡萄牙七日示例行程
-
----
-
-## 核心功能 / What You Can Do
-
-- **创建小组与邀请同行 / Group Planning & Invites**  
-  支持**游客一键进入**、**邮箱 + 密码**（QQ / 163 / Outlook / iCloud 等）或 **Google 账号**登录，一键复制邀请链接发给朋友加入。
-- **提议与投票 / Proposals & Voting**  
-  成员可以提交目的地、日期、预算与备注，进行投票并由创建者锁定正式行程。
-- **手帐登机牌与倒计时 / Boarding Pass & Countdown**  
-  自动生成带国家明信片插画的登机牌、出发/返程倒计时进度条，以及按天筛选的每日日程。
-- **手绘风格路线图与详细地图 / Illustrated & Interactive Route Maps**  
-  支持手绘概览图与基于 OpenFreeMap / MapLibre GL 的交互式详细地图切换，并内置 Natural Earth 离线国界回退与 Photon 地点搜索。
-- **讨论笔记本 / Discussion Notebook**  
-  直接添加行程安排或发起 24 小时限时投票，支持粘贴小红书、Instagram 等分享链接，并附带评论与安排配图。
-- **旅行待办与预算清单 / Shared Checklist & Estimated Budget**  
-  支持多人各自勾选待办项、设置站内提醒，以及多币种行程费用估算与自动汇总。
-- **旅行相册（Google Drive） / Trip Photo Gallery**  
-  照片按行程日期整理，保存在用户自己的 Google Drive（`TripMate Photos` 文件夹）中，仅本组成员可见。
-- **回忆视频制作 / In-Browser Memory Video**  
-  从历史旅行中挑选最多 12 张照片并排序，直接在浏览器本机合成无声 H.264 MP4 手帐视频（支持 1080p / 4K、竖屏 9:16 / 横屏 16:9），不上传到任何第三方服务器。
+> **Bilingual Overview / 双语简介**  
+> **English:** A cozy, scrapbook-style group travel planner where friends vote on destinations, build day-by-day itineraries and maps, track to-dos and budgets, save photos to their own Google Drive, and export trip memory videos right in the browser.  
+> **中文：** 一款手帐风格的多人旅行协作网站——和朋友一起选目的地、投票定行程、看手绘地图、记待办与预算、把照片存进各自的 Google Drive，还能在浏览器里直接合成旅行回忆视频。
+>
+> 👉 Jump to: **[🇬🇧 English](#-english)** · **[🇨🇳 中文介绍](#-中文介绍)**
 
 ---
 
-## 界面预览 / Preview
+## 🇬🇧 English
 
-<p>
-  <img src=".github/tm-01/plan-1280.png" alt="TripMate desktop itinerary preview" width="720" />
+### ✨ What is TripMate?
+
+Planning a group trip usually turns into messy chat logs and forgotten links. **TripMate** brings your whole group together in one warm, notebook-style travel board—from picking where to go all the way to saving memories after you get home.
+
+- 🚀 **Try it instantly:** Add `#/demo` to the website URL to explore a full 7-day **Portugal Getaway** sample trip offline—no sign-in required.
+- 🌐 **6 languages built in:** Switch anytime between English, 简体中文, 繁體中文, 日本語, 한국어, and Bahasa Melayu.
+
+---
+
+### 📸 Live Demo Preview
+
+<p align="center">
+  <img src=".github/previews/demo-overview-en.png" alt="TripMate English demo: boarding pass, departure countdown, illustrated map, and day-by-day plan" width="760" />
+  <br />
+  <em>Boarding pass postcard, departure countdown, hand-drawn trip map, and daily plan</em>
+</p>
+
+<p align="center">
+  <img src=".github/previews/demo-discussion-en.png" alt="TripMate English demo: discussion notebook with 24-hour group voting and comments" width="760" />
+  <br />
+  <em>Discussion notebook with 24-hour voting, comments, and shared links</em>
 </p>
 
 ---
 
-## 技术栈 / Tech Stack
+### 🌟 Key Features & Highlights
 
-- **Frontend**：React 19 · TypeScript · Vite 8 · React Router
-- **Backend & Auth**：Firebase Authentication（Anonymous Guest · Email/Password · Google Sign-In）· Cloud Firestore
-- **Photo Storage**：Google Drive API（`https://www.googleapis.com/auth/drive.file`，仅访问应用自身创建的文件）
-- **Maps & Geocoding**：MapLibre GL JS · OpenFreeMap · Photon · Natural Earth
-- **Local Video Export**：Mediabunny（WebCodecs H.264 MP4）
+- 🔑 **Easy Sign-In for Everyone**  
+  Jump straight in as a **Guest** with zero sign-up, use any **Email + Password** (QQ, 163, Outlook, iCloud, etc.), or sign in with **Google**.
+- 🔗 **One-Click Group Invites**  
+  Create a trip group in seconds and share a private invite link so your friends can join right away.
+- 🗳️ **Group Voting Made Simple**  
+  Propose destinations, dates, and activities—friends vote directly on each idea, and the organizer locks in the winning plan.
+- 🎫 **Scrapbook Boarding Pass & Countdown**  
+  Every confirmed trip gets an illustrated destination postcard boarding pass, a live departure/return countdown, and clean day-by-day tabs.
+- 🗺️ **Illustrated Map + Detailed Interactive Map**  
+  Glance at your whole route on a charming hand-drawn map, or switch to the interactive zoomable map with place search.
+- 💬 **Discussion Notebook**  
+  Add ideas directly to the timeline or start a 24-hour group vote. Paste links from Instagram, Xiaohongshu, or travel blogs—they stay clickable!
+- ✅ **Shared To-Dos & Estimated Budget**  
+  Keep one shared packing checklist where each friend ticks off their own progress (with reminders), plus an easy multi-currency cost estimate.
+- 📷 **Private Trip Photos (Your Own Google Drive)**  
+  Upload photos by trip day. Every photo is saved directly in the **uploader’s own Google Drive** (`TripMate Photos` folder)—private to your group and friendly on storage.
+- 🎬 **Instant Memory Video Maker**  
+  After the trip, pick up to 12 favorite photos and export a scrapbook MP4 video (1080p or 4K, vertical 9:16 or landscape 16:9) right on your device—no server upload needed.
 
 ---
 
-## 本地开发 / Local Development
+## 🇨🇳 中文介绍
 
-需要 Node.js 22+ 与 npm：
+### ✨ 什么是「旅伴 TripMate」？
+
+和朋友一起计划旅行，常常在聊天记录里翻不到攻略、意见不统一、待办也容易漏掉。**旅伴（TripMate）** 把整个出游流程放进一本可爱的手帐里：从选地点投票、排每日路线，到旅途存照片、回家做回忆视频，一个网站全部搞定。
+
+- 🚀 **免登录试玩示例：** 在网址后面加上 `#/demo`，就能直接离线体验完整的「葡萄牙七日游」示例行程。
+- 🌐 **支持 6 种语言：** 右上角随时切换 简体中文、繁體中文、English、日本語、한국어、Bahasa Melayu，并自动记住你的选择。
+
+---
+
+### 📸 示例界面预览
+
+<p align="center">
+  <img src=".github/previews/demo-overview-zh.png" alt="旅伴中文示例界面：手帐登机牌、出发倒计时、手绘全程地图与每日安排" width="760" />
+  <br />
+  <em>手帐明信片登机牌、出发倒计时、手绘路线地图与每日安排</em>
+</p>
+
+<p align="center">
+  <img src=".github/previews/demo-day-zh.png" alt="旅伴中文示例界面：当天时间线、手帐相册墙与当天地图" width="760" />
+  <br />
+  <em>按天查看时间线、手帐拍立得照片墙与当天路线图</em>
+</p>
+
+---
+
+### 🌟 主要功能与特点
+
+- 🔑 **多种登录方式，国内外朋友都能用**  
+  支持**游客一键进入**（免注册立刻开用）、**常用邮箱登录**（QQ / 163 / Outlook / iCloud 等），或 **Google 账号**登录。
+- 🔗 **一键邀请同行**  
+  几秒就能创建旅行小组，复制专属邀请链接发到群里，朋友点开就能一起编辑行程。
+- 🗳️ **目的地与行程投票**  
+  大家各自提出想去的地点、日期和预算想法，投票表决后由发起人一键锁定正式行程。
+- 🎫 **手帐登机牌与出发倒计时**  
+  确认行程后自动生成带国家插画的登机牌、出发/返程进度条倒计时，以及按天切换的日程卡片。
+- 🗺️ **手绘风格地图 + 详细交互地图**  
+  既可以用可爱直观的手绘路线图看全程，也可以一键切到可缩放的详细地图并搜索地点。
+- 💬 **讨论笔记本**  
+  支持直接把安排加入时间线，或发起 24 小时限时投票；粘贴小红书、Instagram 等攻略链接会自动变成可点击链接，还能留言和附配图。
+- ✅ **共享待办清单 & 多币种预算估算**  
+  全组共用一份准备清单，每个人单独勾选自己的进度并可设置站内提醒；预算清单支持多币种估算并自动汇总。
+- 📷 **旅行相册（存进各自的 Google Drive）**  
+  照片按行程日期自动归档，直接保存在**上传者自己的 Google Drive**（`TripMate Photos` 文件夹）里，仅本组成员可见，不占站长空间。
+- 🎬 **一键制作旅行回忆视频**  
+  旅程结束后进入「历史旅行」，挑最多 12 张照片排好顺序，直接在浏览器本机合成手帐风 MP4 视频（支持 1080p / 4K、竖屏 9:16 或横屏 16:9），不用上传第三方服务器。
+
+---
+
+## 🛠️ For Developers / 开发者本地运行
+
+<details>
+<summary>Tech Stack & Local Setup / 技术栈与本地开发命令</summary>
+
+- **Frontend:** React 19 · TypeScript · Vite 8 · React Router
+- **Backend & Auth:** Firebase Authentication (Guest · Email/Password · Google) · Cloud Firestore
+- **Photo Storage:** Google Drive API (`drive.file` scope)
+- **Maps & Geocoding:** MapLibre GL JS · OpenFreeMap · Photon · Natural Earth
+- **Local Video Export:** Mediabunny (WebCodecs H.264 MP4)
+
+Requires Node.js 22+:
 
 ```sh
 npm install
-npm run dev
-npm run build
-npm test
+npm run dev      # Start dev server at http://localhost:3000
+npm run build    # Build production bundle to dist/
+npm test         # Run unit tests
 ```
 
-- `npm run dev`：在 `http://localhost:3000` 启动本地开发服务器
-- `npm run build`：构建生产版本至 `dist/`
-- `npm test`：运行单元测试套件
+Credits & Licenses: Fredoka & Patrick Hand (`public/licenses/`), [OpenFreeMap](https://openfreemap.org/), [OpenMapTiles](https://www.openmaptiles.org/), [© OpenStreetMap contributors](https://www.openstreetmap.org/copyright), [Natural Earth](https://www.naturalearthdata.com/), [Photon](https://github.com/komoot/photon), and [Mediabunny](https://github.com/Vanilagy/mediabunny) (MPL-2.0).
 
-### 国家明信片插画 / Country Postcards
-
-行程登机牌会自动从 `src/assets/countries/<code>.webp` 加载对应国家的插画（使用小写 ISO 3166-1 alpha-2 代码，如 `jp.webp`、`pt.webp`）。新增 600 × 800 WebP 插画即可生效，未提供插画的国家会使用默认 SVG 明信片并按当前界面语言显示国名。
-
----
-
-## 开源许可与致谢 / Credits & Licenses
-
-- 字体：Fredoka、Patrick Hand（SIL Open Font License，见 `public/licenses/`）
-- 地图数据与瓦片：[OpenFreeMap](https://openfreemap.org/) · [OpenMapTiles](https://www.openmaptiles.org/) · [© OpenStreetMap contributors](https://www.openstreetmap.org/copyright) · [Natural Earth](https://www.naturalearthdata.com/) · [Photon](https://github.com/komoot/photon)
-- 视频导出：[Mediabunny](https://github.com/Vanilagy/mediabunny)（MPL-2.0，见 `public/licenses/mediabunny-MPL-2.0.txt`）
+</details>
