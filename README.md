@@ -18,7 +18,7 @@
 
 Planning a group trip usually turns into messy chat logs and forgotten links. **TripJot** brings your whole group together in one warm, notebook-style travel board—from picking where to go all the way to saving memories after you get home.
 
-- 🌐 **Live Website:** [https://tripmate-6495.ai.studio](https://tripmate-6495.ai.studio)
+- 🌐 **Live Website:** [https://tripmate-6495.ai.studio](https://tripjot-6495.ai.studio)
 - 🚀 **Try it instantly:** Open the [7-day Portugal Getaway Demo](https://tripmate-6495.ai.studio/#/demo) offline—no sign-in required.
 - 🗣️ **6 languages built in:** Switch anytime between English, 简体中文, 繁體中文, 日本語, 한국어, and Bahasa Melayu.
 
