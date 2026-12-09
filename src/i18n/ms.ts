@@ -58,6 +58,8 @@ export const ms = {
   driveReconnect: 'Sambung Google Drive',
   driveReconnectHint: 'Sambungkan Google Drive anda untuk memuat naik atau memuat turun foto asal dalam storan sendiri tanpa kehilangan kumpulan anda.',
   demoLink: 'Cuba demo luar talian Portugal',
+  privacyPolicy: 'Dasar Privasi',
+  termsOfService: 'Terma Perkhidmatan',
   createGroup: 'Cipta kumpulan perjalanan',
   groupTitle: 'Nama kumpulan',
   displayName: 'Nama paparan anda dalam kumpulan ini',

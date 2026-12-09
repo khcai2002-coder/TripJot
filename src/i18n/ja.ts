@@ -58,6 +58,8 @@ export const ja = {
   driveReconnect: 'Google ドライブを接続',
   driveReconnectHint: '自分の Google ドライブを接続すると、グループを保ったまま写真のアップロードや原本ダウンロードができます。',
   demoLink: 'ポルトガル旅行のサンプルを見る',
+  privacyPolicy: 'プライバシーポリシー',
+  termsOfService: '利用規約',
   createGroup: '旅行グループを作成',
   groupTitle: 'グループ名',
   displayName: 'グループ内でのニックネーム',

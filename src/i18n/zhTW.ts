@@ -58,6 +58,8 @@ export const zhTW = {
   driveReconnect: '連線 Google 雲端硬碟',
   driveReconnectHint: '連線你的 Google 雲端硬碟即可上傳或下載原圖，照片會存在你自己的雲端空間，不會遺失目前小組。',
   demoLink: '離線體驗葡萄牙範例行程',
+  privacyPolicy: '隱私政策',
+  termsOfService: '服務條款',
   createGroup: '建立旅行小組',
   groupTitle: '小組名稱',
   displayName: '你在小組中的名字',

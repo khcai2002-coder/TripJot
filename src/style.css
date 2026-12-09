@@ -532,6 +532,24 @@ dialog::backdrop { background: #163a2e88; }
   border-top: 1px dashed #d3c6b2;
 }
 
+.legal-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.82rem;
+  color: #6b6155;
+}
+
+.legal-link {
+  text-decoration: underline;
+  padding-block: 4px;
+}
+
+.legal-link:hover {
+  color: var(--ink);
+}
+
 .gsi-material-button {
   -moz-user-select: none;
   -webkit-user-select: none;

@@ -103,6 +103,11 @@ export function TripHome() {
         <Link className="text-link" to="/groups">{t('myGroups')}</Link>
         <Link className="text-link" to="/demo">{t('demoLink')}</Link>
       </div>
+      <div className="legal-links">
+        <a className="legal-link" href="/privacy.html">{t('privacyPolicy')}</a>
+        <span aria-hidden="true">·</span>
+        <a className="legal-link" href="/terms.html">{t('termsOfService')}</a>
+      </div>
     </Card>
   </>
 }

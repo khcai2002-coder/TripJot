@@ -56,6 +56,8 @@ export const zh = {
   driveReconnect: '连接 Google Drive',
   driveReconnectHint: '连接你的 Google Drive 即可上传或下载原图，照片会保存在你自己的云盘里，不会丢失当前小组。',
   demoLink: '离线体验葡萄牙示例行程',
+  privacyPolicy: '隐私政策',
+  termsOfService: '服务条款',
   createGroup: '创建旅行小组',
   groupTitle: '小组名称',
   displayName: '你在小组中的名字',

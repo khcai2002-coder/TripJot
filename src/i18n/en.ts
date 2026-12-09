@@ -58,6 +58,8 @@ export const en = {
   driveReconnect: 'Connect Google Drive',
   driveReconnectHint: 'Connect your Google Drive to upload or download original photos in your own storage without losing your groups.',
   demoLink: 'Try the offline Portugal demo',
+  privacyPolicy: 'Privacy Policy',
+  termsOfService: 'Terms of Service',
   createGroup: 'Create a trip group',
   groupTitle: 'Group name',
   displayName: 'Your display name in this group',

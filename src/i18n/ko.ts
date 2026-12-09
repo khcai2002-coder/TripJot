@@ -58,6 +58,8 @@ export const ko = {
   driveReconnect: 'Google 드라이브 연결',
   driveReconnectHint: '내 Google 드라이브를 연결하면 현재 그룹을 유지한 채 원본 사진을 업로드하거나 다운로드할 수 있습니다.',
   demoLink: '오프라인 포르투갈 샘플 일정 체험',
+  privacyPolicy: '개인정보 처리방침',
+  termsOfService: '이용약관',
   createGroup: '여행 그룹 만들기',
   groupTitle: '그룹 이름',
   displayName: '그룹에서 사용할 이름',

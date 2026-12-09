@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#FAF6EC" />
+    <link rel="icon" type="image/jpeg" href="/assets/aistudio/1796835029002_0593edf0.jpg" />
+    <title>Privacy Policy · 隐私政策 — TripMate · 旅伴</title>
+    <style>
+      :root {
+        --ink: #2B2623;
+        --paper: #fffdf5;
+        --yellow: #FDE068;
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        color: var(--ink);
+        background-color: #FAF6EC;
+        background-image:
+          linear-gradient(#77777722 1px, transparent 1px),
+          linear-gradient(90deg, #77777722 1px, transparent 1px);
+        background-size: 24px 24px;
+        font-family: system-ui, -apple-system, "Microsoft YaHei", "PingFang SC", sans-serif;
+        line-height: 1.65;
+      }
+      .wrap {
+        width: min(760px, calc(100% - 28px));
+        margin: 0 auto;
+        padding: 28px 0 64px;
+      }
+      .top {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        margin-bottom: 20px;
+      }
+      .brand {
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+        color: inherit;
+        text-decoration: none;
+        font-weight: 800;
+        font-size: 1.2rem;
+      }
+      .brand img {
+        width: 40px;
+        height: 40px;
+        border-radius: 12px;
+        border: 2px solid var(--ink);
+        object-fit: cover;
+      }
+      .back {
+        display: inline-flex;
+        align-items: center;
+        padding: 8px 14px;
+        border: 2px solid var(--ink);
+        border-radius: 14px;
+        background: var(--yellow);
+        box-shadow: 3px 3px 0 var(--ink);
+        color: inherit;
+        text-decoration: none;
+        font-weight: 700;
+        font-size: 0.9rem;
+      }
+      main {
+        background: var(--paper);
+        border: 2px solid var(--ink);
+        border-radius: 18px;
+        box-shadow: 3px 3px 0 var(--ink);
+        padding: clamp(20px, 4vw, 34px);
+      }
+      h1 { margin: 0 0 8px; font-size: clamp(1.6rem, 4vw, 2.2rem); }
+      h2 { margin: 26px 0 10px; font-size: 1.2rem; border-bottom: 1px dashed #b9ab97; padding-bottom: 6px; }
+      p, li { color: #3a342e; }
+      ul { padding-left: 1.25rem; }
+      .meta { color: #6b6155; font-size: 0.9rem; margin-bottom: 18px; }
+      hr { border: 0; border-top: 1px dashed #b9ab97; margin: 28px 0; }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <div class="top">
+        <a class="brand" href="/">
+          <img src="/assets/aistudio/1796835029002_0593edf0.jpg" alt="TripMate" />
+          <span>TripMate · 旅伴</span>
+        </a>
+        <a class="back" href="/">← Back to TripMate / 返回主页</a>
+      </div>
+
+      <main>
+        <h1>Privacy Policy · 隐私政策</h1>
+        <p class="meta">Last updated / 最后更新：2026-12-09</p>
+
+        <h2>1. Information We Collect (English)</h2>
+        <p>TripMate is a collaborative group travel planning web application. Depending on how you choose to sign in, we process only the minimum information required to provide your travel workspace:</p>
+        <ul>
+          <li><strong>Account & Authentication:</strong> When you sign in with Google, Email/Password, or as an Anonymous Guest via Firebase Authentication, we store your Firebase user ID and optional display name so your trip groups and votes stay linked to you.</li>
+          <li><strong>Trip Content:</strong> Group titles, destination proposals, votes, itineraries, comments, checklists, reminders, and budget estimates that you voluntarily enter are stored in Cloud Firestore and shared only with members of the same trip group.</li>
+          <li><strong>Trip Photos (Google Drive):</strong> If you choose to connect Google Drive to upload photos, TripMate requests only the <code>https://www.googleapis.com/auth/drive.file</code> scope. Photos are uploaded directly into a <code>TripMate Photos</code> folder inside <strong>your own Google Drive</strong>. TripMate cannot view, modify, or access any other files in your Google Drive.</li>
+          <li><strong>Local Video Export:</strong> Memory videos are rendered locally inside your browser and are never uploaded to third-party servers.</li>
+        </ul>
+
+        <h2>2. Google API Services User Data Policy</h2>
+        <p>TripMate's use and transfer of information received from Google APIs strictly adhere to the <a href="https://developers.google.com/terms/api-services-user-data-policy" target="_blank" rel="noopener noreferrer">Google API Services User Data Policy</a>, including the Limited Use requirements. We do not sell user data, do not use Google Drive data for advertising, and do not share user data with third-party data brokers.</p>
+
+        <h2>3. Data Control & Deletion</h2>
+        <p>You may delete photos you uploaded from TripMate or directly from your Google Drive's <code>TripMate Photos</code> folder at any time. You can also revoke TripMate's Google Drive access at any time from your <a href="https://myaccount.google.com/permissions" target="_blank" rel="noopener noreferrer">Google Account Permissions</a> page.</p>
+
+        <h2>4. Contact</h2>
+        <p>If you have privacy questions or data deletion requests, please contact: <a href="mailto:khcai2002@gmail.com">khcai2002@gmail.com</a>.</p>
+
+        <hr />
+
+        <h2>一、我们收集的信息（中文说明）</h2>
+        <p>「旅伴（TripMate）」是一款多人协作旅行规划网站。我们仅收集提供核心功能所需的必要信息：</p>
+        <ul>
+          <li><strong>账号与登录信息：</strong>当你选择游客进入、邮箱密码登录或 Google 登录时，系统通过 Firebase Authentication 记录你的用户 ID 及小组内昵称，用于保存你创建和加入的旅行小组。</li>
+          <li><strong>旅行协作内容：</strong>你在小组中填写的小组名称、目的地提议、投票、每日安排、讨论留言、待办事项和预算估算保存在 Cloud Firestore 中，仅对同一旅行小组的成员可见。</li>
+          <li><strong>旅行照片（Google Drive）：</strong>当你主动连接 Google Drive 上传照片时，旅伴仅申请最小权限 <code>drive.file</code>，照片直接存入<strong>你自己的 Google Drive</strong> 中的 <code>TripMate Photos</code> 文件夹。旅伴无法查看、读取或修改你网盘里的其他任何文件。</li>
+          <li><strong>本地视频导出：</strong>回忆视频完全在你的浏览器本机合成，不会上传到任何第三方服务器。</li>
+        </ul>
+
+        <h2>二、数据保护与控制</h2>
+        <p>我们不会出售你的个人数据，也不会将你的数据用于广告投放。你可以随时在旅伴或自己的 Google Drive <code>TripMate Photos</code> 文件夹中删除照片，也可以随时在 Google 账号安全设置中取消对旅伴的授权。</p>
+
+        <h2>三、联系方式</h2>
+        <p>如有隐私相关疑问或数据删除请求，请联系：<a href="mailto:khcai2002@gmail.com">khcai2002@gmail.com</a>。</p>
+      </main>
+    </div>
+  </body>
+</html>
